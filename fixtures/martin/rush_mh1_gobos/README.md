@@ -1,14 +1,11 @@
 # Rush MH 1 Profile Plus gobo pictures
 
-Martin publishes no gobo designs for this fixture. These are stand-ins:
-the pictures QLC+'s `Martin-Rush-MH1-Profile.qxf` links to each slot,
-taken from QLC+'s gobo set (`resources/gobos/`, Apache License 2.0,
-https://github.com/mcallegari/qlcplus), rendered to 256 px PNG on white (see-through parts of the QLC+ pictures are light).
+Martin publishes no gobo designs for this fixture. `../make_rush_mh1_gobos.py`
+draws these, redrawn by eye from how grandMA3 shows the two wheels of its
+Rush MH 1 Profile Plus (screenshots from Moriz, 27 Dec 2026). No picture is
+copied: shapes and order match, fine details can differ. Not yet compared
+with the real fixture.
 
-| file | QLC+ picture |
-|---|---|
-| gobo1_1 … gobo1_7 | Chauvet/gobo00011, Robe/gobo00011, SGM/gobo00367, Robe/gobo00046, Others/gobo00005, SGM/gobo00017, Robe/gobo00038 |
-| gobo2_1 … gobo2_8 | SGM/gobo00016, ClayPaky/gobo00052, SGM/gobo00094, SGM/gobo00253, ClayPaky/gobo00016, Others/gobo00008, SGM/gobo00031, ClayPaky/gobo00005 |
+`gobo1_1` to `gobo1_7` are wheel 1, `gobo2_1` to `gobo2_8` wheel 2, in slot order.
 
-Replace a file with a photo of the real gobo (white light on black, square)
-when one is wrong, then rebuild the .gdtf.
+To correct one, change its drawing there, run it, then rebuild the .gdtf.

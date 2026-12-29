@@ -48,7 +48,7 @@ class Engine {
   /** Called after every (re)connect, e.g. to tell the engine our screen. */
   onOpen: (() => void)[] = [];
 
-  connect(url = defaultUrl()) {
+  connect(url = socketUrl('/ws')) {
     this.url = url;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -130,6 +130,9 @@ class Engine {
       case 'state':
         this.snapAt = performance.now() / 1000;
         this.snap = this.keepUnchanged(msg);
+        // pultd holds back newer snapshots until this screen has kept up
+        // (no reply; must match SEEN in pultd's api.rs).
+        this.ws?.send('{"cmd":"seen"}');
         break;
       case 'input':
         this.onInput?.(msg);
@@ -214,9 +217,10 @@ const SILENT_MS = 4000;
 /** A connection attempt that has not opened after this long is given up. */
 const CONNECT_MS = 5000;
 
-function defaultUrl() {
+/** Address of one of pultd's web sockets. */
+export function socketUrl(path: string) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
+  return `${proto}://${location.host}${path}`;
 }
 
 export const engine = new Engine();

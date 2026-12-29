@@ -7,8 +7,8 @@
       "name": "RUSH MH 1 Profile Plus",
       "file": "martin/Martin@Rush_MH_1_Profile_Plus.gdtf",
       "generator": "martin/make_rush_mh1_profile_plus_gdtf.py",
-      "revision": 1,
-      "date": "2026-12-09",
+      "revision": 3,
+      "date": "2026-12-27",
       "author": "Pult (Claude, for Moriz)",
       "based_on": "Martin RUSH MH 1 Profile Plus user manual, rev. E (DMX protocol, 17 channels). Same protocol as QLC+'s plain \"Rush MH1 Profile\".",
       "why": "No GDTF from Martin, GDTF Share or OFL for this fixture.",
@@ -20,11 +20,13 @@
         ],
         "open": [
           "Not tested on Moriz's fixture yet",
-          "Gobo pictures and 3D body still rough (being improved)"
+          "Gobo pictures are redrawn from grandMA3's view of the wheels, not compared with the real gobos"
         ]
       },
       "changes": [
-        "1 (2026-12-09): first version, one 17-channel mode"
+        "1 (2026-12-09): first version, one 17-channel mode",
+        "2 (2026-12-27): gobo pictures on both wheels, 3D models of base, yoke and head; same channels",
+        "3 (2026-12-27): gobos redrawn after grandMA3's wheels instead of QLC+ stand-ins"
       ]
     },
     {
@@ -224,6 +226,96 @@
       "changes": [
         "1 (2026-12-12): first version, modes 3, 4, 11, 21-1, 21-2, 64 CH",
         "2 (2026-12-12): light output 90 lm per LED (was 200; Moriz: far too bright in Pult Vis)"
+      ]
+    },
+    {
+      "id": "eurolite/led-tmh-w375-matrix",
+      "manufacturer": "Eurolite",
+      "name": "LED TMH-W375 Matrix",
+      "file": "eurolite/Eurolite@LED_TMH-W375_Matrix.gdtf",
+      "generator": "eurolite/make_led_tmh_w375_matrix_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-28",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Eurolite LED TMH-W375 Matrix Moving Head Wash Zoom user manual 00163254 version 1.0 (DE/EN, item no. 51785931): 25 x 15 W RGBW in 5 x 5, modes 11, 22, 109, 122 CH, pan 540 deg, tilt 215 deg, zoom 2-26 deg half peak (8-42 deg 1/10 peak).",
+      "why": "Not on GDTF Share (checked by Moriz), not in QLC+, no GDTF from Eurolite that we could find.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "All four channel tables against the manual (pages 37-40)",
+          "Cells: 109 CH and 122 CH give 25 cells; the overall RGBW of 122 CH stays on the main fixture"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Zoom direction: the DMX table only says 0-100 %; the menu text says 'from big to small', so we read 0 = wide",
+          "P/T speed: manual says 'increasing', so the default is 255 (fastest)",
+          "How overall RGBW, LED RGBW, macros and background colour mix in 22/122 CH is not in the manual",
+          "Static macros: names of 1-36 (digits, letters) read off the manual's picture, the rest are numbered; 0 = no function is assumed",
+          "Pan/tilt directions, and which way up the matrix is when the fixture hangs",
+          "Light output (5000 lm) worked out from the maker's lux figure; sizes of base, yoke and head are estimates"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-28): first version, modes 11, 22, 109, 122 CH"
+      ]
+    },
+    {
+      "id": "eliminator-lighting/stryker-max",
+      "manufacturer": "Eliminator Lighting",
+      "name": "Stryker Max",
+      "file": "eliminator-lighting/Eliminator_Lighting@Stryker_Max.gdtf",
+      "generator": "eliminator-lighting/make_stryker_max_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-29",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Eliminator Lighting Stryker Max user manual, document version 1.1 (17 June 2024): DMX traits pages 22-23, specifications page 26, drawings page 27.",
+      "why": "ADJ's file on GDTF Share (\"Eliminator Stryker Max\") has the right channels, but describes the LED ring as a 25 deg wash light; here it is a Glow, so the 3D window shows a lit ring without a beam.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Both channel tables against the manual",
+          "Same attributes in the same DMX order as ADJ's file (compared in Pult), so a patched fixture can change over; only P/T speed and reset (whole lamp here, main light there) and in 26ch the ring's effect speed (ring here, main light there) belong to another cell"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Zoom direction: the manual only says 'minimum to maximum'; 0 = 55 deg, 255 = 4 deg is from ADJ's own GDTF file",
+          "Pan (-360 to 180 deg) and tilt (95 to -95 deg) ends are from ADJ's own GDTF file, the manual gives only the ranges",
+          "Whether the main shutter also closes the ring",
+          "Light output (6000 lm) and the LED positions are estimates; the ring's own effects are not shown in 3D",
+          "Strobe and rotation speeds are not in the manual"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-29): first version, modes 26ch and 20ch"
+      ]
+    },
+    {
+      "id": "showtec/phantom-180-washfx",
+      "manufacturer": "Showtec",
+      "name": "Phantom 180 WashFX",
+      "file": "showtec/Showtec@Phantom_180_WashFX.gdtf",
+      "generator": "showtec/make_phantom_180_washfx_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-29",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Showtec Phantom 180 WashFX user manual V1.0 EN (40002): DMX channels pages 36-49, specifications pages 12-13, drawings page 14.",
+      "why": "Ships with Pult and works without a login. GDTF Share also has Showtec's own file (rid 165542, 28/34/95 channels); not compared with it.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "All three channel tables against the manual",
+          "Cells, zoom range and ring dimmer (test)"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Pan and tilt directions",
+          "Size and place of the ring pixels in 3D are estimates",
+          "Patterns, macros and colour presets are not shown in 3D, only the RGB(L) mix"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-29): first version, modes 28CH, 34CH, 95CH"
       ]
     }
   ]

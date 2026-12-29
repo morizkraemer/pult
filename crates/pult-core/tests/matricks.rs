@@ -89,12 +89,15 @@ fn selection_grid_columns_fan_together() {
         y,
         z: 0,
     };
-    st.set_grid(vec![
-        cell(11, 0, 0),
-        cell(12, 1, 0),
-        cell(13, 0, 1),
-        cell(14, 1, 1),
-    ]);
+    st.set_grid(
+        &show,
+        vec![
+            cell(11, 0, 0),
+            cell(12, 1, 0),
+            cell(13, 0, 1),
+            cell(14, 1, 1),
+        ],
+    );
     st.fan_attribute(&show, Attribute::Dimmer, 0.0, 1.0)
         .unwrap();
     assert_eq!(dim(&st, 11), 0.0);
@@ -135,12 +138,15 @@ fn a_new_selection_starts_a_new_grid() {
         y,
         z: 0,
     };
-    st.set_grid(vec![
-        cell(11, 0, 0),
-        cell(12, 1, 0),
-        cell(13, 0, 1),
-        cell(14, 1, 1),
-    ]);
+    st.set_grid(
+        &show,
+        vec![
+            cell(11, 0, 0),
+            cell(12, 1, 0),
+            cell(13, 0, 1),
+            cell(14, 1, 1),
+        ],
+    );
     st.select_fixtures(&show, fids([12]), SelectMode::Remove);
     assert!(st.programmer.grid.iter().all(|c| c.fixture != fid(12)));
     st.select_fixtures(&show, fids([13, 14]), SelectMode::Replace);

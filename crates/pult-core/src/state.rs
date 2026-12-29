@@ -3,6 +3,7 @@
 //! state without changing it.
 
 use crate::attribute::{Attribute, PresetKind};
+use crate::edit::Renumber;
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -100,11 +101,11 @@ pub struct EngineState {
     #[serde(skip)]
     pub ending_phasers: Vec<EndingPhaser>,
     /// Where each phaser's cycle was when its speed last changed:
-    /// key ([`phaser_clock_key`]) → (engine seconds, cycles). A speed change
+    /// key ([`phaser_clock_key`]) . A speed change
     /// continues from the current position instead of jumping (MA3). No
     /// entry = the speed never changed: cycles = time × rate.
     #[serde(skip)]
-    pub phaser_clocks: BTreeMap<String, (f64, f64)>,
+    pub phaser_clocks: BTreeMap<String, ClockMark>,
     /// Engine seconds of the last [`Self::tick`]: when a programmer step
     /// edit needs to know what the stage shows without a time of its own.
     #[serde(skip)]
@@ -114,6 +115,28 @@ pub struct EngineState {
     /// frames still goes out: see [`crate::phaser::catch_extreme`].
     #[serde(skip)]
     pub frame_span: f64,
+}
+
+/// Where a phaser's cycle was when its speed last changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClockMark {
+    /// Engine seconds, and the cycles run by then.
+    pub at: f64,
+    pub cycles: f64,
+    /// The same counted from the line's start (Sync off, NShot). A mark from
+    /// before the start is an earlier run's.
+    pub since_start: Option<(f64, f64)>,
+}
+
+/// A running phaser's speed, for [`EngineState::phaser_rates`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhaserRate {
+    /// Cycles per second.
+    pub rate: f64,
+    /// Engine seconds when the line started, if known.
+    pub start: Option<f64>,
+    /// Its sequence is paused since then.
+    pub paused_at: Option<f64>,
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -131,6 +154,67 @@ pub struct EndingPhaser {
     pub started: Option<f64>,
     /// Sequence it ran in (its speed settings keep applying while it ends).
     pub seq: Option<SequenceId>,
+}
+
+/// When the phaser lines of a running cue started, in engine seconds (not
+/// scaled by Rate: that is for fades). NShot and Sync off count from it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PhaserStarts {
+    /// The Go that started the cue; its lines started then ...
+    pub cue: f64,
+    /// ... except those tracked in from an earlier cue, which run on: by
+    /// clock ([`phaser_line_clock`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tracked: BTreeMap<String, f64>,
+}
+
+impl PhaserStarts {
+    pub fn of(&self, line: &CueLine, seq: SequenceId) -> f64 {
+        phaser_line_clock(line, Some(seq))
+            .and_then(|k| self.tracked.get(&k).copied())
+            .unwrap_or(self.cue)
+    }
+
+    /// Moves everything `d` seconds later (a pause ended).
+    fn shift(&mut self, d: f64) {
+        self.cue += d;
+        self.tracked.values_mut().for_each(|t| *t += d);
+    }
+}
+
+/// A phaser line another cue took over: it keeps running and lets go of each
+/// key while the new value fades in, so the takeover starts from where the
+/// phaser is. Held by the sequence that took it, so it doesn't matter if the
+/// one it came from goes off meanwhile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TakenPhaser {
+    pub line: CueLine,
+    /// Sequence it ran in: its speed settings and clock keep applying.
+    pub seq: SequenceId,
+    /// Engine seconds when the line started.
+    pub started: f64,
+    /// How far that sequence's time was behind (it was paused).
+    pub lag: f64,
+    /// Share of the master its intensity ran at (an Off fade under way).
+    pub level: f32,
+    pub keys: BTreeMap<(FixtureId, Attribute), TakenKey>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TakenKey {
+    /// How strongly it showed when it was taken (0..1).
+    pub weight: f32,
+    /// (fade, delay) of the value that takes over.
+    pub timing: (f32, f32),
+}
+
+impl TakenKey {
+    /// How strongly it still shows `elapsed` seconds into the cue; `share` =
+    /// a crossfade fader is the fade.
+    pub fn weight_at(&self, elapsed: f32, share: Option<f32>) -> f32 {
+        let done = share.or_else(|| crate::render::progress(elapsed, self.timing));
+        self.weight * (1.0 - done.unwrap_or(0.0))
+    }
 }
 
 /// Where a running phaser line comes from, for [`EngineState::running_phasers`].
@@ -243,6 +327,16 @@ pub struct Playback {
     /// value was sent at `trigger_order`. Runtime only.
     #[serde(skip)]
     pub key_order: BTreeMap<(FixtureId, Attribute), u64>,
+    /// When the phaser lines of `cue` started.
+    #[serde(default)]
+    pub starts: PhaserStarts,
+    /// The same for `from_cue`, whose phasers may still be letting go.
+    #[serde(default)]
+    pub from_starts: PhaserStarts,
+    /// Phasers this cue took over, until its values have arrived. Runtime
+    /// only.
+    #[serde(skip)]
+    pub taken: Vec<TakenPhaser>,
 }
 
 fn one() -> f32 {
@@ -403,6 +497,10 @@ pub struct Programmer {
     /// MAtricks and Align on the selection.
     #[serde(default)]
     pub matricks: Matricks,
+    /// The attribute Align is working on: the first one turned since Align
+    /// was switched on. Turning another one switches Align off (MA3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_on: Option<Attribute>,
     /// Selection grid cells set by hand (Selection grid window, From
     /// layout); fixtures not in it go in a new row. Empty = one row.
     #[serde(default)]
@@ -410,18 +508,22 @@ pub struct Programmer {
     /// MA3 grid cursor: the selection-grid cell the next selected fixture
     /// goes to. Moves after each selection by `cursor_mode`.
     #[serde(default)]
-    pub cursor: (i32, i32),
+    pub cursor: GridPos,
+    /// MA3 grid area (`Grid 0/1 Thru 3/2`): the far corner from `cursor`.
+    /// The next selection fills the area row by row, then it is used up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_to: Option<GridPos>,
     /// MA3 Move Grid Cursor. Kept by Clear (it is a working preference).
     #[serde(default)]
     pub cursor_mode: GridCursor,
     /// Selections that `Down` went down from (sources, grid, cursor); `Up`
     /// goes back to the last one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[allow(clippy::type_complexity)]
-    pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, (i32, i32))>,
+    pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, GridPos)>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
-    /// Values set by hand; these sit on top of `lines`.
+    /// Values set by hand; these sit on top of `lines`. A line called
+    /// later takes its keys out of here (last call wins).
     pub values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
     #[serde(default)]
     pub inactive_lines: Vec<CueLine>,
@@ -485,6 +587,21 @@ pub struct GridCell {
     pub z: i32,
 }
 
+impl GridCell {
+    fn at(fixture: FixtureId, p: GridPos) -> GridCell {
+        GridCell {
+            fixture,
+            x: p.x,
+            y: p.y,
+            z: p.z,
+        }
+    }
+
+    pub fn pos(&self) -> GridPos {
+        GridPos::new(self.x, self.y, self.z)
+    }
+}
+
 fn is_zero(v: &i32) -> bool {
     *v == 0
 }
@@ -516,31 +633,37 @@ impl Programmer {
     /// A new selection starts: empty grid, cursor home.
     fn start_grid(&mut self) {
         self.selection.clear();
+        // An area waits for the next selection; any other new grid starts
+        // at 0 / 0.
         self.grid.clear();
-        self.cursor = (0, 0);
+        if self.cursor_to.is_none() {
+            self.cursor = GridPos::default();
+        }
     }
 
     /// After the grid was set by hand, the cursor goes where the next
     /// fixture would follow it (Append X: after the last row, New Line:
     /// below it).
     fn cursor_after_grid(&mut self) {
+        self.cursor_to = None;
         let cells = self.grid_cells();
-        let Some(last) = cells.iter().map(|c| c.1).max() else {
-            self.cursor = (0, 0);
-            return;
+        // It stays on its layer while that has fixtures.
+        let z = match cells.iter().map(|c| c.2).max() {
+            None => {
+                self.cursor = GridPos::default();
+                return;
+            }
+            Some(_) if cells.iter().any(|c| c.2 == self.cursor.z) => self.cursor.z,
+            Some(top) => top,
         };
+        let layer = || cells.iter().filter(|c| c.2 == z);
+        let last = layer().map(|c| c.1).max().unwrap_or(0);
         match self.cursor_mode {
             GridCursor::AppendX => {
-                let x = cells
-                    .iter()
-                    .filter(|c| c.1 == last)
-                    .map(|c| c.0)
-                    .max()
-                    .unwrap_or(-1)
-                    + 1;
-                self.cursor = (x, last);
+                let x = layer().filter(|c| c.1 == last).map(|c| c.0).max();
+                self.cursor = GridPos::new(x.unwrap_or(-1) + 1, last, z);
             }
-            GridCursor::NewLine => self.cursor = (0, last + 1),
+            GridCursor::NewLine => self.cursor = GridPos::new(0, last + 1, z),
             GridCursor::None => {}
         }
     }
@@ -792,6 +915,8 @@ pub enum StateError {
     ),
     #[error("no selected fixture has cells (sub-fixtures)")]
     NoCells,
+    #[error("select all cells of a fixture first (Down), then arrange them")]
+    NoCellGrid,
     #[error("already at the top (no Down to go back from)")]
     NotDown,
     #[error("cue {0} already exists; store with overwrite or merge")]
@@ -1483,6 +1608,15 @@ impl EngineState {
             Some(t) => {
                 let d = now - t;
                 p.started_at += d;
+                p.starts.shift(d);
+                p.from_starts.shift(d);
+                p.taken.iter_mut().for_each(|e| e.started += d);
+                let own = format!("q{seq}:");
+                for (k, m) in &mut self.phaser_clocks {
+                    if let (true, Some(s)) = (k.starts_with(&own), &mut m.since_start) {
+                        s.0 += d;
+                    }
+                }
                 if let Some(r) = &mut p.release {
                     r.started_at += d;
                 }
@@ -1571,9 +1705,15 @@ impl EngineState {
         now: f64,
         assert: bool,
     ) {
-        let from_values = crate::render::fade_source(show, self, seq, from, cue, now);
-        let key_order = self.kept_orders(show, seq, from, cue, assert);
-        if let Some(c) = show.sequence(seq).and_then(|s| s.cues.get(cue)) {
+        let Some(s) = show.sequence(seq) else { return };
+        // While it fades off, a sequence starts fresh; what it still shows
+        // is in the fade source.
+        let running = self.playbacks.get(&seq).filter(|p| p.release.is_none());
+        let from = from.filter(|_| running.is_some());
+        let from_starts = running.map(|p| p.starts.clone()).unwrap_or_default();
+        let source = crate::render::fade_source(show, self, s, cue, now);
+        let (key_order, tracked) = self.kept(show, s, from, cue, assert);
+        if let Some(c) = s.cues.get(cue) {
             self.last_cue.insert(seq, c.number);
             // Playing the loaded cue uses the load up (MA3 Load).
             if self
@@ -1604,9 +1744,12 @@ impl EngineState {
                 temporary: false,
                 rate,
                 manual: None,
-                from_values,
+                from_values: Some(source.values),
                 release_to: BTreeMap::new(),
                 key_order,
+                starts: PhaserStarts { cue: now, tracked },
+                from_starts,
+                taken: source.taken,
             },
         );
         self.off_exclusive(show, seq, now);
@@ -1634,27 +1777,25 @@ impl EngineState {
         }
     }
 
-    /// LTP orders a cue change keeps (see `Playback::key_order`): tracked
-    /// values that are the same before and after the change.
-    fn kept_orders(
+    /// What a cue change keeps, as it is tracked and the same before and
+    /// after: the LTP orders of values (see `Playback::key_order`) and the
+    /// starts of phaser lines (see [`PhaserStarts`]).
+    fn kept(
         &self,
         show: &Show,
-        seq: SequenceId,
+        s: &Sequence,
         from: Option<usize>,
         cue: usize,
         assert: bool,
-    ) -> BTreeMap<(FixtureId, Attribute), u64> {
+    ) -> (BTreeMap<(FixtureId, Attribute), u64>, BTreeMap<String, f64>) {
         let mut out = BTreeMap::new();
-        let (Some(s), Some(from), Some(pb)) = (
-            show.sequence(seq),
-            from,
-            self.playbacks.get(&seq).filter(|p| p.release.is_none()),
-        ) else {
-            return out;
+        let mut starts = BTreeMap::new();
+        let (Some(from), Some(pb)) = (from, self.playbacks.get(&s.id)) else {
+            return (out, starts);
         };
         let asserts = s.cues.get(cue).is_some_and(|c| !c.assert.is_none());
         if assert || asserts || !s.tracking || from >= s.cues.len() {
-            return out;
+            return (out, starts);
         }
         let to = crate::render::cue_values_shared(show, self, s, cue);
         let was = crate::render::cue_values_shared(show, self, s, from);
@@ -1669,14 +1810,19 @@ impl EngineState {
         // Tracked phaser lines the same: their keys keep their order too.
         let was = crate::render::cue_phaser_lines(show, s, from);
         for (l, ci) in crate::render::cue_phaser_lines(show, s, cue) {
+            let Some(clock) = phaser_line_clock(&l, Some(s.id)) else {
+                continue;
+            };
             if ci == cue || !was.iter().any(|(w, _)| crate::render::same_line(w, &l)) {
+                starts.remove(&clock);
                 continue;
             }
+            starts.insert(clock, pb.starts.of(&l, s.id));
             for k in crate::render::phaser_keys(show, &l) {
                 out.insert(k.clone(), pb.order(&k));
             }
         }
-        out
+        (out, starts)
     }
 
     /// MA3 Off when Overridden: after `by` was triggered, sequences with
@@ -1721,6 +1867,15 @@ impl EngineState {
                     .is_some_and(|d| now - e.stopped_at < d)
             })
             .collect();
+        for (id, p) in &mut self.playbacks {
+            if p.taken.is_empty() {
+                continue;
+            }
+            let cue = show.sequence(*id).and_then(|s| s.cues.get(p.cue));
+            let (elapsed, share) = (p.cue_elapsed(cue, now), cue.and_then(|c| p.manual_share(c)));
+            p.taken
+                .retain(|e| e.keys.values().any(|k| k.weight_at(elapsed, share) > 0.0));
+        }
         let ids: Vec<_> = self.playbacks.keys().copied().collect();
         for id in ids {
             let Some(s) = show.sequence(id) else {
@@ -1803,6 +1958,7 @@ impl EngineState {
     /// Fixture selection with a mode (Replace, Add `+`, Remove `-`, Toggle).
     pub fn select_fixtures(&mut self, show: &Show, fixtures: Vec<FixtureId>, mode: SelectMode) {
         let mode = self.fresh_mode(mode);
+        let before = self.programmer.selection.clone();
         let p = &mut self.programmer;
         match mode {
             SelectMode::Replace => {
@@ -1821,7 +1977,6 @@ impl EngineState {
             SelectMode::Remove => remove_fixtures(show, &mut p.sources, &fixtures),
             SelectMode::Toggle => {
                 // rebuild_selection compares with the selection before.
-                let before = p.selection.clone();
                 for f in fixtures {
                     // A cell counts as selected when its fixture is.
                     let on = p.selection.contains(&f)
@@ -1833,10 +1988,24 @@ impl EngineState {
                     }
                     p.selection = flatten(show, &p.sources);
                 }
-                p.selection = before;
+                p.selection = before.clone();
             }
         }
         self.rebuild_selection(Some(show));
+        self.first_step_on_new_selection(&before, mode);
+    }
+
+    /// A new selection starts at step 1: the first value on it is a plain
+    /// value, not a phaser by accident. Picking the same fixtures again or
+    /// taking some out keeps the step.
+    fn first_step_on_new_selection(&mut self, before: &[FixtureId], mode: SelectMode) {
+        let p = &mut self.programmer;
+        let was: BTreeSet<&FixtureId> = before.iter().collect();
+        let now: BTreeSet<&FixtureId> = p.selection.iter().collect();
+        if (mode == SelectMode::Replace && now != was) || !now.is_subset(&was) {
+            p.phaser_step = 0;
+            p.all_steps = false;
+        }
     }
 
     /// Group selection with a mode. Groups stay groups in the selection.
@@ -1850,6 +2019,7 @@ impl EngineState {
             .group(group)
             .ok_or(StateError::Unknown("group", group))?;
         let mode = self.fresh_mode(mode);
+        let before = self.programmer.selection.clone();
         let p = &mut self.programmer;
         let src = SelectionSource::Group(group);
         match mode {
@@ -1876,6 +2046,7 @@ impl EngineState {
             }
         }
         self.rebuild_selection(Some(show));
+        self.first_step_on_new_selection(&before, mode);
         Ok(())
     }
 
@@ -1905,7 +2076,7 @@ impl EngineState {
             .collect();
         let mut cells: Vec<GridCell> = Vec::with_capacity(sel.len());
         if was_plain {
-            let at_end = p.cursor == (old.len() as i32, 0);
+            let at_end = p.cursor == GridPos::new(old.len() as i32, 0, 0);
             cells.extend(kept.iter().enumerate().map(|(k, f)| GridCell {
                 fixture: *f,
                 x: k as i32,
@@ -1913,7 +2084,7 @@ impl EngineState {
                 z: 0,
             }));
             if at_end {
-                p.cursor = (kept.len() as i32, 0);
+                p.cursor = GridPos::new(kept.len() as i32, 0, 0);
             }
         } else {
             cells.extend(kept.iter().map(|f| {
@@ -1934,14 +2105,12 @@ impl EngineState {
                 &new,
                 &mut cells,
                 &mut p.cursor,
+                &mut p.cursor_to,
                 p.cursor_mode,
             );
         }
         cells.sort_by_key(|c| sel.iter().position(|f| *f == c.fixture));
-        let plain = cells
-            .iter()
-            .enumerate()
-            .all(|(k, c)| c.x == k as i32 && c.y == 0);
+        let plain = GridPos::is_row(cells.iter().map(|c| c.pos()));
         p.grid = if plain { Vec::new() } else { cells };
         p.step = None;
         p.selection_group = match p.sources.as_slice() {
@@ -2023,34 +2192,58 @@ impl EngineState {
     /// per second), continuing from its last speed change.
     pub fn phaser_cycles(&self, key: &str, t: f64, rate: f64) -> f64 {
         match self.phaser_clocks.get(key) {
-            Some(&(t0, c0)) => c0 + (t - t0) * rate,
+            Some(m) => m.cycles + (t - m.at) * rate,
             None => t * rate,
         }
     }
 
-    /// Cycles per second of every phaser now (speed masters, Learn, BPM).
-    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, f64> {
+    /// The same counted from the line's `start` (Sync off, NShot).
+    pub fn phaser_cycles_since(&self, key: &str, start: f64, t: f64, rate: f64) -> f64 {
+        match self.phaser_clocks.get(key).and_then(|m| m.since_start) {
+            Some((at, c)) if at >= start => c + (t - at) * rate,
+            _ => (t - start).max(0.0) * rate,
+        }
+    }
+
+    /// Speed of every phaser now (speed masters, Learn, BPM).
+    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, PhaserRate> {
         // Every running phaser line, keyed as the render keys its clocks
         // (one per line, plus one per attribute with its own speed).
         let p = &self.programmer;
-        let mut lines: Vec<(std::borrow::Cow<CueLine>, Option<SequenceId>)> = p
+        type Running<'a> = (
+            std::borrow::Cow<'a, CueLine>,
+            Option<SequenceId>,
+            Option<f64>,
+            Option<f64>,
+        );
+        let mut lines: Vec<Running> = p
             .inactive_lines
             .iter()
             .chain(&p.lines)
-            .map(|l| (std::borrow::Cow::Borrowed(l), None))
+            .map(|l| {
+                let start = phaser_key(l).and_then(|k| p.phaser_started.get(&k).copied());
+                (std::borrow::Cow::Borrowed(l), None, start, None)
+            })
             .collect();
         for (id, pb) in &self.playbacks {
             if let Some(seq) = show.sequence(*id) {
                 lines.extend(
                     crate::render::sequence_phaser_lines_now(show, seq, pb)
                         .into_iter()
-                        .map(|l| (l, Some(*id))),
+                        .map(|l| {
+                            let start = pb.starts.of(&l, *id);
+                            (l, Some(*id), Some(start), pb.paused_at)
+                        }),
                 );
+                lines.extend(pb.taken.iter().map(|e| {
+                    let line = std::borrow::Cow::Borrowed(&e.line);
+                    (line, Some(e.seq), Some(e.started), pb.paused_at)
+                }));
             }
         }
         let mut out = BTreeMap::new();
-        for (l, seq) in &lines {
-            let seq = *seq;
+        for (l, seq, start, paused_at) in &lines {
+            let (seq, start, paused_at) = (*seq, *start, *paused_at);
             let (Some(ph), Some(key)) = (l.phaser(show), phaser_line_clock(l, seq)) else {
                 continue;
             };
@@ -2058,7 +2251,11 @@ impl EngineState {
             for a in crate::phaser::attributes(ph) {
                 out.insert(
                     phaser_clock_key(&key, ph, &a),
-                    crate::phaser::attr_rate(ph, &a, speed),
+                    PhaserRate {
+                        rate: crate::phaser::attr_rate(ph, &a, speed),
+                        start,
+                        paused_at,
+                    },
                 );
             }
         }
@@ -2068,13 +2265,25 @@ impl EngineState {
     /// After a command or controller move: phasers whose rate changed carry
     /// on from where they were at `now` (`before` = [`Self::phaser_rates`]
     /// from before the change).
-    pub fn rebase_phaser_clocks(&mut self, before: &BTreeMap<String, f64>, show: &Show, now: f64) {
+    pub fn rebase_phaser_clocks(
+        &mut self,
+        before: &BTreeMap<String, PhaserRate>,
+        show: &Show,
+        now: f64,
+    ) {
         let after = self.phaser_rates(show);
-        for (key, &old) in before {
+        for (key, old) in before {
             match after.get(key) {
-                Some(&new) if new != old => {
-                    let c = self.phaser_cycles(key, now, old);
-                    self.phaser_clocks.insert(key.clone(), (now, c));
+                Some(new) if new.rate != old.rate => {
+                    let at = new.paused_at.unwrap_or(now);
+                    let mark = ClockMark {
+                        at,
+                        cycles: self.phaser_cycles(key, at, old.rate),
+                        since_start: new
+                            .start
+                            .map(|s| (at, self.phaser_cycles_since(key, s, at, old.rate))),
+                    };
+                    self.phaser_clocks.insert(key.clone(), mark);
                 }
                 Some(_) => {}
                 None => {
@@ -2119,7 +2328,12 @@ impl EngineState {
             .lines
             .iter_mut()
             .chain(p.inactive_lines.iter_mut())
-            .chain(self.ending_phasers.iter_mut().map(|e| &mut e.line));
+            .chain(self.ending_phasers.iter_mut().map(|e| &mut e.line))
+            .chain(
+                self.playbacks
+                    .values_mut()
+                    .flat_map(|p| p.taken.iter_mut().map(|e| &mut e.line)),
+            );
         match pool {
             Pool::Group => {
                 for l in lines {
@@ -2162,40 +2376,46 @@ impl EngineState {
         }
     }
 
-    /// Follows a fixture renumbering (see `edit::renumber_fixtures`), so the
-    /// programmer keeps its selection and values.
-    pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {
-        let m: BTreeMap<FixtureId, FixtureId> = map.iter().copied().collect();
-        let re = |id: &mut FixtureId| crate::edit::renumbered(&m, id);
-        let p = &mut self.programmer;
-        p.selection.iter_mut().for_each(re);
-        for c in &mut p.grid {
-            re(&mut c.fixture);
-        }
-        for s in &mut p.sources {
-            if let SelectionSource::Fixture(f) = s {
-                re(f);
+    /// Follows a fixture renumbering (see `edit::renumber_fixtures`): the
+    /// programmer keeps its selection and values, running cues and phasers
+    /// carry on where they are.
+    pub fn renumber_fixtures(&mut self, r: &Renumber) {
+        fn source(s: &mut SelectionSource) -> Option<&mut FixtureId> {
+            match s {
+                SelectionSource::Fixture(f) => Some(f),
+                SelectionSource::Group(_) => None,
             }
         }
-        for values in [&mut p.values, &mut p.inactive_values] {
-            *values = std::mem::take(values)
-                .into_iter()
-                .map(|(mut id, v)| {
-                    re(&mut id);
-                    (id, v)
-                })
-                .collect();
+        let p = &mut self.programmer;
+        r.list(&mut p.selection, |f| Some(f));
+        r.list(&mut p.grid, |c| Some(&mut c.fixture));
+        r.list(&mut p.sources, source);
+        for (sources, grid, _) in &mut p.up {
+            r.list(sources, source);
+            r.list(grid, |c| Some(&mut c.fixture));
         }
-        for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
-            l.renumber(&re);
+        r.keys(&mut p.values, |f| f);
+        r.keys(&mut p.inactive_values, |f| f);
+        r.keys(&mut p.timing, |f| f);
+        p.lines.retain_mut(|l| r.line(l));
+        p.inactive_lines.retain_mut(|l| r.line(l));
+
+        r.keys(&mut self.transitions, |k| &mut k.0);
+        self.ending_phasers.retain_mut(|e| r.line(&mut e.line));
+        renumber_clocks(&mut self.phaser_clocks, r);
+        for pb in self.playbacks.values_mut() {
+            if let Some(m) = &mut pb.from_values {
+                r.keys(m, |k| &mut k.0);
+            }
+            r.keys(&mut pb.release_to, |k| &mut k.0);
+            r.keys(&mut pb.key_order, |k| &mut k.0);
+            renumber_clocks(&mut pb.starts.tracked, r);
+            renumber_clocks(&mut pb.from_starts.tracked, r);
+            pb.taken.retain_mut(|t| {
+                r.keys(&mut t.keys, |k| &mut k.0);
+                r.line(&mut t.line)
+            });
         }
-        p.timing = std::mem::take(&mut p.timing)
-            .into_iter()
-            .map(|(mut id, v)| {
-                re(&mut id);
-                (id, v)
-            })
-            .collect();
     }
 
     /// Refreshes the selection after the show changed (group edits, deleted
@@ -2256,7 +2476,7 @@ impl EngineState {
 
     /// Sets the selection grid (empty = one row). Cells of fixtures that
     /// are not selected are dropped.
-    pub fn set_grid(&mut self, cells: Vec<GridCell>) {
+    pub fn set_grid(&mut self, show: &Show, cells: Vec<GridCell>) {
         let p = &mut self.programmer;
         p.grid = cells
             .into_iter()
@@ -2278,23 +2498,33 @@ impl EngineState {
                 a.step = None;
             }
         }
+        self.respread_phasers(show);
     }
 
     /// MA3 grid cursor: where the next selected fixture goes, and how the
-    /// cursor moves after each selection. Parts left out stay.
-    pub fn set_grid_cursor(&mut self, at: Option<(i32, i32)>, mode: Option<GridCursor>) {
+    /// cursor moves after each selection. Parts left out stay; two cells
+    /// span an area.
+    pub fn set_grid_cursor(
+        &mut self,
+        at: Option<(GridPos, Option<GridPos>)>,
+        mode: Option<GridCursor>,
+    ) {
         let p = &mut self.programmer;
         if let Some(m) = mode {
             p.cursor_mode = m;
         }
-        if let Some(c) = at {
-            p.cursor = c;
+        if let Some((a, b)) = at {
+            let b = b.unwrap_or(a);
+            let (lo, hi) = GridPos::bounds([a, b]).unwrap_or((a, b));
+            p.cursor = lo;
+            p.cursor_to = (hi != lo).then_some(hi);
         }
     }
 
     /// MA3 Down: the selected fixtures become their cells (sub-fixtures).
-    /// Each fixture's grid cell widens into its cells along X, so the
-    /// fixtures keep their places and MAtricks can count cells.
+    /// Each fixture's grid cell widens into its cells, along X or as its
+    /// type arranges them ([`grid_store`]), so the fixtures keep their
+    /// places and MAtricks can count cells.
     pub fn select_down(&mut self, show: &Show) -> Result<(), StateError> {
         let p = &self.programmer;
         let subs: Vec<Vec<FixtureId>> = p
@@ -2308,17 +2538,26 @@ impl EngineState {
         if subs.iter().zip(&p.selection).all(|(s, f)| s == &[*f]) {
             return Err(StateError::NoCells);
         }
-        let n = subs.iter().map(|s| s.len()).max().unwrap_or(1) as i32;
+        let inside: Vec<Vec<GridPos>> = subs
+            .iter()
+            .map(|s| match show.unit(s[0]) {
+                Some(u) if s.len() > 1 && u.mode.cell_grid.len() == s.len() => {
+                    u.mode.cell_grid.clone()
+                }
+                _ => (0..s.len() as i32).map(|x| GridPos::new(x, 0, 0)).collect(),
+            })
+            .collect();
+        // Every fixture gets the same room: the largest arrangement.
+        let (_, far) = GridPos::bounds(inside.iter().flatten().copied()).unwrap_or_default();
         let grid: Vec<GridCell> = subs
             .iter()
+            .zip(&inside)
             .zip(p.grid_cells())
-            .flat_map(|(s, (x, y, z))| {
-                s.iter().enumerate().map(move |(k, f)| GridCell {
-                    fixture: *f,
-                    x: x * n + k as i32,
-                    y,
-                    z,
-                })
+            .flat_map(|((s, cells), (x, y, z))| {
+                let at = GridPos::new(x * (far.x + 1), y * (far.y + 1), z * (far.z + 1));
+                s.iter()
+                    .zip(cells)
+                    .map(move |(f, c)| GridCell::at(*f, at + *c))
             })
             .collect();
         let p = &mut self.programmer;
@@ -2332,10 +2571,7 @@ impl EngineState {
             .map(|c| SelectionSource::Fixture(c.fixture))
             .collect();
         p.selection = grid.iter().map(|c| c.fixture).collect();
-        let plain = grid
-            .iter()
-            .enumerate()
-            .all(|(k, c)| c.x == k as i32 && c.y == 0);
+        let plain = GridPos::is_row(grid.iter().map(|c| c.pos()));
         p.grid = if plain { Vec::new() } else { grid };
         p.cursor_after_grid();
         p.step = None;
@@ -2356,6 +2592,7 @@ impl EngineState {
         p.grid = grid;
         p.grid.retain(|c| p.selection.contains(&c.fixture));
         p.cursor = cursor;
+        p.cursor_to = None;
         p.step = None;
         Ok(())
     }
@@ -2363,6 +2600,9 @@ impl EngineState {
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
     pub fn set_matricks(&mut self, show: &Show, m: Matricks) {
         let p = &mut self.programmer;
+        if m.align != p.matricks.align {
+            p.align_on = None;
+        }
         p.matricks = m;
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
@@ -2379,8 +2619,12 @@ impl EngineState {
                 a.step = None;
             }
         }
-        // Phasers already running on this selection take the new spread
-        // (Blocks 4 after the phaser was applied still makes blocks of 4).
+        self.respread_phasers(show);
+    }
+
+    /// Phasers already running on this selection take its spread as it is
+    /// now (Blocks 4 or a turned grid after the phaser was applied).
+    fn respread_phasers(&mut self, show: &Show) {
         let slots = self.programmer.phaser_slots();
         let targets = self.programmer.targets();
         for l in &mut self.programmer.lines {
@@ -2416,7 +2660,31 @@ impl EngineState {
         if units.iter().all(|u| fan.iter().any(|(f, _)| f == u)) {
             return fan.into_iter().filter(|(f, _)| units.contains(f)).collect();
         }
-        let pos = self.programmer.matricks.positions(units.len());
+        let p = &self.programmer;
+        if p.grid.is_empty() {
+            let pos = p.matricks.positions(units.len());
+            return units.iter().copied().zip(pos).collect();
+        }
+        // Arranged by hand: each fixture's grid cell widens into its cells
+        // (like Down), so fixtures on one X line fan alike.
+        let at: BTreeMap<FixtureId, (i32, i32, i32)> =
+            p.selection.iter().copied().zip(p.grid_cells()).collect();
+        let mut seen: BTreeMap<FixtureId, i32> = BTreeMap::new();
+        let inside: Vec<((i32, i32, i32), i32)> = units
+            .iter()
+            .map(|u| {
+                let own = if at.contains_key(u) { *u } else { u.main() };
+                let k = seen.entry(own).or_default();
+                *k += 1;
+                (at.get(&own).copied().unwrap_or_default(), *k - 1)
+            })
+            .collect();
+        let room = seen.values().copied().max().unwrap_or(1);
+        let cells: Vec<(i32, i32, i32)> = inside
+            .into_iter()
+            .map(|((x, y, z), k)| (x * room + k, y, z))
+            .collect();
+        let pos = p.matricks.positions_of(&p.matricks.units(&cells));
         units.iter().copied().zip(pos).collect()
     }
 
@@ -2476,6 +2744,45 @@ impl EngineState {
             self.put_value(*id, &attr, v);
         }
         self.stomp_by_value(show, &ids, &attr);
+        Ok(())
+    }
+
+    /// Puts every selected fixture into the channel set `name` of an
+    /// attribute (MA3 sMArt): the middle of its own type's range of that
+    /// name, so mixed types each get their own value. Fixtures without
+    /// that set keep what they have.
+    pub fn set_channel_set(
+        &mut self,
+        show: &Show,
+        attr: Attribute,
+        name: &str,
+    ) -> Result<(), StateError> {
+        let all = self.selected_with(show, &attr)?;
+        let targets: Vec<(FixtureId, f32)> = all
+            .iter()
+            .filter_map(|id| {
+                let unit = show.unit(*id)?;
+                let ch = unit
+                    .mode
+                    .channels
+                    .iter()
+                    .find(|c| c.cell == id.cell && c.attribute == attr)?;
+                let r = ch.ranges.iter().find(|r| r.name == name)?;
+                Some((*id, clamp01((r.from + r.to) / 2.0)))
+            })
+            .collect();
+        let ids: Vec<FixtureId> = targets.iter().map(|(id, _)| *id).collect();
+        let (steps, has) = self.split_steps(show, &ids, &attr);
+        let mut writes = Vec::new();
+        for (id, v) in targets {
+            if steps.contains(&id) {
+                writes.push((id, attr.clone(), crate::steps::StepWrite::Set(v)));
+            } else {
+                self.put_value(id, &attr, v);
+            }
+        }
+        self.write_steps(show, &writes, self.last_now)?;
+        self.stomp_by_value(show, &has, &attr);
         Ok(())
     }
 
@@ -2604,6 +2911,24 @@ impl EngineState {
         Ok(())
     }
 
+    /// MA3: Align stays on until another attribute is adjusted. Called when
+    /// an encoder turns `attr`; `linked` = the attributes the same turn
+    /// moves (Link Values), which count as one.
+    pub fn align_turn(&mut self, attr: &Attribute, linked: &[Attribute]) {
+        let p = &mut self.programmer;
+        if p.matricks.align == crate::matricks::Align::Off {
+            return;
+        }
+        match &p.align_on {
+            None => p.align_on = Some(attr.clone()),
+            Some(on) if on == attr || linked.contains(on) => {}
+            Some(_) => {
+                p.matricks.align = crate::matricks::Align::Off;
+                p.align_on = None;
+            }
+        }
+    }
+
     /// Moves an attribute by `delta` on every selected fixture (encoders).
     /// Each fixture starts from its programmer value, else from what it
     /// outputs now (`current`, the last rendered values), else its default.
@@ -2615,14 +2940,14 @@ impl EngineState {
         current: &crate::render::FixtureValues,
     ) -> Result<(), StateError> {
         let delta = if delta.is_finite() { delta } else { 0.0 };
-        let mut align = self.programmer.matricks.align;
+        let mut m = self.programmer.matricks;
         let units = self.selected_with(show, &attr)?;
         let fan = self.unit_fan(&units);
         // Align that would leave every fixture still (one fixture, a
         // single Next step, Centre on two) is ignored.
         // A single fixture (one Next step) has nothing to align against.
-        if fan.len() <= 1 || fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
-            align = crate::matricks::Align::Off;
+        if fan.len() <= 1 || fan.iter().all(|(_, t)| m.align_weight(*t) == 0.0) {
+            m.align = crate::matricks::Align::Off;
         }
         let (steps, statics) = self.split_steps(show, &units, &attr);
         let mut writes = Vec::new();
@@ -2632,7 +2957,7 @@ impl EngineState {
                 .find(|(f, _)| *f == id)
                 .map(|(_, t)| *t)
                 .unwrap_or(0.0);
-            let delta = delta * align.weight(t);
+            let delta = delta * m.align_weight(t);
             if steps.contains(&id) {
                 writes.push((id, attr.clone(), crate::steps::StepWrite::Nudge(delta)));
                 continue;
@@ -2651,6 +2976,26 @@ impl EngineState {
         self.write_steps(show, &writes, self.last_now)?;
         self.stomp_by_value(show, &statics, &attr);
         Ok(())
+    }
+
+    /// Puts a called preset or phaser into the programmer. MA3: the last
+    /// call wins, so the static values the line gives replace the hand
+    /// values there. That keeps `values` newer than every line that gives
+    /// the same key, which is why they sit on top. A hand value under
+    /// something moving stays: it is what a relative phaser moves around.
+    fn call_line(&mut self, show: &Show, line: CueLine) {
+        let p = &mut self.programmer;
+        for (id, a, _) in crate::render::line_values(show, &line) {
+            for values in [&mut p.values, &mut p.inactive_values] {
+                if let Some(vals) = values.get_mut(&id) {
+                    vals.remove(&a);
+                    if vals.is_empty() {
+                        values.remove(&id);
+                    }
+                }
+            }
+        }
+        p.lines.push(line);
     }
 
     /// Applies a preset to the selection as recipe lines: one per selected
@@ -2728,13 +3073,7 @@ impl EngineState {
             };
             self.programmer.lines.retain(|l| !same_kind(l));
             self.programmer.inactive_lines.retain(|l| !same_kind(l));
-            self.programmer.lines.push(CueLine {
-                target,
-                content: LineContent::Preset(preset),
-                fade: None,
-                delay: None,
-                ..Default::default()
-            });
+            self.call_line(show, CueLine::new(target, LineContent::Preset(preset)));
         }
         Ok(())
     }
@@ -2794,13 +3133,7 @@ impl EngineState {
                 };
                 let rel_mode = p.mode == crate::model::PhaserMode::Relative;
                 let touches = crate::phaser::attributes(&p).iter().any(|a| {
-                    keep(a)
-                        && (!abs_only
-                            || (!rel_mode
-                                && p.steps.iter().any(|s| {
-                                    s.values.contains_key(a)
-                                        || s.fixtures.values().any(|v| v.contains_key(a))
-                                })))
+                    keep(a) && (!abs_only || (!rel_mode && crate::phaser::has_absolute(&p, a)))
                 });
                 let targets = show.line_targets(&line);
                 let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
@@ -2826,18 +3159,17 @@ impl EngineState {
                 for st in &mut left.steps {
                     if !(abs_only && rel_mode) {
                         st.values.retain(|a, _| !keep(a));
-                        for v in st.fixtures.values_mut() {
+                        for v in st.types.values_mut().chain(st.fixtures.values_mut()) {
                             v.retain(|a, _| !keep(a));
                         }
+                        st.types.retain(|_, v| !v.is_empty());
                         st.fixtures.retain(|_, v| !v.is_empty());
                     }
                     if !abs_only {
                         st.relative.retain(|a, _| !keep(a));
                     }
                 }
-                if left.steps.iter().any(|st| {
-                    !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
-                }) {
+                if !crate::phaser::attributes(&left).is_empty() {
                     // What is left is a different phaser from the one the
                     // other fixtures keep (or from the preset): its own id,
                     // so editing one does not write over the other. It
@@ -2868,7 +3200,7 @@ impl EngineState {
             if let Some(t) = self.programmer.phaser_started.get(&old).copied() {
                 self.programmer.phaser_started.insert(new.clone(), t);
             }
-            let clocks: Vec<(String, (f64, f64))> = self
+            let clocks: Vec<(String, ClockMark)> = self
                 .phaser_clocks
                 .iter()
                 .filter_map(|(k, v)| {
@@ -3000,13 +3332,13 @@ impl EngineState {
         let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
-        let align = self.programmer.matricks.align;
+        let mx = self.programmer.matricks;
         // One fixture (Next / Prev stepping through the selection, MA3's
         // way to set phases one by one) takes the whole turn.
-        let place = |t: f32| match align {
+        let place = |t: f32| match mx.align {
             _ if n <= 1 => 1.0,
             crate::matricks::Align::Off => t * (m - 1) as f32 / m as f32,
-            a => a.weight(t),
+            _ => mx.align_weight(t),
         };
         let p = &mut self.programmer;
         // Inactive phasers (after ClearActive) keep their phase unless the
@@ -3136,13 +3468,16 @@ impl EngineState {
                     (spread, phase) = st.for_fixtures(&ids);
                 }
             }
-            self.programmer.lines.push(CueLine {
-                target,
-                content: content.clone(),
-                spread,
-                phase,
-                ..Default::default()
-            });
+            self.call_line(
+                show,
+                CueLine {
+                    target,
+                    content: content.clone(),
+                    spread,
+                    phase,
+                    ..Default::default()
+                },
+            );
         }
         Ok(())
     }
@@ -3164,19 +3499,15 @@ impl EngineState {
                 }
             }
         }
-        for (id, pb) in &self.playbacks {
+        // Not of sequences fading off: the Off fade takes their phasers out.
+        for (id, pb) in self.playbacks.iter().filter(|(_, p)| p.release.is_none()) {
             let Some(seq) = show.sequence(*id) else {
                 continue;
             };
             let level = crate::render::sequence_level(show, self, *id, pb, now);
-            let since = now - pb.cue_elapsed(seq.cues.get(pb.cue), now) as f64;
             for l in crate::render::sequence_phaser_lines_now(show, seq, pb) {
-                out.push((
-                    PhaserSource::Sequence(*id),
-                    l.into_owned(),
-                    level,
-                    Some(since),
-                ));
+                let since = Some(pb.starts.of(&l, *id));
+                out.push((PhaserSource::Sequence(*id), l.into_owned(), level, since));
             }
         }
         out
@@ -3269,6 +3600,7 @@ impl EngineState {
     pub fn clear_selection(&mut self) {
         self.programmer.sources.clear();
         self.programmer.matricks = Matricks::default();
+        self.programmer.cursor_to = None;
         self.programmer.start_grid();
         self.programmer.up.clear();
         self.rebuild_selection(None);
@@ -3326,22 +3658,26 @@ impl EngineState {
         };
     }
 
-    /// Turns the active programmer into cue lines: recipe lines first, then
-    /// values lines (one per set of fixtures with the same values).
+    /// Turns the active programmer into cue lines: called presets, then
+    /// values lines (one per set of fixtures with the same values), then
+    /// phasers. In a cue a later static line stops a phaser, and in the
+    /// programmer the phasers run on top of its static values, so they go
+    /// last for the cue to look like the stage.
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
         // MAtricks layers go in as each fixture's phase, speed and timing.
         let mut lines = self.programmer.lines_with_layers(show).into_owned();
         // A phaser on a group keeps the MAtricks it was spread with as line
         // MAtricks (MA3 recipe), so the spread follows later group changes.
-        // Only when the group was the whole selection and had no selection
-        // grid, so the live spread is the same as the one set up.
+        // Only when the group was the whole selection and sat in the grid
+        // as it was stored, so the live spread is the same as the one set up.
         let p = &self.programmer;
-        if !p.matricks.is_off() && p.grid.is_empty() {
+        if !p.matricks.is_off() {
             for l in &mut lines {
                 if matches!(l.target, Target::Group(_))
                     && l.phaser(show).is_some()
                     && l.matricks.is_none()
                     && show.line_targets(l) == p.selection
+                    && p.matricks.places(&show.line_cells(l)) == p.places()
                 {
                     l.matricks = Some(crate::recipe::LineMatricks {
                         matricks: p.matricks,
@@ -3376,6 +3712,7 @@ impl EngineState {
                 ..Default::default()
             });
         }
+        lines.sort_by_key(|l| l.phaser(show).is_some());
         // Individual fade / delay go into the lines of the fixtures they
         // belong to (a fixture's timing also covers its cells).
         let timing = &self.programmer.timing_with_layers();
@@ -3497,6 +3834,15 @@ impl EngineState {
         }
         p.values.retain(|_, v| !v.is_empty());
         p.inactive_values.retain(|_, v| !v.is_empty());
+        // Phasers there stop too; what a phaser preset held on other
+        // attributes stays.
+        for (id, a, v) in self.strip_phasers(show, &|f| units.contains(&f), &hit, false) {
+            if !hit(&a) {
+                let vals = self.programmer.values.entry(id).or_default();
+                vals.entry(a).or_insert(v);
+            }
+        }
+        let p = &mut self.programmer;
         let targets = p.targets();
         for target in targets {
             if attrs.is_empty() {
@@ -3577,16 +3923,17 @@ impl EngineState {
         if positions.is_empty() {
             return Err(StateError::NoSelection);
         }
-        let mut align = self.programmer.matricks.align;
-        if !fan && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
+        let mut m = self.programmer.matricks;
+        if !fan
+            && (positions.len() <= 1 || positions.iter().all(|(_, t)| m.align_weight(*t) == 0.0))
         {
-            align = crate::matricks::Align::Off;
+            m.align = crate::matricks::Align::Off;
         }
         for (id, t) in positions {
             let d = if fan {
                 delta * t
             } else {
-                delta * align.weight(t)
+                delta * m.align_weight(t)
             };
             let e = self.programmer.timing.entry(id).or_default();
             let slot = if delay { &mut e.delay } else { &mut e.fade };
@@ -3710,6 +4057,9 @@ impl EngineState {
                         from_values: None,
                         release_to: BTreeMap::new(),
                         key_order: BTreeMap::new(),
+                        starts: PhaserStarts::default(),
+                        from_starts: PhaserStarts::default(),
+                        taken: Vec::new(),
                     },
                 );
             }
@@ -3944,34 +4294,50 @@ impl EngineState {
     }
 }
 
-/// Selected fixtures from selection sources, in order, without repeats.
 /// Puts newly selected fixtures into the selection grid at the cursor, in
-/// selection order: a group stored with a grid keeps its shape, anything
-/// else runs along the row (skipping taken cells). Then moves the cursor
-/// once for the whole selection command (MA3 Move Grid Cursor).
+/// selection order: an area is filled row by row; without one a group
+/// stored with a grid keeps its shape and anything else runs along the row.
+/// Taken cells are skipped. Then moves the cursor once for the whole
+/// selection command (MA3 Move Grid Cursor).
 fn place_at_cursor(
     show: Option<&Show>,
     sources: &[SelectionSource],
     new: &[FixtureId],
     cells: &mut Vec<GridCell>,
-    cursor: &mut (i32, i32),
+    cursor: &mut GridPos,
+    cursor_to: &mut Option<GridPos>,
     mode: GridCursor,
 ) {
-    let taken = |cells: &[GridCell], x: i32, y: i32| cells.iter().any(|c| c.x == x && c.y == y);
-    let mut left: Vec<FixtureId> = new.to_vec();
-    let (mut lx, ly) = *cursor;
-    let mut max_y = ly;
-    let row = |cells: &mut Vec<GridCell>, f: FixtureId, lx: &mut i32| {
-        while taken(cells, *lx, ly) {
-            *lx += 1;
+    let from = *cursor;
+    if let Some(to) = *cursor_to {
+        let row = |y, z| (from.x..=to.x).map(move |x| GridPos::new(x, y, z));
+        let area = (from.z..=to.z).flat_map(|z| (from.y..=to.y).flat_map(move |y| row(y, z)));
+        // More fixtures than cells: on in the rows below the area.
+        let below = (to.y + 1..).flat_map(|y| row(y, from.z));
+        let taken: std::collections::HashSet<GridPos> = cells.iter().map(|c| c.pos()).collect();
+        let free = area.chain(below).filter(|p| !taken.contains(p));
+        let start = cells.len();
+        cells.extend(new.iter().zip(free).map(|(f, p)| GridCell::at(*f, p)));
+        let last = cells[start..].iter().map(|c| c.y).max().unwrap_or(to.y);
+        match mode {
+            GridCursor::AppendX => *cursor = GridPos::new(to.x + 1, from.y, from.z),
+            GridCursor::NewLine => *cursor = GridPos::new(0, last.max(to.y) + 1, from.z),
+            GridCursor::None => return,
         }
-        cells.push(GridCell {
-            fixture: f,
-            x: *lx,
-            y: ly,
-            z: 0,
-        });
-        *lx += 1;
+        *cursor_to = None;
+        return;
+    }
+    let taken = |cells: &[GridCell], p: GridPos| cells.iter().any(|c| c.pos() == p);
+    let mut left: Vec<FixtureId> = new.to_vec();
+    // Where the next one goes, and the lowest row used.
+    let mut at = from;
+    let mut max_y = from.y;
+    let row = |cells: &mut Vec<GridCell>, f: FixtureId, at: &mut GridPos| {
+        while taken(cells, *at) {
+            at.x += 1;
+        }
+        cells.push(GridCell::at(f, *at));
+        at.x += 1;
     };
     for s in sources {
         let group = match (s, show) {
@@ -3990,45 +4356,38 @@ fn place_at_cursor(
         left.retain(|f| !mine.contains(f));
         match group.filter(|g| g.grid.len() == g.fixtures.len()) {
             Some(g) => {
-                // The group's shape, its top-left at the cursor (moved right
-                // past any taken cell).
-                let x0 = g.grid.iter().map(|c| c.0).min().unwrap_or(0);
-                let y0 = g.grid.iter().map(|c| c.1).min().unwrap_or(0);
-                let shape: Vec<(FixtureId, i32, i32)> = g
+                // The group's shape, its first corner at the cursor (moved
+                // right past any taken cell).
+                let (lo, _) = GridPos::bounds(g.grid.iter().copied()).unwrap_or_default();
+                let shape: Vec<(FixtureId, GridPos)> = g
                     .fixtures
                     .iter()
                     .zip(&g.grid)
                     .filter(|(f, _)| mine.contains(f))
-                    .map(|(f, c)| (*f, c.0 - x0, c.1 - y0))
+                    .map(|(f, c)| (*f, *c - lo))
                     .collect();
-                while shape.iter().any(|(_, x, y)| taken(cells, lx + x, ly + y)) {
-                    lx += 1;
+                while shape.iter().any(|(_, c)| taken(cells, at + *c)) {
+                    at.x += 1;
                 }
-                let w = shape.iter().map(|s| s.1).max().unwrap_or(0);
-                for (f, x, y) in &shape {
-                    cells.push(GridCell {
-                        fixture: *f,
-                        x: lx + x,
-                        y: ly + y,
-                        z: 0,
-                    });
-                    max_y = max_y.max(ly + y);
-                }
-                lx += w + 1;
+                cells.extend(shape.iter().map(|(f, c)| GridCell::at(*f, at + *c)));
+                let (_, hi) = GridPos::bounds(shape.iter().map(|s| s.1)).unwrap_or_default();
+                max_y = max_y.max(at.y + hi.y);
+                at.x += hi.x + 1;
             }
-            None => mine.into_iter().for_each(|f| row(cells, f, &mut lx)),
+            None => mine.into_iter().for_each(|f| row(cells, f, &mut at)),
         }
     }
     for f in left {
-        row(cells, f, &mut lx);
+        row(cells, f, &mut at);
     }
     match mode {
-        GridCursor::AppendX => *cursor = (lx, ly),
-        GridCursor::NewLine => *cursor = (0, max_y + 1),
+        GridCursor::AppendX => *cursor = at,
+        GridCursor::NewLine => *cursor = GridPos::new(0, max_y + 1, from.z),
         GridCursor::None => {}
     }
 }
 
+/// Selected fixtures from selection sources, in order, without repeats.
 fn flatten(show: &Show, sources: &[SelectionSource]) -> Vec<FixtureId> {
     let mut out: Vec<FixtureId> = Vec::new();
     for s in sources {
@@ -4159,6 +4518,28 @@ pub fn phaser_line_clock(l: &CueLine, seq: Option<SequenceId>) -> Option<String>
             format!("q{s}:{t}:{key}")
         }
     })
+}
+
+/// Clock keys name the fixtures of their line ([`phaser_line_clock`]):
+/// moves them along with a fixture renumbering.
+pub fn renumber_clocks<V>(m: &mut BTreeMap<String, V>, r: &Renumber) {
+    let moved = |key: &str| -> Option<String> {
+        let (seq, rest) = key.split_once(":f")?;
+        let (ids, phaser) = rest.split_once(':')?;
+        let ids = ids
+            .split(',')
+            .map(|x| {
+                let mut f: FixtureId = x.parse().ok()?;
+                r.id(&mut f);
+                Some(f.to_string())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!("{seq}:f{}:{phaser}", ids.join(",")))
+    };
+    *m = std::mem::take(m)
+        .into_iter()
+        .map(|(k, v)| (moved(&k).unwrap_or(k), v))
+        .collect();
 }
 
 pub fn phaser_key(l: &CueLine) -> Option<String> {
@@ -4535,7 +4916,10 @@ pub fn store_group(
     let grid = if p.grid.is_empty() {
         Vec::new()
     } else {
-        p.grid_cells().into_iter().map(|(x, y, _)| (x, y)).collect()
+        p.grid_cells()
+            .into_iter()
+            .map(|(x, y, z)| GridPos::new(x, y, z))
+            .collect()
     };
     let g = Group {
         appearance: None,
@@ -4549,6 +4933,47 @@ pub fn store_group(
         None => show.groups.push(g),
     }
     Ok(())
+}
+
+/// MA3 GridStore: keeps how the first selected fixture's cells are arranged
+/// in the selection grid as the arrangement for its type and mode, so Down
+/// puts the cells of every such fixture in that shape. One plain row takes
+/// the arrangement away. Returns the type's name.
+pub fn grid_store(show: &mut Show, state: &EngineState) -> Result<String, StateError> {
+    let p = &state.programmer;
+    let at: BTreeMap<FixtureId, GridPos> = p
+        .selection
+        .iter()
+        .zip(p.grid_cells())
+        .map(|(f, (x, y, z))| (*f, GridPos::new(x, y, z)))
+        .collect();
+    let (main, cells) = p
+        .selection
+        .iter()
+        .filter(|f| f.is_cell())
+        .find_map(|f| {
+            let all = show.with_cells(f.main());
+            let cells: Option<Vec<GridPos>> = all[1..].iter().map(|c| at.get(c).copied()).collect();
+            Some((f.main(), cells?))
+        })
+        .ok_or(StateError::NoCellGrid)?;
+    let (lo, _) = GridPos::bounds(cells.iter().copied()).unwrap_or_default();
+    let cells: Vec<GridPos> = cells.into_iter().map(|c| c - lo).collect();
+    let f = show.fixture(main).ok_or(StateError::NoCellGrid)?;
+    let (type_id, mode) = (f.fixture_type.clone(), f.mode.clone());
+    let t = show
+        .fixture_types
+        .iter_mut()
+        .find(|t| t.id == type_id)
+        .ok_or(StateError::NoCellGrid)?;
+    if let Some(m) = t.modes.iter_mut().find(|m| m.name == mode) {
+        m.cell_grid = if GridPos::is_row(cells.iter().copied()) {
+            Vec::new()
+        } else {
+            cells
+        };
+    }
+    Ok(t.name.clone())
 }
 
 /// The spread the programmer gives the phaser with this key: each
@@ -4620,6 +5045,10 @@ pub fn store_preset(
     // this phaser), plus the MAtricks themselves.
     let prog_spread = prog_line.map(|line| programmer_spread(show, state, &phaser_key(line)));
     let existing = show.resolve_preset(preset).map(|p| p.id);
+    if let Some(id) = existing {
+        crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "store into")
+            .map_err(|e| StateError::Invalid(e.to_string()))?;
+    }
     // MA3 stores anything empty: with an empty programmer a new preset is
     // made empty; an existing one is left alone. A programmer that holds
     // only other features still stores nothing (see below).
@@ -4818,6 +5247,8 @@ fn remove_from_preset(
         .resolve_preset(preset)
         .map(|p| p.id)
         .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "change")
+        .map_err(|e| StateError::Invalid(e.to_string()))?;
     let prog = &state.programmer;
     let mut active: BTreeSet<(FixtureId, crate::Attribute)> = BTreeSet::new();
     let mut phaser = false;
@@ -5053,6 +5484,8 @@ pub fn update_preset(
         .resolve_preset(preset)
         .map(|p| p.id)
         .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "update")
+        .map_err(|e| StateError::Invalid(e.to_string()))?;
     let snapshot = show.clone();
     let p = show
         .presets

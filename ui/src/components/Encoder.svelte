@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // One encoder tile (board A2): function strip on top, ring with the
   // resolution letter, name and value, and the step strip (one entry per
   // programmer step, the current one lit). Drag up/down (or sideways) or
@@ -6,6 +7,7 @@
   // keeps its own offset, as on MA3. It follows one finger and sends at
   // most once per frame.
   import { summed } from '../lib/frame';
+  import { wheelClicks } from '../lib/wheel';
   import { startDrag, type Drag } from '../lib/drag';
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
@@ -16,15 +18,15 @@
   // (MA3: a tap opens the calculator, hold + circle turns.)
   // Board F (calculator canvas, Moriz 10 Dec): only the ring turns on a
   // drag; the rest of the tile is tap / double tap. Coarse / Fine is the
-  // RES key in the settings column (`fine` scales the preview). The quick
+  // RES key in the settings column (`scale` is for the preview). The quick
   // value keys of board F were removed again (Moriz: disruptive).
-  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, fine = false, steps, color, phased = false, idle = false, turned = false, marks = [] }:
+  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, scale = 1, steps, color, phased = false, idle = false, turned = false, marks = [] }:
     { onTap?: () => void; onDouble?: (el: HTMLElement) => void; focused?: boolean; name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
       fn?: string; onFn?: (e: MouseEvent) => void;
-      /** Fine resolution (the finger preview moves a tenth). */
-      fine?: boolean;
+      /** Coarse / Fine factor (ui.encoderScale), so the finger preview moves as the value will. */
+      scale?: number;
       steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[];
       /** Ring colour (the layer's), else programmer red. */
       color?: string;
@@ -67,11 +69,11 @@
     }
     // Off the ring a drag only cancels the tap.
     if (!start.ring) return;
-    // 250 px of travel = full range; fine enough for touch, quick for a mouse.
+    // 250 px of travel = one full turn, times the Coarse / Fine factor.
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
     last = { x: e.clientX, y: e.clientY };
-    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * (fine ? 0.1 : 1)));
+    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * scale));
     out.push(d);
   }
   function end(_e?: PointerEvent | null, cancelled = false) {
@@ -86,7 +88,8 @@
   $effect(() => () => drag?.stop());
   function wheel(e: WheelEvent) {
     e.preventDefault();
-    onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
+    const n = wheelClicks(e);
+    if (n) onNudge(n * 0.01);
   }
   const p = $derived(Math.round(Math.max(0, Math.min(1, shown ?? 0)) * 100));
   // Long values (gobo names) get a smaller font and up to two lines.
@@ -100,7 +103,7 @@
     <button type="button" class="fn" style="border-top:2px solid {active && !idle ? color ?? 'var(--prog)' : '#2a2a2a'}" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
   {/if}
   <div class="body">
-    <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip">⇕</span></span>
+    <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip"><Icon n="upDown" /></span></span>
     <div class="txt">
       <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
       <div class="m v" class:long={shownText.length > 9} class:pg={active && !color} style={active && color ? `color:${color}` : ''} title={shownText}>{shownText}</div>

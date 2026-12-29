@@ -4,6 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import { recook, why, cueKey } from '../lib/recook.svelte';
   import { cueNum } from '../lib/execDisplay';
+  import Icon from './Icon.svelte';
 
   $effect(() => { void engine.snap?.stale_cues; recook.check(); });
   const ask = $derived(recook.ask);
@@ -32,11 +33,11 @@
         {@const k = cueKey(c.sequence, c.number)}
         {@const on = recook.chosen.includes(k)}
         <button type="button" class="row" class:on={recook.choosing && on} disabled={!recook.choosing} onclick={() => toggle(k)}>
-          {#if recook.choosing}<span class="box">{on ? '✓' : ''}</span>{/if}
+          {#if recook.choosing}<span class="box">{#if on}<Icon n="check" />{/if}</span>{/if}
           <span class="sq">{c.sequence} {seqName(c.sequence)}</span>
           <span class="cu">Cue {cueNum(c.number)}&nbsp;<span class="dim">{cueName(c.sequence, c.number)}</span></span>
           <span class="ln dim">line{c.lines.length === 1 ? '' : 's'} {c.lines.map((i) => i + 1).join(', ')}</span>
-          <span class="rs">{c.reasons.map((r) => (r === 'fixtures' ? 'fixtures' : 'attributes')).join(' + ')}</span>
+          <span class="rs">{c.reasons.map((r) => ({ fixtures: 'fixtures', grid: 'grid', preset_keys: 'attributes' })[r]).join(' + ')}</span>
         </button>
       {/each}
     </div>

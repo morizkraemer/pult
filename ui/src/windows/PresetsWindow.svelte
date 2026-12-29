@@ -11,7 +11,6 @@
   import { presetModes } from '../lib/presetSteps';
   import { presetPhaser } from '../lib/phaser';
   import Pool from '../components/Pool.svelte';
-  import PresetPicture from '../components/PresetPicture.svelte';
   import { presetPicture } from '../lib/presetPicture';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import { presetFits } from '../lib/presetFits';
@@ -30,9 +29,10 @@
   // MA3: presets with nothing for the selection are greyed out (the engine refuses them).
   const sel = $derived(prog?.selection ?? []);
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), modes: presetModes(p) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
   // The picture in each tile's middle (MA3 draws one on every preset).
   const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
+  const picture = (n: number) => pics.get(n);
   // MA3 shows the pool's default preset mode as one letter in the title's top right.
   const modeLetter = $derived((storePrefs.get().presetMode ?? 'selective')[0].toUpperCase());
   const count = (k: string) => show?.presets.filter((p) => p.kind === k).length ?? 0;
@@ -45,8 +45,8 @@
   function swipe(t: Tile, empty: boolean): SwipeTarget {
     const words = `Preset ${pool!.pool}.${t.id}`;
     const p = show?.presets.find((x) => x.kind === kind && presetNumber(x) === t.id);
-    return { words, name: t.label, empty, edit: t.phaser ? () => { ui.line = ''; ui.run(`Edit ${words}`); } : undefined,
-      settings: p ? () => (ui.presetSettings = p.id) : undefined };
+    return { words, name: t.label, empty, edit: true,
+      settings: p ? () => (ui.poolSettings = { pool: 'preset', id: p.id }) : undefined };
   }
   function tap(n: number, empty: boolean) {
     ui.object(`Preset ${pool!.pool}.${n}`, empty ? () => {} : undefined);
@@ -59,11 +59,6 @@
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
 </div>
 {/if}
-{#snippet picture(t: Tile)}
-  {@const pic = pics.get(t.id)}
-  {#if pic}<PresetPicture {pic} uid="{id}-{t.id}" />{/if}
-{/snippet}
-
 <Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} {picture} />
 
 <style>

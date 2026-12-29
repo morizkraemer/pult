@@ -98,6 +98,13 @@ As on MA3, a preset stores values at one of three levels:
 Every list that picks a preset (cue line Values cell, Layout and Add >
 Preset, menu elements, Copy into) has a tab per preset pool.
 
+## Locking a preset
+
+Hold a preset tile > **Settings** > **Locked**, or type `Lock Preset 4.1 Thru 4.6`
+(`Unlock Preset 4.1` opens it again). A locked preset shows a padlock. It can
+still be called, but Store, Update, Label, Move, Delete and a changed Preset
+Mode are refused. A copy starts unlocked.
+
 ## Update
 
 `Update Preset 4.5` writes the programmer's values into the preset, in the

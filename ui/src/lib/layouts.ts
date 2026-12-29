@@ -44,7 +44,9 @@ export interface LayoutItem {
   /** Text › Inside / Outside (Moriz 15 Dec): inside, Above / Below mean top / bottom of the element.
    * Missing = old rule (tiles: unset or Center inside, else outside; drawings: Above / Below outside). */
   textIn?: boolean;
-  color?: string; border?: string;
+  color?: string;
+  /** Border colour and thickness in plan units (MA3 Border Color / Border Size); missing = thin grey. */
+  border?: string; borderW?: number;
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
   show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean; edge?: boolean; action?: boolean };
   action?: ElemAction;
@@ -58,6 +60,11 @@ export interface LayoutItem {
   menu?: (number | string)[];
   /** How a menu element's list opens (Goto lists too): rows (default) or tiles like a pool. */
   menuShow?: 'tiles';
+  /** Order of the menu's list: as `menu` has it (missing) or sorted by category (Dimmer, Color, Fade ...). */
+  menuSort?: 'category';
+  /** A touch on the menu element: opens the list (missing) or runs the entry after the lit one
+   * (two fingers or a right-click then open the list). */
+  menuTouch?: 'next';
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }
@@ -78,7 +85,7 @@ export function sizeOf(i: LayoutItem): { w: number; h: number } {
   const k = TILE_SCALE[i.tile ?? 'm'];
   if (i.shape === 'round') return { w: i.w ?? k, h: i.h ?? k };
   // A square keeps one side: its width.
-  if (i.shape === 'square' && i.fixture === undefined) { const s = i.w ?? 1.5 * k; return { w: s, h: s }; }
+  if (i.shape === 'square' && i.fixture === undefined) { const s = i.w ?? SQUARE[i.tile ?? 'm']; return { w: s, h: s }; }
   if (i.obj?.kind === 'cue') return { w: i.w ?? 2 * k, h: i.h ?? 1.25 * k };
   const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
   return { w: i.w ?? d * k, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) * k };
@@ -86,6 +93,9 @@ export function sizeOf(i: LayoutItem): { w: number; h: number } {
 
 /** Tile sizes S / M / L as a factor of the element's default size. */
 export const TILE_SCALE = { s: 0.75, m: 1, l: 1.5 } as const;
+
+/** Sides of S / M / L squares: whole half-units, so both edges sit on the default snap grid. */
+const SQUARE = { s: 1, m: 1.5, l: 2 } as const;
 
 /** Snap step in plan units (one fixture is about one unit wide). */
 export const SNAP = 0.5;
@@ -154,6 +164,25 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
     const s = sizeOf(i);
     return { ...i, x: l0 + (k % cols) * px + s.w / 2, y: t0 + Math.floor(k / cols) * py + s.h / 2 };
   });
+}
+
+/** The element with its left and top edge on the nearest grid point. */
+export function onGrid(i: LayoutItem, step = SNAP): LayoutItem {
+  const { w, h } = sizeOf(i), at = (v: number, d: number) => Math.round((Math.round((v - d / 2) / step + 1e-6) * step + d / 2) * 10000) / 10000;
+  return { ...i, x: at(i.x, w), y: at(i.y, h) };
+}
+
+/** Fixtures as they hang in the 3D window, seen from above (upstage on top), around the middle of where they are now.
+ * Scaled so neighbours don't cover each other. Fixtures without a position stay out. */
+export function fromStage(items: LayoutItem[], at: (fixture: NonNullable<LayoutItem['fixture']>) => [number, number, number] | undefined): LayoutItem[] {
+  const on = items.flatMap((i) => { const p = isFixture(i) ? at(i.fixture) : undefined; return p ? [{ i, x: p[0], y: -p[1] }] : []; });
+  if (!on.length) return [];
+  let gap = Infinity;
+  for (const a of on) for (const b of on) { const d = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); if (d > 0.05) gap = Math.min(gap, d); }
+  const k = gap < Infinity ? Math.min(6, Math.max(1, 1.5 / gap)) : 1;
+  const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const cx = mid(on.map((o) => o.i.x)), cy = mid(on.map((o) => o.i.y)), sx = mid(on.map((o) => o.x)), sy = mid(on.map((o) => o.y));
+  return on.map((o) => ({ ...o.i, x: Math.round((cx + (o.x - sx) * k) * 100) / 100, y: Math.round((cy + (o.y - sy) * k) * 100) / 100 }));
 }
 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
@@ -301,7 +330,8 @@ export const containsBox = (a: { x: number; y: number; w: number; h: number }, b
 
 /**
  * A name on an element of width `w` at font `size` (plan units): one line if it
- * fits, else a slightly smaller font, else two lines (word wrap), and only then
+ * fits, else a slightly smaller font, else two lines (word wrap), else both
+ * smaller still, and only then
  * cut with "…". Width estimate: 0.56 em per character.
  */
 export function fitName(s: string, w: number, size: number): { lines: string[]; size: number } {
@@ -309,6 +339,12 @@ export function fitName(s: string, w: number, size: number): { lines: string[]; 
   if (s.length <= per(size)) return { lines: [s], size };
   const small = size * 0.85;
   if (s.length <= per(small)) return { lines: [s], size: small };
+  // Before a word is broken or cut, a font down to 0.65 may still fit it (small tiles).
+  for (const k of [0.85, 0.75, 0.65]) {
+    const m = per(size * k), at = s.trim().lastIndexOf(' ', m);
+    if (s.length <= m) return { lines: [s], size: size * k };
+    if (at > 0 && s.trim().length - at - 1 <= m) return { lines: [s.trim().slice(0, at).trim(), s.trim().slice(at + 1)], size: size * k };
+  }
   const n = per(small), lines: string[] = [];
   let rest = s.trim();
   while (rest && lines.length < 2) {
@@ -379,4 +415,80 @@ export function snapMove(moving: LayoutItem[], others: LayoutItem[], dx: number,
     return { axis, at, a: a - 0.25, b: b + 0.25 };
   });
   return { ...out, guides };
+}
+
+/** Border thickness in plan units; `usual` = what the element has without its own. */
+export const borderWidth = (i: LayoutItem, usual = 0.03) => i.borderW ?? usual;
+/** An element without an object: box, frame or text. */
+export const isDrawing = (i: LayoutItem) => !isFixture(i) && !i.obj;
+/** See-through box (a frame): only its border can be pressed, what is inside stays free. */
+export const hollow = (i: LayoutItem) => isDrawing(i) && !i.color && i.appearance === undefined && i.show?.border !== false;
+
+/**
+ * Drawing order: a drawing that has a whole other element on it goes behind
+ * everything (the biggest first), so a box never covers what it holds. The
+ * rest keeps its order: a small label on a tile stays in front.
+ */
+export function behindFirst(items: LayoutItem[]): LayoutItem[] {
+  const holds = (b: LayoutItem) => {
+    const { w, h } = sizeOf(b);
+    return items.some((i) => { if (i === b) return false; const s = sizeOf(i); return s.w * s.h < w * h && Math.abs(i.x - b.x) <= (w - s.w) / 2 && Math.abs(i.y - b.y) <= (h - s.h) / 2; });
+  };
+  const back = items.filter((i) => isDrawing(i) && holds(i));
+  if (!back.length) return items;
+  const area = (i: LayoutItem) => { const s = sizeOf(i); return s.w * s.h; };
+  const set = new Set(back);
+  return [...back.sort((a, b) => area(b) - area(a)), ...items.filter((i) => !set.has(i))];
+}
+
+/** Turns (x, y) by `deg` degrees. */
+const turn = (x: number, y: number, deg: number) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: x * c - y * s, y: x * s + y * c }; };
+
+/** Index of the element nearest to p within `reach` of its box (a see-through box: of its border), or -1. */
+export function nearest(items: LayoutItem[], p: { x: number; y: number }, reach: number, noDrawings = false): number {
+  let at = -1, best = Infinity;
+  items.forEach((it, i) => {
+    if (noDrawings && isDrawing(it)) return;
+    const { w, h } = sizeOf(it), q = turn(p.x - it.x, p.y - it.y, -(it.rot ?? 0));
+    const ox = Math.abs(q.x) - w / 2, oy = Math.abs(q.y) - h / 2;
+    const d = ox < 0 && oy < 0 ? (hollow(it) ? Math.min(-ox, -oy) : 0) : Math.hypot(Math.max(0, ox), Math.max(0, oy));
+    if (d <= reach && d < best) { best = d; at = i; }
+  });
+  return at;
+}
+
+/**
+ * Resize by a handle: hx / hy say which side it moves (-1 left / top, 1 right
+ * / bottom, 0 neither), dx / dy how far it was dragged on the plan. The
+ * opposite side stays. The moved side lands on another element's edge within
+ * `tol` (a guide is drawn), else on the grid; `step` 0 = free. A turned element
+ * grows along its own axes, in whole steps. Square and round ones stay so.
+ */
+export function resize(it: LayoutItem, hx: number, hy: number, dx: number, dy: number, others: LayoutItem[], step: number, tol: number): { item: LayoutItem; guides: Guide[] } {
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  const { w, h } = sizeOf(it), rot = it.rot ?? 0, even = it.shape === 'round' || it.shape === 'square';
+  const d = turn(dx, dy, -rot), MIN = 0.25;
+  const guides: Guide[] = [];
+  const side = (axis: 'x' | 'y', dir: number, size: number, by: number) => {
+    if (!dir) return size;
+    let out = size + dir * by;
+    if (rot || even) { if (step > 0) out = Math.round(out / step) * step; }
+    else {
+      const edge = it[axis] + (dir * size) / 2 + by;
+      let hit: number | null = null;
+      for (const o of others) for (const e of spans([o], axis)) if (Math.abs(e - edge) <= tol && (hit === null || Math.abs(e - edge) < Math.abs(hit - edge))) hit = e;
+      const to = hit ?? (step > 0 ? Math.round(edge / step) * step : edge);
+      out = dir * (to - (it[axis] - (dir * size) / 2));
+      if (hit !== null && out >= MIN) {
+        const cross = axis === 'x' ? 'y' : 'x', at = hit;
+        const [a, b] = spans([it, ...others.filter((o) => spans([o], axis).some((e) => Math.abs(e - at) < 1e-6))], cross);
+        guides.push({ axis, at: r(at), a: a - 0.25, b: b + 0.25 });
+      }
+    }
+    return Math.max(MIN, out);
+  };
+  let nw = side('x', hx, w, d.x), nh = side('y', hy, h, d.y);
+  if (even) nw = nh = Math.abs(nw - w) > Math.abs(nh - h) ? nw : nh;
+  const c = turn((hx * (nw - w)) / 2, (hy * (nh - h)) / 2, rot);
+  return { item: { ...it, x: r(it.x + c.x), y: r(it.y + c.y), w: r(nw), h: r(nh) }, guides };
 }

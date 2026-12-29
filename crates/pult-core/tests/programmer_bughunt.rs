@@ -75,6 +75,8 @@ fn a_bigger_selection_in_step_two_leaves_the_running_phaser_alone() {
     st.move_step(&show, StepMove::Next);
     st.set_attribute(&show, d.clone(), 1.0).unwrap();
     st.select_fixtures(&show, fids([1, 2, 21]), SelectMode::Replace);
+    // New fixtures start at step 1 (BUGS 125): back to step 2.
+    st.move_step(&show, StepMove::Goto(2));
     st.set_attribute(&show, d.clone(), 0.5).unwrap();
     for f in [1, 2, 21] {
         assert_eq!(givers(&show, &st, f, &d), 1, "fixture {f}");

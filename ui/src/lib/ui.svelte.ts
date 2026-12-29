@@ -3,7 +3,7 @@
 
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
-import { screens } from './screen.svelte';
+import { screens, type PoolSettings } from './screen.svelte';
 import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
@@ -87,16 +87,16 @@ class Ui {
   #deleteAsk = $state<(DeleteAsk & { text: string }) | null>(null);
   get deleteAsk() { return this.#deleteAsk; }
   set deleteAsk(v: (DeleteAsk & { text: string }) | null) { if (v && screens.sendAway?.({ deleteAsk: v })) return; this.#deleteAsk = v; }
-  /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
-  #presetSettings = $state<number | null>(null);
-  get presetSettings() { return this.#presetSettings; }
-  set presetSettings(v: number | null) { if (v != null && screens.sendAway?.({ presetSettings: v })) return; this.#presetSettings = v; }
+  /** Preset or shape whose settings pop-up is open (Swipey Settings on its tile). */
+  #poolSettings = $state<PoolSettings | null>(null);
+  get poolSettings() { return this.#poolSettings; }
+  set poolSettings(v: PoolSettings | null) { if (v != null && screens.sendAway?.({ poolSettings: v })) return; this.#poolSettings = v; }
   /** A pop-up sent here from another screen (lib/popupRoute): opened whatever this screen's Pop-ups setting says. */
-  askHere(k: 'storeAsk' | 'copyAsk' | 'deleteAsk' | 'presetSettings', v: unknown) {
+  askHere(k: 'storeAsk' | 'copyAsk' | 'deleteAsk' | 'poolSettings', v: unknown) {
     if (k === 'storeAsk') this.#storeAsk = v as StoreAsk;
     else if (k === 'copyAsk') this.#copyAsk = v as CopyAsk & { text: string; verb: string };
     else if (k === 'deleteAsk') this.#deleteAsk = v as DeleteAsk & { text: string };
-    else this.#presetSettings = v as number;
+    else this.#poolSettings = v as PoolSettings;
   }
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
@@ -107,8 +107,11 @@ class Ui {
   readout = $state<'percent' | 'natural' | 'dmx'>('natural');
   /** MA3 Link Values: Feature = one encoder turns every attribute on the bar. */
   linkValues = $state<'single' | 'feature'>('single');
-  /** Encoder resolution (C coarse, F fine = a tenth). */
+  /** Encoder resolution (RES key, double push of a knob). */
   resolution = $state<'coarse' | 'fine'>('coarse');
+  /** What a turn is multiplied by. One click is 0.01 of the range, so
+   *  Coarse = 2 % (MA3 has 1 %, too fine for Moriz, 28 Dec), Fine = 0.1 %. */
+  get encoderScale(): number { return this.resolution === 'fine' ? 0.1 : 2; }
   /** MA3 hold Step + tap presets: each preset fills its own step. Latched
    * from the step bar, or held from a mapped key. */
   stepHeld = $state(false);
@@ -181,7 +184,10 @@ class Ui {
       return false;
     }
     try {
+      const before = engine.show;
       for (const c of p.commands) await engine.send(c);
+      // A new object's editor opens on the object, so wait until the show has it.
+      for (let i = 0; p.created && engine.show === before && i < 50; i++) await new Promise((r) => setTimeout(r, 20));
       if (p.follow) await this.follow(p.follow);
       this.note = undefined;
       if (p.view) this.note = screens.act(p.view) || undefined;
@@ -192,6 +198,7 @@ class Ui {
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.editSequence !== undefined) screens.popup = { kind: 'sequence', id: p.editSequence };
+      if (p.editPreset !== undefined) this.poolSettings = { pool: 'preset', id: p.editPreset };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.copyAsk) {
         this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };
@@ -254,10 +261,15 @@ class Ui {
       // MA3: selects the layout; Layout views set to "Selected" follow, fixed ones keep theirs.
       call: (id) => { if (!readLayouts(engine.show?.ui).some((l) => l.id === id)) throw new Error(`no layout ${id}`); screens.selectLayout(id); },
       store: (id, name) => this.storeLayout(need(id, 'Layout'), name),
+      // Selects it, so Layout views set to "Selected" show it; an empty slot gets an empty layout first (MA3).
+      edit: async (id) => {
+        const ls = readLayouts(engine.show?.ui);
+        if (!ls.some((l) => l.id === id)) await this.saveLayouts([...ls, { id, name: `Layout ${id}`, items: [] }].sort((x, y) => x.id - y.id));
+        screens.selectLayout(id);
+      },
     },
     shape: {
-      // MA3: calling a shape links the edited phaser to it.
-      call: (id) => this.linkShape(id),
+      call: (id) => this.callShape(id),
       // The edited phaser's step timing and curves as a shape.
       store: async (id, name) => { await phaserEdit.storeShape(need(id, 'Shape'), name); shapeEdit.choose(id!); },
       edit: (id) => { if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`); shapeEdit.choose(id); },
@@ -265,6 +277,7 @@ class Ui {
     matricks: {
       call: (id) => matricks.call(id),
       store: (id, name) => matricks.store(need(id, 'MAtricks'), name),
+      edit: (id) => { screens.popup = { kind: 'matricks-edit', id }; },
     },
     appearance: {
       // MA3: an appearance opens its editor whatever you do with it.
@@ -395,14 +408,11 @@ class Ui {
     await this.saveLayouts(out);
   }
 
-  /** Shape n: links the edited phaser to it (with no phaser yet, one starts on the selection). */
-  private async linkShape(id: number) {
-    if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`);
-    if (!phaserEdit.phaser) {
-      if (!engine.snap?.state.programmer.selection.length) throw new Error('no phaser to link; select fixtures first');
-      await phaserEdit.startNew();
-    }
-    phaserEdit.linkShape(id);
+  /** Shape n: calls the shape on the edited phaser or the selection. */
+  private async callShape(id: number) {
+    const sh = shapeOf(engine.show, id);
+    if (!sh) throw new Error(`no shape ${id}`);
+    if (!(await phaserEdit.callShape(sh))) throw new Error('select fixtures first: a shape starts a phaser on the selection');
     shapeEdit.choose(id);
   }
 
@@ -594,6 +604,14 @@ class Ui {
 
   /** Opens the Label name pop-up (set by the Swipey module, which draws it). */
   askLabel: ((words: string, name: string) => void) | null = null;
+
+  /** A lasso with only + or - on the command line (MA3: - then a lasso takes fixtures out). */
+  get lassoMode(): 'add' | 'remove' { return /^(fixture\s*|fix\s*|f\s*)?-$/i.test(this.line.trim()) ? 'remove' : 'add'; }
+  /** The lasso did it: the + or - is used up, and the echo says what happened. */
+  lassoDone(ids: (number | string)[], mode: 'add' | 'remove') {
+    if (/^(fixture\s*|fix\s*|f\s*)?[+-]$/i.test(this.line.trim())) this.line = '';
+    if (ids.length) this.echo = { text: `Lasso: ${mode === 'remove' ? '-' : '+'} Fixture ${ids.join(' + ')}`, error: false };
+  }
 
   async object(words: string, fallback?: () => void) {
     if (this.pick && !this.line.trim() && this.pick.take(words)) return;

@@ -2,7 +2,7 @@
   // MA3's Configure Display: which screen this browser window is, its grid,
   // its bars, and the layout lock. Kept per screen number in the show.
   import { screens } from '../lib/screen.svelte';
-  import { DEFAULT_GRID, MAX_GRID, type Bars } from '../lib/layout';
+  import { AUTO_ACROSS, autoAcross, MAX_GRID, maxAcross, type Bars } from '../lib/layout';
   import { rights } from '../lib/rights.svelte';
   import { engine } from '../lib/engine.svelte';
   import { pickSurface, readControllers } from '../lib/controllers';
@@ -34,10 +34,11 @@
   const stype = $derived(s.bars.windows !== false ? 'workspace' : s.bars.encoderBar && s.bars.playbackBar && rights.canProgram ? 'split' : s.bars.encoderBar && !s.bars.playbackBar ? 'encoder' : 'playback');
   const ws = $derived(stype === 'workspace');
   const panel = $derived(s.bars.encoderBar && s.bars.playbackBar ? (s.bars.autoPanel ? 'auto' : 'both') : s.bars.encoderBar ? 'encoder' : s.bars.playbackBar ? 'playback' : 'none');
-  const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
+  // Cells are as square as fits: only their size is a setting (cells across), the rows follow.
+  const most = $derived(screens.area ? maxAcross(screens.area) : MAX_GRID);
+  const across = $derived(Math.min(s.across ?? (screens.area ? autoAcross(screens.area) : AUTO_ACROSS), most));
   const surfaces = $derived(readControllers(engine.show));
   const barSurface = $derived(pickSurface(engine.show, s.bars.playbackSurface));
-  const grid = (dc: number, dr: number) => screens.setGrid({ cols: clamp(s.grid.cols + dc), rows: clamp(s.grid.rows + dr) });
 </script>
 
 <div class="cfg">
@@ -53,13 +54,11 @@
   </div>
   {#if ws}
   <div class="row"><span class="k">Grid</span>
-    <span class="m val">{s.grid.cols} × {s.grid.rows}</span>
-    <button type="button" class="btn" onclick={() => grid(-1, 0)} aria-label="Fewer columns">− col</button>
-    <button type="button" class="btn" onclick={() => grid(1, 0)} aria-label="More columns">+ col</button>
-    <button type="button" class="btn" onclick={() => grid(0, -1)} aria-label="Fewer rows">− row</button>
-    <button type="button" class="btn" onclick={() => grid(0, 1)} aria-label="More rows">+ row</button>
-    <button type="button" class="btn" onclick={() => screens.setGrid({ ...DEFAULT_GRID })}>Reset</button>
-    <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
+    <span class="m val">{across} across</span>
+    <button type="button" class="btn" disabled={across <= 2} onclick={() => screens.setAcross(across - 1)}>Bigger cells</button>
+    <button type="button" class="btn" disabled={across >= most} onclick={() => screens.setAcross(across + 1)}>Smaller cells</button>
+    <button type="button" class="btn" class:on={s.across === undefined} onclick={() => screens.setAcross()}>Auto</button>
+    <span class="dim">Cells stay as square as fits; the rows follow from the height. Windows are scaled to the new grid.</span>
   </div>
   {/if}
   <div class="row"><span class="k">Show</span>

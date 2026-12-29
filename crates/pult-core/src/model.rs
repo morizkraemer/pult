@@ -58,6 +58,10 @@ pub struct Show {
     /// MA3 Shapes pool. A show file without it starts with the built-in shapes.
     #[serde(default = "crate::shape::builtin_shapes")]
     pub shapes: Vec<crate::shape::Shape>,
+    /// Which standard shapes the show has been given (see
+    /// [`Show::migrate_shapes`]); 0 = saved before Forms joined the pool.
+    #[serde(default)]
+    pub shape_set: u8,
     /// MA3 Patch > DMX Curves. A show file without it starts with the
     /// built-in curves (Linear, Square, Inverse square, S-curve).
     #[serde(default = "crate::dmx_curve::builtin_dmx_curves")]
@@ -86,6 +90,9 @@ pub struct Show {
     /// MA3 Appearances pool.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub appearances: Vec<crate::appearance::Appearance>,
+    /// Floor, risers and walls of the 3D window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stage: Vec<StageObject>,
     /// Executor model the show was made with: 0 = before surfaces (fader
     /// executors 1.1 with three keys, button executors 101 and up), 1 =
     /// surfaces (14 Dec 2026): every executor is one key, a fader + key or
@@ -110,6 +117,7 @@ impl Show {
             presets: vec![],
             legacy_phasers: vec![],
             shapes: crate::shape::builtin_shapes(),
+            shape_set: crate::shape::SHAPE_SET,
             dmx_curves: crate::dmx_curve::builtin_dmx_curves(),
             sequences: vec![],
             executors: vec![],
@@ -119,6 +127,7 @@ impl Show {
             ui: BTreeMap::new(),
             matricks: vec![],
             appearances: vec![],
+            stage: vec![],
             executor_layout: EXECUTOR_LAYOUT,
         }
         .with_default_surfaces()
@@ -503,13 +512,7 @@ impl Show {
                 }
             }
         }
-        // Shows saved before shapes knew `sine`: the built-in Circle P/T
-        // drew a diamond.
-        for s in &mut self.shapes {
-            if s.id == 12 && s.name == "Circle P/T" && !s.sine {
-                s.sine = true;
-            }
-        }
+        self.migrate_shapes();
         self.reshape_all();
         for c in &mut self.dmx_curves {
             c.sanitize();
@@ -854,6 +857,85 @@ pub struct FixtureType {
     pub manufacturer: String,
     pub name: String,
     pub modes: Vec<Mode>,
+    /// Size and light for the 3D window; `None` = not known (types imported
+    /// before 27 Dec 2026; pultd asks the library).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<FixtureLook>,
+}
+
+impl FixtureType {
+    fn channels(&self) -> impl Iterator<Item = &ChannelDef> {
+        self.modes.iter().flat_map(|m| &m.channels)
+    }
+
+    pub fn has_gobos(&self) -> bool {
+        self.channels()
+            .any(|c| c.attribute.name().starts_with("Gobo") && !c.ranges.is_empty())
+    }
+
+    /// Any wheel slot has a picture.
+    pub fn has_pictures(&self) -> bool {
+        self.channels()
+            .any(|c| c.ranges.iter().any(|r| r.image.is_some()))
+    }
+
+    /// Copies the slot pictures of the same type, as imported later: only onto
+    /// ranges that are the same there, nothing else changes.
+    pub fn take_pictures(&mut self, from: &FixtureType) {
+        for m in &mut self.modes {
+            let Some(theirs) = from.modes.iter().find(|x| x.name == m.name) else {
+                continue;
+            };
+            for c in &mut m.channels {
+                let Some(t) = theirs
+                    .channels
+                    .iter()
+                    .find(|x| x.attribute == c.attribute && x.offset == c.offset)
+                else {
+                    continue;
+                };
+                for r in &mut c.ranges {
+                    let same = t
+                        .ranges
+                        .iter()
+                        .find(|x| x.name == r.name && (x.from - r.from).abs() < 1e-3);
+                    if let Some(x) = same.filter(|x| x.image.is_some() && x.image != r.image) {
+                        r.image = x.image.clone();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What the 3D window needs to draw a fixture type. Metres and degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FixtureLook {
+    /// Body (of a moving light: its head) width, depth, height.
+    pub body: [f32; 3],
+    /// Radius of the light opening (of one cell).
+    pub lens: f32,
+    /// Full beam angle.
+    pub beam: f32,
+    /// Beam angle at Zoom 0 and Zoom 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<[f32; 2]>,
+    /// Light output in lumens (of one cell).
+    pub lumens: f32,
+}
+
+/// Something on the stage that is not a fixture (MA3 stage objects): the
+/// floor, a riser, a wall. Only the 3D window uses it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StageObject {
+    pub id: u32,
+    pub name: String,
+    /// Centre, in metres, as [`Fixture::position`].
+    pub position: [f32; 3],
+    #[serde(default)]
+    pub rotation: [f32; 3],
+    /// Width (x), depth (y), height (z).
+    pub size: [f32; 3],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -871,6 +953,10 @@ pub struct Mode {
     /// a virtual dimmer included). A fixture's own assignment wins.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dmx_curves: BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>,
+    /// MA3 GridStore: how the cells sit in the selection grid after Down
+    /// (cell 1 first, from 0 / 0); empty = one row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cell_grid: Vec<GridPos>,
 }
 
 impl Mode {
@@ -1027,9 +1113,15 @@ pub struct Fixture {
     /// `None` = unpatched (exists in the show, sends nothing).
     #[serde(default)]
     pub patch: Option<DmxAddress>,
-    /// Stage position in metres, for layout views and fans later.
+    /// Where it hangs on the stage (MA3 patch Pos X/Y/Z), in metres: x to
+    /// stage left (the audience's right), y upstage, z up. `None` = not placed, the 3D window leaves
+    /// it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<[f32; 3]>,
+    /// MA3 patch Rot X/Y/Z in degrees. `None` (0, 0, 0) hangs straight
+    /// down; turned about x first, then y, then z.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<[f32; 3]>,
     /// Pan runs the other way (MA3 patch "Invert Pan"). Applied on
     /// output only; values in the programmer and presets stay as they are.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1121,10 +1213,84 @@ pub struct Group {
     pub appearance: Option<crate::appearance::AppearanceId>,
     /// Order matters for phasers and fans.
     pub fixtures: Vec<FixtureId>,
-    /// Selection-grid cell (x, y) of each fixture, same order; empty = one
+    /// Selection-grid cell of each fixture, same order; empty = one
     /// row. Selecting the group puts it into the grid in this shape (MA3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub grid: Vec<(i32, i32)>,
+    pub grid: Vec<GridPos>,
+}
+
+/// A cell of the selection grid: column, row and layer (MA3 X / Y / Z).
+/// Written as `[x, y]`, with a third number only off layer 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Deserialize)]
+#[serde(from = "GridPosFile")]
+pub struct GridPos {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum GridPosFile {
+    Flat(i32, i32),
+    Layer(i32, i32, i32),
+}
+
+impl From<GridPosFile> for GridPos {
+    fn from(p: GridPosFile) -> GridPos {
+        match p {
+            GridPosFile::Flat(x, y) => GridPos { x, y, z: 0 },
+            GridPosFile::Layer(x, y, z) => GridPos { x, y, z },
+        }
+    }
+}
+
+impl Serialize for GridPos {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.z {
+            0 => (self.x, self.y).serialize(s),
+            z => (self.x, self.y, z).serialize(s),
+        }
+    }
+}
+
+impl GridPos {
+    pub const fn new(x: i32, y: i32, z: i32) -> GridPos {
+        GridPos { x, y, z }
+    }
+
+    /// The corners of the smallest block around these cells.
+    pub fn bounds(cells: impl IntoIterator<Item = GridPos>) -> Option<(GridPos, GridPos)> {
+        cells.into_iter().fold(None, |b, c| {
+            let (lo, hi) = b.unwrap_or((c, c));
+            Some((
+                GridPos::new(lo.x.min(c.x), lo.y.min(c.y), lo.z.min(c.z)),
+                GridPos::new(hi.x.max(c.x), hi.y.max(c.y), hi.z.max(c.z)),
+            ))
+        })
+    }
+
+    /// One row from 0 / 0, in order: the grid nobody arranged.
+    pub fn is_row(cells: impl IntoIterator<Item = GridPos>) -> bool {
+        cells
+            .into_iter()
+            .enumerate()
+            .all(|(k, c)| c == GridPos::new(k as i32, 0, 0))
+    }
+}
+
+impl std::ops::Add for GridPos {
+    type Output = GridPos;
+    fn add(self, o: GridPos) -> GridPos {
+        GridPos::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+}
+
+impl std::ops::Sub for GridPos {
+    type Output = GridPos;
+    fn sub(self, o: GridPos) -> GridPos {
+        GridPos::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
 }
 
 /// A MAtricks pool object.
@@ -1176,6 +1342,10 @@ pub struct Preset {
     /// the per-fixture result of MAtricks and Change Phase in the preset).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spread: Option<PresetSpread>,
+    /// MA3 Lock: refuses Store, Update, Label, Move and Delete until it is
+    /// unlocked. It can still be called.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lock: bool,
 }
 
 /// A preset as read from a file. Shows from before presets held steps
@@ -1198,6 +1368,8 @@ struct PresetIn {
     mode: Option<crate::edit::PresetScope>,
     #[serde(default)]
     spread: Option<PresetSpread>,
+    #[serde(default)]
+    lock: bool,
     #[serde(default)]
     global: AttributeValues,
     #[serde(default)]
@@ -1229,6 +1401,7 @@ impl From<PresetIn> for Preset {
             content,
             mode: f.mode,
             spread: f.spread,
+            lock: f.lock,
         }
     }
 }
@@ -1282,7 +1455,11 @@ impl PresetSpread {
                 matricks: m,
                 ..Default::default()
             };
-            let slots = lm.slots(ids).into_iter().map(|(f, s, _)| (f, s)).collect();
+            let slots = lm
+                .slots(ids, &crate::matricks::Matricks::row(ids.len()))
+                .into_iter()
+                .map(|(f, s, _)| (f, s))
+                .collect();
             return (slots, BTreeMap::new());
         }
         let slots = ids
@@ -1305,6 +1482,7 @@ impl Preset {
             content: Preset::empty_content(),
             mode: None,
             spread: None,
+            lock: false,
         }
     }
 
@@ -2761,6 +2939,48 @@ impl CueLine {
             for st in &mut p.steps {
                 keys(&mut st.fixtures, re);
             }
+        }
+    }
+
+    /// Drops everything the line holds for units that are gone, so a new
+    /// fixture with the same number starts clean.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        if let Target::Fixtures(fs) = &mut self.target {
+            fs.retain(|f| !gone(f));
+        }
+        self.timing.retain(|f, _| !gone(f));
+        self.spread.retain(|f, _| !gone(f));
+        self.phase.retain(|f, _| !gone(f));
+        self.speed.retain(|f, _| !gone(f));
+        self.except.retain(|f, _| !gone(f));
+        if let Some(c) = &mut self.cooked {
+            c.forget_fixtures(gone);
+        }
+        if let LineContent::Phaser(p) = &mut self.content {
+            for st in &mut p.steps {
+                st.fixtures.retain(|f, _| !gone(f));
+            }
+        }
+    }
+}
+
+impl Show {
+    /// Units that are gone (a deleted fixture, cells of a changed mode) go
+    /// from every group, preset and cue line; lines left without a target
+    /// go too.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        for g in &mut self.groups {
+            g.fixtures.retain(|f| !gone(f));
+        }
+        for p in &mut self.presets {
+            p.forget_fixtures(gone);
+        }
+        for c in self.sequences.iter_mut().flat_map(|s| &mut s.cues) {
+            for l in &mut c.lines {
+                l.forget_fixtures(gone);
+            }
+            c.lines
+                .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
         }
     }
 }

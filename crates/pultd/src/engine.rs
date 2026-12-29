@@ -3,6 +3,7 @@
 //! and tests all drive the console the same way.
 
 use crate::api::{Command, ExecRef};
+use pult_core::edit::Renumber;
 use pult_core::model::{Assignment, SpeedMasterId, SPEED_MASTERS};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
@@ -78,6 +79,11 @@ pub struct Engine {
     pub ask_recook: bool,
     pub state: EngineState,
     pub store: ShowStore,
+    /// Knows the size and light of types that were imported before shows
+    /// kept them; what it said is remembered per type.
+    library: Option<std::sync::Arc<pult_library::Library>>,
+    looks: std::collections::BTreeMap<String, Option<pult_core::FixtureLook>>,
+    pictures: std::collections::BTreeMap<String, Option<pult_core::FixtureType>>,
     /// Version the current show was loaded from or last saved as.
     pub version: Option<u32>,
     /// Unsaved changes since `version`.
@@ -117,11 +123,10 @@ pub struct Engine {
     /// Per-cue resolved values, shared with EngineState so cue starts
     /// reuse what frames already computed. Cleared when show_rev moves.
     pub render_cache: pult_core::render::SharedCache,
-    /// Previous shows for Oops (undo), newest last, with the pool moves
-    /// (Move Group 1 At 5) of that step so runtime state can move back.
-    pub history: Vec<(Show, Vec<PoolMove>)>,
-    /// Pool moves of the command being applied.
-    moves: Vec<PoolMove>,
+    /// Steps Oops takes back, newest last.
+    pub history: Vec<Step>,
+    /// Pool moves and fixture renumberings of the command being applied.
+    moves: Vec<Follow>,
     /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
     ui_changed: bool,
     /// Last phaser put and when: a run of puts on the same phaser (a drag
@@ -211,6 +216,9 @@ impl Engine {
             ask_recook: false,
             state: EngineState::default(),
             store,
+            library: None,
+            looks: Default::default(),
+            pictures: Default::default(),
             version,
             dirty: version.is_none(),
             show_rev: 1,
@@ -289,6 +297,46 @@ impl Engine {
         .ok()?;
         self.autosaved = Some((key.0, key.1, key.2, state));
         Some(json)
+    }
+
+    pub fn set_library(&mut self, library: std::sync::Arc<pult_library::Library>) {
+        self.library = Some(library);
+        self.fill_looks();
+    }
+
+    /// Reads this type from the library again: it was just saved there anew.
+    pub fn library_changed(&mut self, id: &str) {
+        self.looks.remove(id);
+        self.pictures.remove(id);
+    }
+
+    /// Gives fixture types without a look (3D window) the library's, and all
+    /// of them its gobo pictures.
+    fn fill_looks(&mut self) {
+        let Some(lib) = &self.library else { return };
+        for t in self
+            .show
+            .fixture_types
+            .iter_mut()
+            .filter(|t| t.look.is_none())
+        {
+            t.look = *self
+                .looks
+                .entry(t.id.clone())
+                .or_insert_with(|| lib.look(&t.id));
+        }
+        for t in self.show.fixture_types.iter_mut() {
+            if !t.has_gobos() {
+                continue;
+            }
+            if let Some(from) = self
+                .pictures
+                .entry(t.id.clone())
+                .or_insert_with(|| lib.pictures(&t.id))
+            {
+                t.take_pictures(from);
+            }
+        }
     }
 
     /// Comes back to where an autosave left off: show, programmer, running
@@ -588,6 +636,7 @@ impl Engine {
     }
 
     fn show_changed(&mut self) {
+        self.fill_looks();
         self.dirty = true;
         self.show_rev += 1;
         // Cue values resolved from the old show are stale from here on,
@@ -604,8 +653,9 @@ impl Engine {
         let backup = self.show.clone();
         let state_backup = self.state.clone();
         let rev_before = self.show_rev;
+        self.moves.clear();
         // A speed change carries phasers on from where they are.
-        let rates = self.state.phaser_rates(&self.show);
+        let mut rates = self.state.phaser_rates(&self.show);
         let t = self.now();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.apply_cached(cmd, &backup)
@@ -614,6 +664,9 @@ impl Engine {
             Ok(r) => {
                 if self.show_rev != rev_before {
                     self.recook();
+                }
+                for r in self.moves.iter().filter_map(Follow::renumber) {
+                    state::renumber_clocks(&mut rates, &r);
                 }
                 self.state.rebase_phaser_clocks(&rates, &self.show, t);
                 r
@@ -639,11 +692,24 @@ impl Engine {
             panic!("test crash in a command");
         }
         if matches!(cmd, Command::Oops) {
-            let (prev, moves) = self.history.pop().ok_or("nothing to undo")?;
-            let old = std::mem::replace(&mut self.show, prev);
-            for &(pool, from, to) in moves.iter().rev() {
-                self.state.move_pool_item(pool, to, from);
+            let step = self.history.pop().ok_or("nothing to undo")?;
+            let back: Vec<Follow> = step.moves.iter().rev().map(Follow::back).collect();
+            let old = std::mem::replace(&mut self.show, step.show);
+            // Views, layouts and settings are no Oops steps: what was done to
+            // them since stays. Only what this step itself changed goes back.
+            let before = std::mem::replace(&mut self.show.ui, old.ui.clone());
+            if let Some(after) = step.layouts {
+                if self.show.ui.get("layouts") == Some(&after) {
+                    self.show
+                        .ui
+                        .extend(before.into_iter().filter(|(k, _)| k == "layouts"));
+                } else if let Some(l) = self.show.ui.get_mut("layouts") {
+                    back.iter()
+                        .filter_map(Follow::renumber)
+                        .for_each(|r| r.layouts(l));
+                }
             }
+            self.follow(back);
             self.state.follow_cues(&old, &self.show);
             self.show_changed();
             self.prune_state();
@@ -651,7 +717,6 @@ impl Engine {
         }
         let rev = self.show_rev;
         self.ui_changed = false;
-        self.moves.clear();
         let phaser_put = match &cmd {
             // Editing a phaser preset (the editor's drags).
             Command::Edit {
@@ -669,11 +734,17 @@ impl Engine {
         let loads = matches!(cmd, Command::LoadShow { .. } | Command::NewShow { .. });
         // Programmer time: what the programmer showed before this command.
         let fading = self.state.programmer_fade > 0.0;
-        let before = fading.then(|| self.state.programmer_on_stage(&self.show));
+        let mut before = fading.then(|| self.state.programmer_on_stage(&self.show));
         // Phasers that stop with this command may fade out or finish their cycle.
         let t0 = self.now();
-        let phasers = self.state.running_phasers(&self.show, t0);
+        let mut phasers = self.state.running_phasers(&self.show, t0);
         let result = self.apply_inner(cmd);
+        for r in self.moves.iter().filter_map(Follow::renumber) {
+            phasers.retain_mut(|(_, l, _, _)| r.line(l));
+            if let Some(b) = &mut before {
+                r.keys(b, |k| &mut k.0);
+            }
+        }
         if !loads {
             self.state.end_phasers(&self.show, phasers, t0);
         }
@@ -695,8 +766,14 @@ impl Engine {
                 self.prune_state();
                 return result;
             }
-            self.history
-                .push((backup.clone(), std::mem::take(&mut self.moves)));
+            let layouts = self.show.ui.get("layouts");
+            self.history.push(Step {
+                show: backup.clone(),
+                moves: self.moves.clone(),
+                layouts: layouts
+                    .filter(|l| backup.ui.get("layouts") != Some(l))
+                    .cloned(),
+            });
             if self.history.len() > HISTORY {
                 self.history.remove(0);
             }
@@ -767,6 +844,7 @@ impl Engine {
                 let name = name.unwrap_or_else(|| self.show.name.clone());
                 let (show, info) = self.store.load(&name, version).map_err(|e| e.to_string())?;
                 self.show = show;
+                self.fill_looks();
                 self.state = EngineState::default();
                 // Oops must not bring back a show that is no longer loaded.
                 self.history.clear();
@@ -806,16 +884,16 @@ impl Engine {
                 )
                 .map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
-            Command::SetGrid { cells } => st.set_grid(cells),
-            Command::SetGridCursor { x, y, mode } => {
-                let at = match (x, y) {
-                    (None, None) => None,
-                    (x, y) => Some((
-                        x.unwrap_or(st.programmer.cursor.0),
-                        y.unwrap_or(st.programmer.cursor.1),
-                    )),
-                };
-                st.set_grid_cursor(at, mode)
+            Command::SetGrid { cells } => st.set_grid(show, cells),
+            Command::SetGridCursor { x, y, z, to, mode } => {
+                let c = st.programmer.cursor;
+                let at = pult_core::model::GridPos::new(
+                    x.unwrap_or(c.x),
+                    y.unwrap_or(c.y),
+                    z.unwrap_or(c.z),
+                );
+                let moves = x.is_some() || y.is_some() || z.is_some() || to.is_some();
+                st.set_grid_cursor(moves.then_some((at, to)), mode)
             }
             Command::SelectDown => st.select_down(show).map_err(e)?,
             Command::SelectUp => st.select_up(show).map_err(e)?,
@@ -823,7 +901,18 @@ impl Engine {
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
-            Command::NudgeAttribute { attribute, delta } => {
+            Command::SetChannelSet { attribute, name } => {
+                st.set_channel_set(show, attribute, &name).map_err(e)?
+            }
+            Command::NudgeAttribute {
+                attribute,
+                delta,
+                linked,
+            } => {
+                // Delta 0 only activates the value.
+                if delta != 0.0 {
+                    st.align_turn(&attribute, &linked);
+                }
                 // What the fixtures have before Highlight, masters and
                 // programmer fades (MA3: the Grand Master at half does not
                 // make a cue's 80 % turn from 40 %); the blind state in Blind.
@@ -854,7 +943,11 @@ impl Engine {
                 layer,
                 attribute,
                 delta,
-            } => st.nudge_layer(show, layer, &attribute, delta).map_err(e)?,
+                linked,
+            } => {
+                st.align_turn(&attribute, &linked);
+                st.nudge_layer(show, layer, &attribute, delta).map_err(e)?
+            }
             Command::SetLayer {
                 layer,
                 attribute,
@@ -1011,6 +1104,11 @@ impl Engine {
                 state::store_group(&mut self.show, &self.state, group, name).map_err(e)?;
                 self.show_changed();
             }
+            Command::GridStore => {
+                let name = state::grid_store(&mut self.show, &self.state).map_err(e)?;
+                self.show_changed();
+                return Ok(json!({ "fixture_type": name }));
+            }
             Command::StoreDefault { remove } => {
                 if self.state.programmer.selection.is_empty() {
                     return Err("select fixtures first".into());
@@ -1030,27 +1128,19 @@ impl Engine {
                 return self.apply_inner(Command::Edit { edit });
             }
             Command::Edit { edit } => {
-                let renumbers = renumber_maps(std::slice::from_ref(&edit));
-                let moved = pool_moves(std::slice::from_ref(&edit));
+                let moved = follows(std::slice::from_ref(&edit));
                 let mut r = pult_core::edit::apply_all(&mut self.show, vec![edit])
                     .map_err(|e| e.to_string())?;
-                renumbers
-                    .iter()
-                    .for_each(|m| self.state.renumber_fixtures(m));
-                self.follow_pool_moves(&moved);
+                self.follow(moved);
                 self.state.reshape(&self.show);
                 self.show_changed();
                 return Ok(r.remove(0));
             }
             Command::EditBatch { edits } => {
-                let renumbers = renumber_maps(&edits);
-                let moved = pool_moves(&edits);
+                let moved = follows(&edits);
                 let r =
                     pult_core::edit::apply_all(&mut self.show, edits).map_err(|e| e.to_string())?;
-                renumbers
-                    .iter()
-                    .for_each(|m| self.state.renumber_fixtures(m));
-                self.follow_pool_moves(&moved);
+                self.follow(moved);
                 self.state.reshape(&self.show);
                 self.show_changed();
                 return Ok(json!(r));
@@ -1545,8 +1635,8 @@ impl Engine {
             .phaser_rates(&self.show)
             .into_iter()
             .map(|(k, r)| {
-                let c = self.state.phaser_cycles(&k, now, r);
-                (k, json!([c, r]))
+                let c = self.state.phaser_cycles(&k, now, r.rate);
+                (k, json!([c, r.rate]))
             })
             .collect();
         json!({
@@ -1576,6 +1666,9 @@ impl Engine {
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "blind_fixtures": self.blind_fixtures,
+            // The same as DMX, for the 3D window's Follow Preview. Never sent out.
+            "blind_dmx": self.blind_fixtures.as_ref().map(|v| pult_core::render::encode(&self.show, v)
+                .iter().map(|(u, buf)| (u.to_string(), json!(buf.to_vec()))).collect::<serde_json::Map<_, _>>()),
             // Cues kept out of date after an ingredient change (cooked cues).
             "stale_cues": self.stale_cues,
             "ask_recook": self.ask_recook,
@@ -1646,35 +1739,71 @@ impl Engine {
 /// follow them.
 impl Engine {
     /// Runtime state follows Move Group/Phaser/Sequence n At m.
-    fn follow_pool_moves(&mut self, moves: &[PoolMove]) {
-        for &(pool, from, to) in moves {
-            self.state.move_pool_item(pool, from, to);
-            self.moves.push((pool, from, to));
+    /// Runtime state (and the last frame, which Freeze holds) moves along
+    /// with ids that changed in the show.
+    fn follow(&mut self, moves: Vec<Follow>) {
+        for m in &moves {
+            match m {
+                Follow::Pool(pool, from, to) => self.state.move_pool_item(*pool, *from, *to),
+                Follow::Fixtures(map) => {
+                    let r = Renumber::new(map);
+                    self.state.renumber_fixtures(&r);
+                    if let Some(f) = &mut self.last_frame {
+                        r.keys(&mut f.fixtures, |k| k);
+                        r.keys(&mut f.programming, |k| k);
+                    }
+                }
+            }
+        }
+        self.moves.extend(moves);
+    }
+}
+
+/// One Oops step.
+pub struct Step {
+    /// The show before it.
+    show: Show,
+    /// Its pool moves (Move Group 1 At 5) and renumberings, so runtime state
+    /// can move back.
+    moves: Vec<Follow>,
+    /// The layouts after it, when it changed them (a fixture renumbering).
+    layouts: Option<Value>,
+}
+
+/// Ids an edit changed, for the runtime state to follow; Oops goes [`Follow::back`].
+#[derive(Debug, Clone)]
+pub enum Follow {
+    /// A pool object moved: pool, from, to.
+    Pool(pult_core::edit::Pool, u32, u32),
+    /// Fixtures got new ids: (from, to).
+    Fixtures(Vec<(FixtureId, FixtureId)>),
+}
+
+impl Follow {
+    fn back(&self) -> Follow {
+        match self {
+            Follow::Pool(pool, from, to) => Follow::Pool(*pool, *to, *from),
+            Follow::Fixtures(map) => Follow::Fixtures(map.iter().map(|&(a, b)| (b, a)).collect()),
+        }
+    }
+
+    fn renumber(&self) -> Option<Renumber> {
+        match self {
+            Follow::Fixtures(map) => Some(Renumber::new(map)),
+            Follow::Pool(..) => None,
         }
     }
 }
 
-/// Pool moves in a list of edits, in order.
-/// A pool object moved: pool, from, to.
-pub type PoolMove = (pult_core::edit::Pool, u32, u32);
-
-fn pool_moves(edits: &[pult_core::edit::Edit]) -> Vec<PoolMove> {
-    edits
-        .iter()
-        .filter_map(|e| match e {
-            pult_core::edit::Edit::MovePoolItem { pool, from, to } => Some((*pool, *from, *to)),
-            _ => None,
-        })
-        .collect()
-}
-
-fn renumber_maps(edits: &[pult_core::edit::Edit]) -> Vec<Vec<(FixtureId, FixtureId)>> {
+/// Id changes in a list of edits, in order.
+fn follows(edits: &[pult_core::edit::Edit]) -> Vec<Follow> {
     use pult_core::edit::Edit;
     edits
         .iter()
         .filter_map(|e| match e {
-            Edit::RenumberFixture { from, to } => Some(vec![(*from, *to)]),
-            Edit::RenumberFixtures { map } => Some(map.clone()),
+            Edit::MovePoolItem { pool, from, to } => Some(Follow::Pool(*pool, *from, *to)),
+            Edit::RenumberFixture { from, to } => Some(Follow::Fixtures(vec![(*from, *to)])),
+            Edit::RenumberFixtures { map } => Some(Follow::Fixtures(map.clone())),
             _ => None,
         })
         .collect()
@@ -2167,6 +2296,60 @@ mod tests {
         assert!((s["selection"]["live"]["1"]["Dimmer"].as_f64().unwrap() - 0.1).abs() < 1e-6);
     }
 
+    /// MA3: Align works until another attribute is adjusted.
+    #[test]
+    fn align_switches_off_on_another_attribute() {
+        let mut e = engine();
+        let movers: Vec<_> = e
+            .show
+            .fixtures
+            .iter()
+            .map(|f| f.id)
+            .filter(|f| e.show.unit(*f).is_some_and(|u| u.has(&Attribute::Pan)))
+            .collect();
+        cmd(
+            &mut e,
+            &json!({"cmd": "select", "fixtures": movers}).to_string(),
+        )
+        .unwrap();
+        let on = r#"{"cmd":"set_matricks","matricks":{"align":"rise","align_transition":"slow"}}"#;
+        let turn = |e: &mut Engine, a: &str, d: f32, linked: &str| {
+            let c = json!({"cmd": "nudge_attribute", "attribute": a, "delta": d,
+                "linked": linked.split_whitespace().collect::<Vec<_>>()});
+            cmd(e, &c.to_string()).unwrap();
+            e.state.programmer.matricks.align
+        };
+        use pult_core::Align;
+        cmd(&mut e, on).unwrap();
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Rise);
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Rise);
+        assert_eq!(turn(&mut e, "Pan", 0.0, ""), Align::Rise, "only activated");
+        assert_eq!(turn(&mut e, "Pan", 0.1, ""), Align::Off);
+        // The transition is kept for the next time.
+        assert_eq!(
+            e.state.programmer.matricks.align_transition,
+            pult_core::AlignTransition::Slow
+        );
+        // That turn already moved every fixture alike.
+        let pans: Vec<f32> = e
+            .state
+            .programmer
+            .values
+            .values()
+            .filter_map(|v| v.get(&Attribute::Pan).copied())
+            .collect();
+        assert!(
+            pans.len() > 1 && pans.iter().all(|p| *p == pans[0]),
+            "{pans:?}"
+        );
+        // Switched on again it takes the next attribute; linked ones count as one.
+        cmd(&mut e, on).unwrap();
+        for a in ["Pan", "Tilt", "Pan", "Tilt"] {
+            assert_eq!(turn(&mut e, a, 0.1, "Pan Tilt"), Align::Rise);
+        }
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Off);
+    }
+
     #[test]
     fn console_commands_round_trip() {
         let mut e = engine();
@@ -2245,12 +2428,15 @@ mod tests {
         );
         e.last_frame = Some(f);
         assert!(e.snapshot()["blind_fixtures"].is_object());
+        assert_ne!(e.snapshot()["blind_dmx"]["1"][0], 0, "the 3D's preview");
+        assert_eq!(e.snapshot()["dmx"]["1"][0], 0);
         cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":3}"#).unwrap();
         assert!(cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":9}"#).is_err());
         cmd(&mut e, r#"{"cmd":"preview","sequence":null}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"blind","on":false}"#).unwrap();
         e.last_frame = Some(e.frame());
         assert!(e.blind_fixtures.is_none());
+        assert!(e.snapshot()["blind_dmx"].is_null());
         assert_eq!(e.last_frame.as_ref().unwrap().universes[&1][0], 255);
 
         // Freeze holds the frame even when the programmer changes.
@@ -2332,6 +2518,211 @@ mod tests {
             .programmer
             .sources
             .contains(&pult_core::state::SelectionSource::Group(1)));
+    }
+
+    fn fx_line(id: u32, a: Attribute, v: f32) -> Vec<pult_core::CueLine> {
+        vec![pult_core::CueLine {
+            target: pult_core::Target::Fixtures(pult_core::fids([id])),
+            content: pult_core::LineContent::Values([(a, v)].into()),
+            ..Default::default()
+        }]
+    }
+
+    /// Two tracking sequences of two empty Go cues each, no executors.
+    fn two_sequences(fade: f32) -> Engine {
+        let mut e = engine();
+        e.show.executors.clear();
+        e.show.sequences.truncate(2);
+        for s in &mut e.show.sequences {
+            s.tracking = true;
+            s.cues.truncate(2);
+            for c in &mut s.cues {
+                c.fade = fade;
+                c.trigger = pult_core::Trigger::Go;
+                c.lines.clear();
+            }
+        }
+        e
+    }
+
+    #[test]
+    fn a_running_fade_follows_a_renumbering() {
+        let mut e = two_sequences(10.0);
+        e.show.sequences[0].cues[0].lines = fx_line(1, Attribute::Dimmer, 1.0);
+        e.show.sequences[0].cues[1].lines = fx_line(1, Attribute::Dimmer, 0.0);
+        e.show_changed();
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        e.state.playbacks.get_mut(&1).unwrap().started_at -= 100.0;
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        e.state.playbacks.get_mut(&1).unwrap().started_at -= 2.0;
+        let dmx = |e: &mut Engine| e.frame().universes[&1][0];
+        let before = dmx(&mut e);
+        assert!((195..=205).contains(&before), "{before}");
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixture","from":1,"to":201}"#,
+        )
+        .unwrap();
+        assert!(dmx(&mut e).abs_diff(before) <= 2, "{}", dmx(&mut e));
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert!(dmx(&mut e).abs_diff(before) <= 2, "{}", dmx(&mut e));
+    }
+
+    #[test]
+    fn latest_sequence_keeps_a_renumbered_fixture() {
+        let mut e = two_sequences(0.0);
+        e.show.sequences[0].cues[0].lines = fx_line(31, Attribute::Pan, 0.1);
+        e.show.sequences[0].cues[1].lines = fx_line(31, Attribute::Tilt, 0.6);
+        e.show.sequences[1].cues[0].lines = fx_line(31, Attribute::Pan, 0.9);
+        e.show_changed();
+        // Sequence 1 only tracks its Pan the second time: sequence 2 has it.
+        for s in [1, 2, 1] {
+            cmd(&mut e, &format!(r#"{{"cmd":"go","sequence":{s}}}"#)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let pan = |e: &mut Engine, id| e.frame().fixtures[&pult_core::fid(id)][&Attribute::Pan];
+        assert_eq!(pan(&mut e, 31), 0.9);
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixture","from":31,"to":101}"#,
+        )
+        .unwrap();
+        assert_eq!(pan(&mut e, 101), 0.9);
+    }
+
+    #[test]
+    fn a_programmer_phaser_does_not_end_when_its_fixture_is_renumbered() {
+        let mut e = engine();
+        let id = e
+            .show
+            .presets
+            .iter()
+            .find(|p| p.phaser().is_some())
+            .unwrap()
+            .id;
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(
+            &mut e,
+            &format!(r#"{{"cmd":"apply_preset","preset":{id}}}"#),
+        )
+        .unwrap();
+        assert!(!e.state.running_phasers(&e.show, 0.0).is_empty());
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixture","from":31,"to":101}"#,
+        )
+        .unwrap();
+        assert!(e.state.ending_phasers.is_empty());
+        assert_eq!(e.state.running_phasers(&e.show, 0.0).len(), 1);
+    }
+
+    #[test]
+    fn oops_of_a_renumbering_keeps_selection_and_values() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.4}"#,
+        )
+        .unwrap();
+        let before = e.frame().universes[&1];
+        for map in ["[[1,201]]", "[[1,2],[2,1]]"] {
+            cmd(
+                &mut e,
+                &format!(r#"{{"cmd":"edit","op":"renumber_fixtures","map":{map}}}"#),
+            )
+            .unwrap();
+            assert!(e.frame().universes[&1] == before, "{map}");
+            cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+            assert!(e.frame().universes[&1] == before, "Oops of {map}");
+            assert_eq!(e.state.programmer.selection, pult_core::fids([1]));
+        }
+        // Fixture 2 deleted, 1 takes its number: nothing of the old 2 sticks.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[2,1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit_batch","edits":[{"op":"delete_fixtures","ids":[2]},{"op":"renumber_fixtures","map":[[1,2]]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(e.state.programmer.selection, pult_core::fids([2]));
+        assert_eq!(
+            e.state.programmer.values[&pult_core::fid(2)][&Attribute::Dimmer],
+            0.4
+        );
+    }
+
+    #[test]
+    fn layouts_follow_a_renumbering_and_oops() {
+        let mut e = engine();
+        let layouts = json!([{"id": 1, "name": "Stage", "items": [
+            {"fixture": 1, "x": 1, "y": 1},
+            {"fixture": 2, "x": 2, "y": 1},
+            {"fixture": "31.2", "x": 3, "y": 1},
+            {"e": 1, "x": 4, "y": 1, "obj": {"kind": "group", "id": 1}},
+        ]}]);
+        cmd(
+            &mut e,
+            &json!({"cmd": "set_ui", "key": "layouts", "value": layouts}).to_string(),
+        )
+        .unwrap();
+        let shown = |e: &Engine| -> Vec<Value> {
+            e.show.ui["layouts"][0]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| i["fixture"].clone())
+                .collect()
+        };
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixtures","map":[[1,2],[2,1],[31,101]]}"#,
+        )
+        .unwrap();
+        assert_eq!(shown(&e), [json!(2), json!(1), json!("101.2"), Value::Null]);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.ui["layouts"], layouts);
+        // The number of a deleted fixture: its old element goes.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit_batch","edits":[{"op":"delete_fixtures","ids":[2]},{"op":"renumber_fixtures","map":[[1,2]]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(shown(&e), [json!(2), json!("31.2"), Value::Null]);
+    }
+
+    #[test]
+    fn oops_keeps_layouts_and_views_changed_since() {
+        let mut e = engine();
+        let ui = |e: &mut Engine, key: &str, value: Value| {
+            let c = json!({"cmd": "set_ui", "key": key, "value": value});
+            cmd(e, &c.to_string()).unwrap();
+        };
+        let label =
+            r#"{"cmd":"edit","op":"put_group","group":{"id":1,"name":"New","fixtures":[1]}}"#;
+        let name = e.show.group(1).unwrap().name.clone();
+        ui(&mut e, "views", json!([1]));
+        cmd(&mut e, label).unwrap();
+        let later = json!([{"id": 1, "name": "Busk", "items": [{"fixture": 1, "x": 1, "y": 1}]}]);
+        ui(&mut e, "layouts", later.clone());
+        ui(&mut e, "views", Value::Null);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.group(1).unwrap().name, name);
+        assert_eq!(e.show.ui["layouts"], later);
+        assert!(!e.show.ui.contains_key("views"));
+
+        // Work on a layout after a renumbering: it stays, on the old numbers.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixtures","map":[[1,201]]}"#,
+        )
+        .unwrap();
+        let moved = json!([{"id": 1, "name": "Busk", "items": [{"fixture": 201, "x": 5, "y": 1}]}]);
+        ui(&mut e, "layouts", moved);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(
+            e.show.ui["layouts"][0]["items"],
+            json!([{"fixture": 1, "x": 5, "y": 1}])
+        );
     }
 
     #[test]

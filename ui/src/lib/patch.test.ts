@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backToBack, changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
+import { addressEntry, backToBack, blockOf, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -96,5 +96,41 @@ describe('backToBack', () => {
     const at = backToBack({ universe: 3, address: 1 }, Array(52).fill(10));
     expect(at[50]).toEqual({ universe: 3, address: 501 });
     expect(at[51]).toEqual({ universe: 4, address: 1 });
+  });
+});
+
+describe('clampMove', () => {
+  const block = [{ address: 11, size: 10 }, { address: 31, size: 10 }];
+  it('moves the block as one, keeping the gaps', () => { expect(clampMove(block, 5)).toBe(5); });
+  it('stops at channel 1 and at 512', () => {
+    expect(clampMove(block, -50)).toBe(-10);
+    expect(clampMove(block, 900)).toBe(472);
+  });
+  it('a block that passes 512 already can only move back', () => {
+    expect(clampMove([{ address: 510, size: 10 }], 5)).toBe(-7);
+  });
+});
+
+describe('blockOf', () => {
+  const rig = [fx(1, 'rgb', '3ch', 1), fx(3, 'rgb', '3ch', 4), fx(2, 'rgb', '3ch', 7), fx(4, 'dim', '1ch', 10), fx(5, 'rgb', '3ch', 20), fx(6, 'rgb', '3ch', 4, 2), fx(7, 'rgb', '3ch')];
+  it('takes neighbours of the same type, in address order', () => { expect(blockOf(types, rig, 3)).toEqual([1, 3, 2]); });
+  it('stops at a gap, another type and another universe', () => {
+    expect(blockOf(types, rig, 4)).toEqual([4]);
+    expect(blockOf(types, rig, 5)).toEqual([5]);
+    expect(blockOf(types, rig, 6)).toEqual([6]);
+  });
+  it('an unpatched fixture is its own block', () => { expect(blockOf(types, rig, 7)).toEqual([7]); });
+});
+
+describe('addressEntry', () => {
+  it('takes an address as text, so 1.250 stays channel 250', () => {
+    for (const t of ['1.250', '2.1', '101', '']) expect(addressEntry.check(t)).toBeNull();
+    for (const t of ['1.', '1.2.3', '1.0', '1.513', '0.5', '% 50', '1 Thru 5']) expect(addressEntry.check(t)).not.toBeNull();
+  });
+  it('steps the address inside its universe', () => {
+    expect(addressEntry.step('1.250', 1)).toBe('1.251');
+    expect(addressEntry.step('2.512', 3)).toBe('2.512');
+    expect(addressEntry.step('9', -20)).toBe('1');
+    expect(addressEntry.step('', 1)).toBe('1');
   });
 });

@@ -39,6 +39,12 @@
   .startbtn:disabled { background: var(--tile); border-color: var(--tile-line); color: #555; cursor: default; }
   .go { height: 40px; padding: 0 16px; border-radius: 3px; border: 1px solid var(--sel); background: var(--sel); color: #000; font: inherit; font-size: 13px; font-weight: 600; }
   .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+  #touch { width: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; margin-bottom: 12px; overflow-y: auto; }
+  #touch > * { flex: none; }
+  #touch h1 { font-size: 14px; font-weight: 600; color: var(--bright); margin: 0 0 4px; text-align: center; }
+  #touch .row .tag { font-size: 12px; }
+  .ghost.warn { color: var(--warn); }
+  .note { color: var(--warn); line-height: 1.4; padding: 2px; }
   .foot { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; color: #5a5a5a; font-size: 11px; }
 </style></head>
 <body class="start">
@@ -55,7 +61,9 @@
       <input id="url" placeholder="Address, e.g. 192.168.178.133:7400" spellcheck="false">
     </form>
     <button class="startbtn" id="start" type="button" disabled>Start</button>
+    <button class="ghost" id="totouch" type="button" hidden></button>
   </div>
+  <div id="touch" hidden></div>
   <div class="foot" id="foot"></div>
   <script src="splash.js"></script>
 </body></html>

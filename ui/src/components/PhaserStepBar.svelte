@@ -10,12 +10,14 @@
   import { ui } from '../lib/ui.svelte';
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { layerGroupOf } from '../lib/steps';
+  import Icon from './Icon.svelte';
 
   let { size = 'L' }: { size?: 'S' | 'M' | 'L' } = $props();
   const p = $derived(pe.phaser);
   const n = $derived(p?.steps.length ?? 0);
   const readout = $derived.by(() => {
     if (pe.selStep === null) return `*/${n}`;
+    if (pe.ghost) return `${n + 1}/${n}`;
     const k = pe.pickedSteps;
     return k.length > 1 ? `${k[0] + 1}../${n}` : `${(pe.selStep ?? 0) + 1}/${n}`;
   });
@@ -35,7 +37,7 @@
 
 {#if p}
   <div class="sbar s{size}" role="toolbar" aria-label="Step bar">
-    <button type="button" class="k ar" aria-label="Previous step" onclick={() => pe.stepBy(-1)}>‹</button>
+    <button type="button" class="k ar" aria-label="Previous step" onclick={() => pe.stepBy(-1)}><Icon n="left" /></button>
     {#if size !== 'S'}
       <div class="sq">
         {#each shown as i (i)}
@@ -43,10 +45,10 @@
             <span class="ic">{pe.picked(i) ? '●' : '○'}</span>{i + 1}
           </button>
         {/each}
-        <button type="button" class="st empty" title="New step after the current one" onclick={() => { pe.addStep(); pe.flush(); }}>+</button>
+        <button type="button" class="st empty" class:on={pe.ghost} title="New step after the current one" onclick={() => { pe.addStep(); pe.flush(); }}>+</button>
       </div>
     {/if}
-    <button type="button" class="k ar" aria-label="Next step" onclick={() => pe.stepBy(1)}>›</button>
+    <button type="button" class="k ar" aria-label="Next step" onclick={() => pe.stepBy(1)}><Icon n="right" /></button>
     <span class="ro m" title="Picked steps">{readout}</span>
     <button type="button" class="k" class:on={pe.selStep === null} onclick={() => (pe.step = pe.selStep === null ? 0 : null)}>All</button>
     {#if size === 'L'}

@@ -29,10 +29,10 @@
   import { holdAction } from '../lib/swipey.svelte';
   import { speedMasterText } from '../lib/executors';
   import { SHORT } from '../lib/attributes';
-  import { FORMS } from '../lib/phaserForms';
   import { stepWidth } from '../lib/phaser';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { screens } from '../lib/screen.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -76,9 +76,11 @@
     const vals = engine.snap?.state.programmer.values ?? {};
     const under = (id: FixtureId) => vals[String(id)]?.[attr] ?? vals[String(mainOf(id))]?.[attr] ?? (isIntensity(attr) ? 0 : 0.5);
     // In step with the output: the engine's clock, not the browser's.
-    const t = pe.previewTime(attr, now, speed);
+    const t = pe.previewTime(attr, now, speed), shot = pe.previewShot(attr);
     return fx.map(([id, k]) => {
-      const x = unitPosition(p, line, id, k, count, t, speed, attr);
+      const x = unitPosition(p, line, id, k, count, t, speed, attr, shot);
+      // NShot over without Stay: the phaser lets go, what is under it shows.
+      if (x === undefined) return { id, h: Math.max(0, Math.min(1, under(id))) };
       const abs = layerValue(p, attr, x, false, id, show ? typeOf(show, id) : undefined), rel = layerValue(p, attr, x, true, id);
       const offsets = p.mode === 'relative';
       const v = (offsets ? under(id) + (abs ?? 0) : (abs ?? under(id))) + (rel ?? 0);
@@ -87,7 +89,8 @@
   });
 
   // ---------------------------------------------------------- settings (large)
-  let editing = $state<{ key: string; text: string } | null>(null);
+  // `from` = the first of two fields (Phase from → to).
+  let editing = $state<{ key: string; text: string; from?: string } | null>(null);
   // MA3 SpeedMaster layer: the phaser's own link to a speed master; none =
   // it follows the sequence it plays in (Sequence Settings Speed Master).
   // Every ▾ and the Speed master tile open Pult's Dropdown (one at a time).
@@ -101,7 +104,7 @@
     const m = p.speed_master;
     return m == null ? 'None · follows its sequence' : `Speed 3.${m} · ${speedMasterText(engine.snap, m)}`;
   });
-  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: (el: Element) => void; dd?: () => PickSpec };
+  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number, from?: number) => void; unit: string; from?: () => number }; tap?: (el: Element) => void; dd?: () => PickSpec };
   const pctEdit = (get: (q: Phaser) => number | undefined, put: (q: Phaser, v: number) => void, max = 1) =>
     ({ get: () => (get(p!) ?? 1) * 100, set: (n: number) => pe.update((q) => put(q, Math.max(0, Math.min(max, n / 100)))), unit: '%' });
   const settingsTiles = $derived.by<Setting[]>(() => {
@@ -111,7 +114,7 @@
       { k: 'SPEED', v: `${speedText(p, pe.speed).bpm} · ${speedText(p, pe.speed).hz} · ${speedText(p, pe.speed).sec}`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
       { k: 'SPEED MASTER', v: masterLabel, tap: (el) => openDd(el, speedMasterSpec(show, engine.snap, 'Phaser Speed master', p.speed_master, 'follows its sequence',
         (n) => pe.update((q) => { if (n == null) delete q.speed_master; else q.speed_master = n; }))) },
-      { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { get: () => to, set: (n) => pe.update((q) => { q.phase_to = n; }), unit: '° to' } },
+      { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { from: () => from, get: () => to, set: (n, a) => pe.update((q) => { q.phase_to = n; if (a !== undefined) q.phase_from = a; }), unit: '° from → to' } },
       // MA3 Width: % of a beat (200 % = two beats); Measure: beats in a cycle.
       { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %${p.steps.some((s) => s.width != null) ? ' · per step' : ''}`,
         edit: pctEdit((q) => q.width, (q, v) => { q.width = Math.max(0.01, v); for (const s of q.steps) delete s.width; }, 16) },
@@ -139,12 +142,13 @@
     ];
   });
   function startEdit(s: Setting, el: Element) {
-    if (s.edit) editing = { key: s.k, text: String(+s.edit.get().toFixed(2)) };
+    if (s.edit) editing = { key: s.k, text: String(+s.edit.get().toFixed(2)), from: s.edit.from && String(+s.edit.from().toFixed(2)) };
     else s.tap?.(el);
   }
   function commitEdit(s: Setting) {
-    const n = parseFloat(editing?.text ?? '');
-    if (s.edit && Number.isFinite(n)) { s.edit.set(n); pe.flush(); }
+    const n = parseFloat(String(editing?.text ?? ''));
+    const from = parseFloat(String(editing?.from ?? ''));
+    if (s.edit && Number.isFinite(n)) { s.edit.set(n, Number.isFinite(from) ? from : undefined); pe.flush(); }
     editing = null;
   }
 
@@ -161,14 +165,12 @@
   // no longer scrolls either.
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
     : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 14)));
-  const formSpec = (): PickSpec => ({ title: `Form · replaces the ${twoD ? 'Pan and Tilt' : attr} steps`, numbers: false,
-    choices: FORMS.map((f) => ({ words: f, no: '', name: f, on: false })), onpick: (f) => { if (f) { pe.form(f as (typeof FORMS)[number]); pe.flush(); } } });
   let transpose = $state(false);
-  // MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win.
+  // MA3 2.4 Shapes: call a shape on the phaser; shape values show ‹grey›, values set here win.
   const shapeSpec = (): PickSpec => ({ title: 'Shape',
     choices: (show?.shapes ?? []).map((sh) => ({ words: String(sh.id), no: String(sh.id), name: sh.name, on: p?.shape === sh.id })),
     actions: pe.shape ? [{ label: 'Reset to shape', run: () => pe.resetToShape() }, { label: 'Unlink shape', run: () => pe.unlinkShape() }] : [],
-    onpick: (w) => w != null && pe.linkShape(Number(w)) });
+    onpick: (w) => { const sh = show?.shapes?.find((x) => String(x.id) === w); if (sh) void pe.callShape(sh); } });
   // ‹grey› = from the linked shape, not set here.
   const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
   const run = (fn: () => void) => { fn(); pe.flush(); };
@@ -257,26 +259,25 @@
     {#if twoD}
       <!-- MA3 2D Values: Absolute, Relative, or both layers together. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}>Abs</button>
-        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}>Rel</button>
-        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}>Abs+Rel</button>
+        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}><span class="iw"><Icon n="abs" /> Abs</span></button>
+        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}><span class="iw"><Icon n="rel" /> Rel</span></button>
+        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}><span class="iw"><Icon n="absRel" /> Abs+Rel</span></button>
       </span>
       <!-- MA3 Select / Move Point / Move Handles tools. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}>Select</button>
-        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}>Move</button>
-        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}>Handles</button>
+        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}><span class="iw"><Icon n="pointer" /> Select</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}><span class="iw"><Icon n="move" /> Move</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}><span class="iw"><Icon n="handles" /> Handles</span></button>
       </span>
       <button type="button" class="chip" onclick={() => { pe.addPoint(false); pe.flush(); }}>+ Abs point</button>
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
-    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}>Form ▾</button>
     {#if twoD}
       <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
         onclick={() => (pe.spline = pe.spline === 'p' ? 'f' : 'p')}>Spline <b>{pe.spline === 'p' ? 'P' : 'F'}</b></button>
-      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}>Tools ▾</button>
+      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}><span class="iw">Tools <Icon n="down" /></span></button>
     {/if}
     {#if mode === 'large'}
       {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
@@ -295,10 +296,10 @@
   {#if twoD && more}
     <!-- MA3 2D tools on the picked steps (step bar), and Change Speed. -->
     <div class="tools">
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}>Mirror X</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}>Mirror Y</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}><span class="iw"><Icon n="sineFlipX" /> Mirror X</span></button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}><span class="iw"><Icon n="sineFlipY" /> Mirror Y</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.mirrorTime())}>Mirror time</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}>Swap XY</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}><span class="iw"><Icon n="swap" /> Swap XY</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.flip())}>Flip</button>
       <button type="button" class="chip" onclick={() => run(() => pe.resetSpline())}>Reset spline</button>
       <span class="dim lbl">Speed</span>
@@ -323,28 +324,28 @@
 
   <section class="main" aria-label="Phaser curve">
     <div class="sub">
-      <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
+      <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}><Icon n="left" /></button>
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
-      <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
-      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
-      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
+      <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}><Icon n="right" /></button>
+      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}><span class="iw">{twoD ? 'Pan + Tilt' : attr} <Icon n="down" /></span></button>{/if}
+      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}><span class="iw">{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} <Icon n="down" /></span></button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <!-- MA3: a preset changes only by Update / Store (or Edit Preset); here it is not called. -->
-      {#if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
+      {#if p && pe.readOnly && pe.locked}<span class="hint ro" title="Unlock it in its settings (hold the tile), or select fixtures and call it to change a copy in the programmer">locked</span>{:else if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
       <span style="flex:1"></span>
-      {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
-      {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
+      {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}><Icon n="expand" /></button>{/if}
     </div>
     {#if p && mode !== 'small'}
       <!-- MA3: a button per phaser attribute (the editor's At Filter): yellow = edits change it, grey = left alone. -->
       <div class="attrs" role="toolbar" aria-label="Attributes edits change">
         {#each pe.attrs as a (a)}<button type="button" class="ab" class:on={pe.on(a)} aria-pressed={pe.on(a)} onclick={() => pe.toggleOn(a)}>{SHORT[a] ?? a}</button>{/each}
         <button type="button" class="ab all" onclick={() => pe.toggleAllOn()} title="All on / all off">{pe.attrs.every((a) => pe.on(a)) ? 'None' : 'All'}</button>
+        {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       </div>
     {/if}
     {#if !p}
       <div class="empty dim">
-        No phaser on this feature in the programmer. MA3 way: set a value, press › on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
+        No phaser on this feature in the programmer. MA3 way: set a value, press <Icon n="right" /> on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
         <button type="button" class="chip start" disabled={!engine.snap?.state.programmer.selection.length} onclick={() => pe.startNew().catch((e) => (ui.echo = { text: (e as Error).message, error: true }))}>Start a {pe.featureGroup.name === 'Position' ? 'circle' : 'wave'} on the selection</button>
       </div>
     {:else if twoD}
@@ -480,10 +481,13 @@
           <div class="tiles">
             {#each settingsTiles as s (s.k)}
               {#if editing?.key === s.k}
-                <form class="tile ed" onsubmit={(e) => { e.preventDefault(); commitEdit(s); }}>
+                <form class="tile ed" onsubmit={(e) => { e.preventDefault(); commitEdit(s); }}
+                  onfocusout={(e) => { if (editing && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) commitEdit(s); }}>
                   <span class="n">{s.k} · {s.edit?.unit}</span>
                   <!-- svelte-ignore a11y_autofocus -->
-                  <input class="m" type="number" step="any" bind:value={editing.text} autofocus onblur={() => commitEdit(s)} aria-label={s.k} />
+                  <span class="flds">{#if editing.from !== undefined}<input class="m" type="number" step="any" bind:value={editing.from} autofocus aria-label="{s.k} from" /><span class="dim">→</span>{/if}
+                    <input class="m" type="number" step="any" bind:value={editing.text} autofocus={editing.from === undefined} aria-label={editing.from !== undefined ? `${s.k} to` : s.k} /></span>
+                  <button type="submit" hidden aria-label="Set">Set</button>
                 </form>
               {:else}
                 <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}
@@ -531,6 +535,8 @@
   .nm { overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
   .tgt { overflow: hidden; text-overflow: ellipsis; }
   .hint { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  /* In the attribute row there is room; it wraps instead of being cut off. */
+  .attrs .hint { margin-left: auto; align-self: center; font-size: 11px; white-space: normal; }
   .empty .start { display: block; margin-top: 10px; height: 32px; }
   .empty { padding: 12px; }
   .grid { stroke: #1f1f1f; }
@@ -555,7 +561,8 @@
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 46px; }
   .tile.ed { border-color: var(--sel-edge); }
-  .tile.ed input { height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
+  .flds { display: flex; align-items: center; gap: 4px; }
+  .tile.ed input { min-width: 0; height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
   .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow: hidden; }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }

@@ -49,6 +49,28 @@ export function backToBack(at: { universe: number; address: number }, sizes: num
   });
 }
 
+/** How far a block of fixtures in one universe may really move: `delta` channels, stopped at channel 1 and 512. */
+export function clampMove(spans: { address: number; size: number }[], delta: number): number {
+  if (!spans.length) return 0;
+  const lo = 1 - Math.min(...spans.map((s) => s.address));
+  const hi = 512 - Math.max(...spans.map((s) => s.address + Math.max(1, s.size) - 1));
+  return Math.max(lo, Math.min(Math.max(lo, hi), delta));
+}
+
+/** The fixtures of one type patched back to back with fixture `id` (no free channel between), in address order. */
+export function blockOf(types: FixtureType[], fixtures: Fixture[], id: number): number[] {
+  const me = fixtures.find((f) => f.id === id);
+  if (!me?.patch) return me ? [id] : [];
+  const row = fixtures.filter((f) => f.patch?.universe === me.patch!.universe)
+    .map((f) => ({ id: f.id, type: f.fixture_type, from: f.patch!.address, to: f.patch!.address + Math.max(1, footprint(types, f)) }))
+    .sort((x, y) => x.from - y.from);
+  const joined = (i: number) => row[i - 1].type === row[i].type && row[i - 1].to >= row[i].from;
+  let a = row.findIndex((r) => r.id === id), b = a;
+  while (a > 0 && joined(a)) a--;
+  while (b < row.length - 1 && joined(b + 1)) b++;
+  return row.slice(a, b + 1).map((r) => r.id);
+}
+
 /** First address in `universe` where `count` fixtures of `size` channels fit back to back. */
 export function firstFree(types: FixtureType[], fixtures: Fixture[], universe: number, size: number, count = 1, from = 1, ignore: number[] = []): number | null {
   const used = new Array<boolean>(513).fill(false);
@@ -123,6 +145,23 @@ export function typeInUse(live: Fixture[], draft: DraftFixture[], type: string):
 }
 
 export const fmtAddress = (p: Fixture['patch']) => (p ? `${p.universe}.${String(p.address).padStart(3, '0')}` : '–');
+
+/** Typing a DMX address in the calculator. */
+export const addressEntry = {
+  /** What is wrong with a typed address, or null (empty = unpatched is fine). */
+  check(text: string): string | null {
+    const p = parseAddress(text, 1);
+    if (p === undefined) return 'Type universe.address, like 2.101, or just an address';
+    if (p && (p.universe < 1 || p.address < 1 || p.address > 512)) return 'Universes start at 1, addresses go from 1 to 512';
+    return null;
+  },
+  /** A browse encoder steps the address, not the universe. */
+  step(text: string, n: number): string {
+    const p = parseAddress(text, 1) ?? { universe: 1, address: 1 - n };
+    const a = Math.max(1, Math.min(512, p.address + n));
+    return text.includes('.') ? `${p.universe}.${a}` : String(a);
+  },
+};
 
 /** Accepts "1.15", "15" (universe from `defUniverse`), or "" / "-" for unpatched. */
 export function parseAddress(text: string, defUniverse: number): Fixture['patch'] | undefined {

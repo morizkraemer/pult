@@ -6,7 +6,7 @@ views, recalled from view buttons.
 ```
 ┌───────────────────────────────────────────────┬──────┐
 │                                               │ 1.1  │
-│      user area: 20 × 11 grid of windows       │ 1.2  │  view bar
+│      user area: a square-celled grid          │ 1.2  │  view bar
 │                                               │ ...  │
 │                                               │ Menu │
 ├───────────────────────────────────────────────┴──────┤
@@ -25,35 +25,46 @@ views, recalled from view buttons.
 
 - **Add a window:** tap an empty grid cell (or drag across empty cells to
   draw its size). The Add window pop-up lists window types by tab as on MA3
-  (Common, Pools, Presets, Tools, More, All), with MA3's names on the tiles.
-  MA3's Data Pools and Pools are one Pools tab, A-Z; **All** lists every
-  window A-Z with a filter.
+  (Pools, Presets, Tools, More, All), each with an icon, in columns
+  you read downwards. Pool icons have the colour of the pool's title. MA3's
+  Data Pools and Pools are one Pools tab, A-Z, and there is no Common
+  tab; **All** shows every window A-Z with a filter that also finds MA3's
+  names (sMArt, Layout Viewer).
 - **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own
   settings (pool kind, columns, which sequence a sheet follows…) and
   **Delete window**.
+  The settings pop-up, like most pop-ups, moves by its title bar if it covers
+  what you want to see; it opens in its usual place again next time.
+- **Save and load settings** (MA3 window preferences): **Save** in the title
+  bar of a window's settings keeps them all under a name, on a 3D window
+  the camera view too. Tap a saved name there to **Overwrite** or **Delete**
+  it. **Load** puts saved settings into any window of the same type; they
+  replace all its settings, and a window that is too small for them grows
+  where there is room. They are part of the show, and New Show keeps them
+  with **Views**.
 - **Lock windows:** Menu > Configure display > **Lock windows** stops stray
   touches moving anything during a show.
 
 Every window adapts to its size. Large windows show everything, medium ones
 drop secondary columns, small ones keep only the essentials. The size that
-counts is the window's size in grid cells, not in pixels, so a window keeps
-the same layout on a laptop, a touchscreen and a big monitor; a bigger screen
-only draws it bigger. Only very small screens (cells under about 44 × 36 px,
-below 1024 × 768) step a window down to a smaller layout. Pools can be one
+counts is the share of the screen the window takes, not its pixels, so a window
+keeps the same layout on a laptop, a touchscreen and a big monitor; a bigger
+screen only draws it bigger. Only when the cells are much smaller than on a
+1440 × 900 screen does a window step down to a smaller layout. Pools can be one
 cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 
 ### Window types
 
 | Group | Windows |
 |-------|---------|
-| Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
-| Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms, Appearances |
+| Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Features, Encoder bar (as a window) |
+| Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Appearances |
 | Cues | Sequence sheet, Tracking sheet |
-| Playback | Playbacks (one surface), Button executors, Running playbacks, Masters, Executor config |
+| Playback | Playbacks (one surface), Button executors, Running playbacks, Masters |
 | Phasers | Phaser editor, Shape editor |
-| Tools | Command keys, Command line history, Clock |
+| Tools | 3D, Command keys, Command line history, Clock |
 
 Pool tiles are colour-coded by a title block in the pool's colour. Preset
 tiles show a small picture of what they hold, as on MA3: a dimmer disc, the
@@ -98,6 +109,83 @@ header or empty space too. A swipe starts selecting only after a short
 moment (0.15 s) without a second finger, so putting two fingers down never
 selects rows by accident.
 
+### 3D
+
+The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
+from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
+the output, and it draws only while you can see it. It gets every DMX frame, so
+fast dimmer flashes show as they do on the lamps (about one frame later).
+Strobe, pulse and random strobe run at the speeds in the type's GDTF file;
+without one the 3D guesses 1 to 15 flashes a second. DMX only carries the
+speed, so the flashes don't fall at the same moment as on the lamps.
+
+Each fixture has the parts, lenses and 3D models of its GDTF file; a type
+without them gets a simple shape in its real size. Gobos show in the beam and
+on the floor when the type has gobo pictures, with index, rotation, shake and
+wheel spin; two wheels work together. Prism and frost show too. Gobos are
+always in focus, and there are no shadows.
+
+A lamp with several lights (cells) shows each with its own colour, zoom, iris
+and shutter, on the lenses its GDTF file names for it. A light the file calls
+*Glow*, such as an LED ring around the lens, lights up but throws no beam.
+
+- Drag moves the view. The right button, Shift or two fingers turn it; pinch
+  or the wheel zooms. The view is kept with the window. **Reset** goes back to
+  the whole stage seen from the audience.
+- Tap a fixture to select it. **Lasso** on: dragging selects.
+- **View**: **Fit** gets the whole stage in the picture and **Fit Selected**
+  the selected fixtures, both from where you look now. **Front**, **Side** and
+  **Top** turn to that side. **Store…** keeps the view you have under a name,
+  in the show: it is then in this list in every 3D window (MA3 Camera pool).
+  In Store, tap a stored name to overwrite or delete it.
+- **Preview** appears in Blind and Preview: on shows what you prepare, off
+  shows the stage (MA3 **Follow Preview**).
+
+Window settings (≡), under the same headings as MA3:
+
+- **Rendering**: **Beam** (light in the haze), **Spot** (light on surfaces) and
+  **Ambient** (room light) change only the picture. On a small computer set
+  **Pictures a second** to 30.
+- **Label**: ID, name or both, on the selected or all fixtures.
+- **Misc**: **Grid** keeps the 1 m floor grid of Setup visible;
+  **Direction lines** show where fixtures point, also at dimmer 0;
+  **Follow Preview** as above.
+
+**Setup** (as on MA3) puts things in place. It works on the selected
+fixtures, also when you select them in a sheet or the Groups pool:
+
+1. **Place** hangs fixtures without a position in a row, 4 m up.
+2. Drag them in 0.1 m steps (Alt: free). A drag moves in the plane you look
+   at: **Top** for the floor plan, **Front** for sideways and up, **Side** for
+   depth and up.
+3. Or drag the numbers sideways: **X Y Z** in 0.1 m steps, **Rot X Y Z** in
+   1° steps (Alt: finer). Several fixtures move together and keep their
+   distances; the field shows how far they went. Tap a number to type it. With
+   several fixtures, `-4 Thru 4` spreads them in selection order. **Spread
+   evenly** makes even gaps between the first and the last.
+4. **Grid** and **Circle** arrange two or more selected fixtures, in selection
+   order (MA3 **Arrangement**). The picture shows it live; **Apply** keeps it as
+   one step for Oops, **Cancel** puts them back. Fixtures without a position
+   join in. Drag one of them to move them all.
+   - **Flat**, **Front** or **Side**: which way it lies (MA3 Axis Group Type).
+   - Grid: columns, rows and gaps; **Rows first** or **Columns first**;
+     **Flip** starts at the other end.
+   - Circle: radius, start angle and range (180 makes a half circle).
+     **Radius delta** puts the last one that much further out, for a spiral.
+     **Turn to center** turns the fixtures inwards, each further tap by a
+     quarter more, then off.
+5. **+ Floor** and **+ Box** add a floor, riser or wall. Tap one to pick it,
+   then drag it or type its place, turn and size.
+
+X goes to stage left (right, seen from the audience), Y upstage, Z up. At
+rotation 0 a fixture hangs and shines straight down; Rot X 180 stands it on
+the floor. **Beam** sets the beam angle of the whole fixture type, if its file
+has none or a wrong one (two numbers with Thru for a zoom). Everything is part
+of the show, and Oops undoes it.
+
+> **Differs from MA3:** Grid is Pult's own setting; Arrangement has no Line (use Thru or Spread evenly); one stage, stored views are a list instead of a Camera pool, and the encoder bar does
+> not move fixtures in Setup.
+
 ## Views
 
 A view is the arrangement of windows on one screen, with every window's
@@ -133,9 +221,13 @@ closing it closes it everywhere.
   playbacks** (both bars share it, e.g. a small screen under the desk). The
   letterbox types turn header, view bar and command line off (switch them back
   on under Show) and only list the settings they use.
+- **Grid**: cells are as square as filling the screen allows (a few percent off, as on MA3). **Bigger cells** / **Smaller cells** set
+  how many fit across; the rows follow from the height. **Auto** makes them
+  about 60 px or more, at most 27 across. Views fit themselves to the grid of
+  the screen they are called on; showing or hiding a bar never changes a view.
 - **Show**: Header, View bar, Command line, Grand master, in any mix.
-  Without Header and View bar a small Menu tab sits in the top right
-  corner. Grand master off hides the Grand Master fader and B.O.
+  Without Header and View bar a small Menu key (the yellow cog) sits in the
+  top right corner. Grand master off hides the Grand Master fader and B.O.
 - **Order** (Both, Auto, Encoders + playbacks): Encoders on top or Playbacks on top.
 - **Encoder bar height**: Standard (200 px) or 3-8 rows of 64 px. On Encoders +
   playbacks this is the divide; the playback bar takes the rest. The bar's two
@@ -168,7 +260,7 @@ under the view bar and onto the command line.
 
 ## Menu
 
-The **Menu** key under the view bar opens full-screen setup pages in MA3
+The **Menu** key (the yellow cog in the header) opens full-screen setup pages in MA3
 order: **Backup**, **Patch**, **Output configuration**, **Input mapping**,
 **Network**, **Configure display**, **Store settings**. The encoder bar and
 playback bar hide while the Menu is open; the command line stays.
@@ -190,6 +282,11 @@ on MA3: **Store**, then a tap on a pool tile, stores into it.
   Fade, Delay, If). It floats above the command line and stays open.
 - **ABC** opens the on-screen keyboard for typing names.
 - The *Command keys* window is the same keys as a window you can place.
+  Tap ≡ on it to choose what it shows. *Full keypad*: every key, on tabs when
+  the window is low. *Chosen keys*: only the keys you tap on there, without
+  tabs, sized to fill the window at any size down to one cell (one row high, ≡
+  sits on the left instead of a title bar). Both belong
+  to that window and are stored with the view.
 - Only one function keyword sits on the line at a time: pressing **Copy**
   after **Store** replaces it. **Assign** twice gives **Label** (MA3).
 - Hold **Store** to open the Store settings.
@@ -278,10 +375,19 @@ keys. Number fields open the calculator instead.
 
 ## Swipey: press and hold on a tile
 
-Hold a pool tile (group, preset, sequence, view, macro, shape) and slide onto
+Hold a pool tile and slide onto
 one of the keys that appear around your finger, then let go: **Assign, Store,
-Edit, Copy, Label, Move, Delete, Settings**. Right-click with a mouse does
-**Edit**. Copy, Move and Assign then wait for a tap on the target.
+Edit, Copy, Label, Move, Delete, Settings**. Copy, Move and Assign then wait for
+a tap on the target.
+
+There are four ways to **Edit** a tile, and all do the same: **Edit** in this
+menu, the **Edit** key and a tap, a right-click with a mouse, or two fingers
+(hold one finger on the tile, tap anywhere with a second, let go of both; a
+second finger on an executor plays it instead). Edit opens the object's editor
+or settings; a layout is selected. Groups and pages have no editor yet.
+
+On an empty tile, Edit makes an empty object first, whatever is selected or in
+the programmer, and then opens it.
 
 Executors have no Swipey: hold an executor to turn on Setup mode (then tap it
 to open its settings), or right-click it to open its settings straight away.
@@ -294,8 +400,9 @@ Yellow = selected, red = programmer values, green = running.
 
 An appearance is a look for a tile: a background colour and a symbol. Make
 them in the *Appearances* pool (Add window › Pools). Press **Store** and tap an empty slot, or
-type `Appearance 3`, to open the editor: Name, Image (182 built-in symbols in
-groups: fixtures, beams, attributes, effects, atmosphere and general icons,
+type `Appearance 3`, to open the editor: Name, Image (294 built-in symbols in
+groups: fixtures, beams, attributes, effects, moves, MAtricks, align and
+selections, playback, atmosphere and general icons,
 with group tabs and **Find**),
 Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image
 colour and the background colour with alpha (transparent by default). Changes

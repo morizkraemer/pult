@@ -128,6 +128,15 @@ fn move_copy_rename_appearance() {
     let sh = show.shapes[0].id;
     apply(
         &mut show,
+        Edit::Lock {
+            pool: Pool::Shape,
+            id: sh,
+            lock: false,
+        },
+    )
+    .unwrap();
+    apply(
+        &mut show,
         Edit::Rename {
             pool: Pool::Shape,
             id: sh,

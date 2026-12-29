@@ -21,12 +21,18 @@ export interface Mode {
   /** MA3 DMXModes "DMX Curve": curve id per attribute for every fixture of this mode. */
   dmx_curves?: Record<string, number>;
 }
-export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
+/** Size and light for the 3D window: metres, degrees, lumens. */
+export interface FixtureLook { /** Width, depth, height. */ body: [number, number, number]; lens: number; beam: number; /** Beam angle at Zoom 0 and 1. */ zoom?: [number, number]; lumens: number }
+export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[]; look?: FixtureLook }
+/** Floor, riser or wall of the 3D window; position = its centre. */
+export interface StageObject { id: number; name: string; position: [number, number, number]; rotation?: [number, number, number]; /** Width, depth, height. */ size: [number, number, number] }
 export interface DmxAddress { universe: number; address: number }
 export interface Fixture {
   /** Always a plain number: cells are not fixtures of their own. */
   id: number; name: string; fixture_type: string; mode: string;
-  patch: DmxAddress | null; position?: [number, number, number];
+  patch: DmxAddress | null;
+  /** MA3 Pos / Rot, metres and degrees: x to stage left, y upstage, z up. No position = not in the 3D window. */
+  position?: [number, number, number]; rotation?: [number, number, number];
   invert_pan?: boolean; invert_tilt?: boolean;
   /** Cells patched the other way round: cell 1 goes out on the last cell's channels (output only). */
   reverse_cells?: boolean;
@@ -37,7 +43,7 @@ export interface Fixture {
   /** MA3 Parameter List "Default Preset": the preset a stored default came from (same keys). */
   default_presets?: Record<string, Record<string, number>>;
 }
-export interface Group { id: number; name: string; fixtures: FixtureId[]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
+export interface Group { id: number; name: string; fixtures: FixtureId[]; /** Selection grid cell per fixture ([x, y] or [x, y, z]); missing = one row. */ grid?: [number, number, number?][]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';
 export interface Preset {
   id: number; name: string; kind: PresetKind; /** MA3 Appearance (pool number). */ appearance?: number | null;
@@ -50,6 +56,8 @@ export interface Preset {
   mode?: 'selective' | 'global' | 'universal';
   /** Phaser presets: the spread at Store (MA3 keeps each fixture's phase). slots = [slot, slots] per fixture, phase = Change Phase degrees, matricks = Blocks/Groups/Wings/Shuffle for fixtures it does not know. */
   spread?: { slots?: Record<string, [number, number]>; phase?: Record<string, number>; matricks?: Record<string, unknown> } | null;
+  /** MA3 Lock: it can be called, not changed. */
+  lock?: boolean;
 }
 export interface PhaserStep {
   /** Values in the phaser's own layer (relative if the phaser's mode is). */
@@ -77,7 +85,13 @@ export interface PhaserStep {
 }
 export type StepField = 'width' | 'transition' | 'accel' | 'decel';
 /** MA3 Shape step: how values move into the next step. Width in beats. */
-export interface ShapeStep { width: number; transition: number; accel: number; decel: number }
+export interface ShapeStep {
+  width: number; transition: number; accel: number; decel: number;
+  /** Offset per attribute around where the fixtures stand, for a shape that brings its own movement (Circle); missing = curve only. */
+  values?: Record<string, number>;
+  /** Accel / Decel per attribute that go with `values`. */
+  ease?: Record<string, [number, number]>;
+}
 /** MA3 Shape (pool object). Optional parts are copied into a phaser when it links. */
 export interface Shape {
   id: number; name: string; steps: ShapeStep[];
@@ -85,6 +99,10 @@ export interface Shape {
   nshot?: number | null; direction?: PhaserDirection | null;
   /** Each attribute eased like a sine through its step values (Circle P/T). */
   sine?: boolean;
+  /** Calling it rolls new step values each time (Random). */
+  random?: boolean;
+  /** MA3 Lock: no changes until unlocked (the standard shapes). */
+  lock?: boolean;
 }
 /** MA3 phaser Direction. */
 export type PhaserDirection = 'forward' | 'backward' | 'alternate';
@@ -134,6 +152,8 @@ export interface CueLine {
   matricks?: LineMatricks;
   /** A MAtricks pool object the line follows live instead of `matricks`. */
   matricks_pool?: number;
+  /** What a group or preset line was cooked into (pult-core cook.rs): the fixtures it plays and their grid. */
+  cooked?: { from: { target: Target }; fixtures: FixtureId[]; grid?: [number, number, number?][] };
 }
 /** Line MAtricks: the MAtricks (X Block/Group/Wings/Shuffle) plus fade / delay fans [from, to]. */
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
@@ -198,6 +218,8 @@ export interface Show {
   matricks?: { id: number; name: string; matricks: Matricks; appearance?: number | null }[];
   /** MA3 Appearances pool. */
   appearances?: Appearance[];
+  /** Floor, risers and walls of the 3D window. */
+  stage?: StageObject[];
   /** MA3 Patch > DMX Curves (see lib/dmxCurve.ts). */
   dmx_curves?: DmxCurve[];
   sequences: Sequence[]; executors: Executor[];
@@ -257,8 +279,9 @@ export interface Programmer {
   sources?: SelectionSource[];
   /** Next/Prev stepping: only this MAtricks step of `selection` is active. */
   step?: number | null;
-  /** MA3 grid cursor [x, y] and Move Grid Cursor. */
-  cursor?: [number, number];
+  /** MA3 grid cursor [x, y] or [x, y, z], the far corner of a grid area, and Move Grid Cursor. */
+  cursor?: [number, number, number?];
+  cursor_to?: [number, number, number?];
   cursor_mode?: 'append_x' | 'new_line' | 'none';
   /** Selections Down came from (Up goes back). */
   up?: unknown[];
@@ -271,6 +294,8 @@ export interface Programmer {
   timing?: Record<string, FixtureTiming>;
   /** MA3 step bar: the step encoders write (0 = step 1); `all_steps` = All. */
   phaser_step?: number;
+  /** Engine seconds each programmer phaser started, by line key ("p<id>", preset "s<id>"). */
+  phaser_started?: Record<string, number>;
   all_steps?: boolean;
   /** MA3 Sync off: new programmer phasers start at step 1. */
   sync_off?: boolean;
@@ -282,6 +307,8 @@ export interface Programmer {
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';
+/** MA3 AlignTransition: how Align spaces the values. */
+export type AlignTransition = 'linear' | 'sinus' | 'slow' | 'fast';
 /** MA3 MAtricks, one axis (XBlock, XGroup, ... and the X layers). 0 or 1 = off; `shuffle` is a seed, 0 = off. */
 export interface MatricksAxis {
   block: number; group: number; wings: number;
@@ -304,16 +331,17 @@ export interface Matricks {
   invert_style: 'pan' | 'tilt' | 'pan_tilt' | 'all';
   transform: 'none' | 'mirror';
   align: Align;
+  align_transition: AlignTransition;
 }
 export const NO_AXIS: MatricksAxis = { block: 0, group: 0, wings: 0, width: 0, shuffle: 0, shift: 0, invert: false };
-export const NO_MATRICKS: Matricks = { active: true, x: { ...NO_AXIS }, y: { ...NO_AXIS }, z: { ...NO_AXIS }, shuffle_mode: 'auto', invert_style: 'pan', transform: 'none', align: 'off' };
+export const NO_MATRICKS: Matricks = { active: true, x: { ...NO_AXIS }, y: { ...NO_AXIS }, z: { ...NO_AXIS }, shuffle_mode: 'auto', invert_style: 'pan', transform: 'none', align: 'off', align_transition: 'linear' };
 /** Any MAtricks JSON (engine, line, older shows with blocks / groups / wings / interleave / axis) as a full Matricks. */
 export function toMatricks(v: unknown): Matricks {
   const o = (v ?? {}) as Record<string, any>;
   const ax = (a: unknown): MatricksAxis => ({ ...NO_AXIS, ...((a ?? {}) as Partial<MatricksAxis>) });
   const m: Matricks = {
     active: o.active ?? true, x: ax(o.x), y: ax(o.y), z: ax(o.z),
-    shuffle_mode: o.shuffle_mode ?? 'auto', invert_style: o.invert_style ?? 'pan', transform: o.transform ?? 'none', align: o.align ?? 'off',
+    shuffle_mode: o.shuffle_mode ?? 'auto', invert_style: o.invert_style ?? 'pan', transform: o.transform ?? 'none', align: o.align ?? 'off', align_transition: o.align_transition ?? 'linear',
   };
   if ((o.blocks ?? 0) > 1 || (o.groups ?? 0) > 1 || (o.wings ?? 0) > 1 || (o.shuffle ?? 0) || (o.interleave ?? 0) > 1) {
     const a = o.axis === 'y' ? m.y : m.x;
@@ -375,6 +403,8 @@ export interface Snapshot {
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;
+  /** The same as DMX (3D window: Follow Preview); never sent out. */
+  blind_dmx?: Record<string, number[]> | null;
   /** Cues whose cooked lines no longer match their recipes (a group or preset changed), kept as stored. */
   stale_cues?: StaleCue[];
   ask_recook?: boolean;
@@ -404,7 +434,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
+export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Something on it runs (pages): a green dot. */ running?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
@@ -444,7 +474,7 @@ export interface StaleCue {
   sequence: number; number: number;
   /** Line indexes (0-based). */
   lines: number[];
-  reasons: ('fixtures' | 'preset_keys')[];
+  reasons: ('fixtures' | 'grid' | 'preset_keys')[];
   groups?: number[]; presets?: number[];
   /** Fingerprint of the change: new when another change hits the same cue. */
   change?: string;

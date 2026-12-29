@@ -2,9 +2,9 @@
   import Select from '../components/Select.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
-  // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
-  // types on the left, the universe map and the selected fixture in the middle,
-  // the patch table with its function row on the right (Moriz, 27 Dec).
+  // Patch, built from the v4 "Patch" board on the mockups canvas, rearranged:
+  // on the left a third for the types, the creator or the selected fixtures (parameters
+  // and curves as tabs), on the right the fixture list with the universe map (Moriz, 27 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -12,13 +12,18 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { thru } from '../lib/stage3d/geo';
+  import { backToBack, blockOf, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { tick } from 'svelte';
+  import { addressRequest, advance, calc } from '../lib/calc.svelte';
+  import { startDrag } from '../lib/drag';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
   import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
   import type { CurveShape, DmxCurve } from '../lib/types';
   import { presetAddress } from '../lib/types';
   import { valueText } from '../lib/channels';
+  import Icon from '../components/Icon.svelte';
 
   const show = $derived(engine.show);
   const types = $derived(show?.fixture_types ?? []);
@@ -32,7 +37,19 @@
   let sel = $state<number[]>([]);
   let universe = $state(1);
   let typeSel = $state('');
-  let panel = $state<'fixture' | 'add' | 'library' | 'curves' | 'params'>('fixture');
+  type PanelId = 'fixture' | 'params' | 'curves';
+  const TABS: { id: PanelId; name: string }[] = [
+    { id: 'fixture', name: 'Fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
+  ];
+  const openPanel = (id: PanelId) => { panel = id; editing = null; };
+  // The left side is one place for three things (Moriz, 27 Dec): the type list,
+  // which a tap on a type turns into the creator for new fixtures, and the
+  // details of the selected fixtures. `changing` = the type list is up to give
+  // the selected fixtures another type.
+  let creating = $state(false);
+  let changing = $state(false);
+  let typeQuery = $state(''); // the library search survives going to the creator and back
+  let panel = $state<PanelId>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
   const fail = (text: string) => (note = { text, error: true });
@@ -78,29 +95,39 @@
     const { from: _, ...now } = $state.snapshot(f);
     return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
   };
+  const who = $derived(one ? `Fixture ${one.id} · ${one.name}${rowState(one) ? ` · ${rowState(one)}` : ''}` : selected.length ? `${selected.length} fixtures` : '');
+  /** The creator is up: Add would put the previewed block in. */
+  const adding = $derived(panel === 'fixture' && creating && !selected.length);
+  const listing = $derived(changing || (!selected.length && !creating));
+  $effect(() => { if (panel !== 'fixture' || !selected.length) changing = false; });
+  function pickType(id: string) {
+    if (changing) { setType(id); changing = false; return; }
+    typeSel = id; resetAdd();
+    creating = true;
+  }
 
-  // Fixture types column: the selected type feeds Add fixtures and Change type.
+  // The type for new fixtures.
   $effect(() => { if (!types.some((t) => t.id === typeSel)) typeSel = types[0]?.id ?? ''; });
   $effect(() => { if (one) typeSel = one.fixture_type; });
   const typeInfo = (id: string) => {
     const t = typeOf(id)!;
     const chs = [...new Set(t.modes.map((m) => m.footprint))].join('/');
-    const n = pd.draft.filter((f) => f.fixture_type === id).length;
     const cells = [...new Set(t.modes.map((m) => cellCount(m)).filter((c) => c > 0))].join('/');
-    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''} · ${n} patched`;
+    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''}`;
   };
 
   // Shared list gestures (lib/listSelect): tap selects one fixture, drag a
   // range, Ctrl/Cmd adds, Shift extends; tap a selected row again (or
   // right-click) edits the column that was tapped, for all selected fixtures.
   let anchor: string | null = null;
-  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch', '', '', 'params'];
+  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch', '', '', 'params', '', 'position.0', 'rotation.0'];
   function editCol(target: Element) {
     const td = target.closest('td');
     const key = td ? COL_EDIT[td.cellIndex] : undefined;
     if (key === 'params') { panel = 'params'; editing = null; return; }
     panel = 'fixture';
-    if (key === 'type' || key === 'mode') editing = key;
+    if (key === 'type') changeType();
+    else if (key === 'mode') editing = key;
     else if (key) startEdit(key);
   }
   const rowSel: ListSelectOptions = {
@@ -111,6 +138,7 @@
       editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture';
       sel = r.sel.keys.map(Number); anchor = r.sel.anchor;
     },
+    mark: () => { const s = sel, a = anchor; return () => { sel = s; anchor = a; }; },
     drag: (range, _a, start) => { editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture'; sel = range.map(Number); anchor = start; },
     edit: (k, target) => {
       if (!sel.includes(Number(k))) { sel = [Number(k)]; anchor = k; }
@@ -122,8 +150,8 @@
   function unpatch() { if (!selected.length) return fail('Select fixtures first'); touch(); for (const f of selected) f.patch = null; }
   function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); pd.draft = pd.draft.filter((f) => !sel.includes(f.id)); sel = []; }
   function changeType() {
-    if (!selected.length) return fail('Select fixtures, then the new type on the left');
-    setType(typeSel);
+    if (!selected.length) return fail('Select fixtures first');
+    panel = 'fixture'; editing = null; changing = true; typeQuery = '';
   }
   function repatch() { if (!selected.length) return fail('Select fixtures first'); panel = 'fixture'; startEdit('patch'); }
   async function apply() {
@@ -139,45 +167,76 @@
   function discard() { pd.edited = false; note = null; editing = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
 
   // ── selected fixture tiles ──
+  // Numbers (FID, address) open the calculator like everywhere else; only the name is typed in place.
   let text = $state('');
   /** What the field showed when it opened: a click away with it unchanged stores nothing
-   *  (else a click on Name / FID with several fixtures selected renames / renumbers them all). */
+   *  (else a click on Name with several fixtures selected renames them all). */
   let textWas = '';
-  function startEdit(key: string) {
+  let workEl: HTMLElement | undefined = $state();
+  async function startEdit(key: string) {
     if (!selected.length) return;
-    editing = key;
-    textWas = text = key === 'fid' ? String(selected[0].id) : key === 'name' ? (one ? one.name : selected[0].name.replace(/\s*\d+$/, ''))
-      : key === 'patch' ? (selected[0].patch ? `${selected[0].patch.universe}.${selected[0].patch.address}` : '') : '';
-  }
-  function commit() {
-    const key = editing; editing = null;
     if (key === 'name') {
-      touch();
-      selected.forEach((f, i) => (f.name = one ? text : `${text.trim()} ${i + 1}`));
-    } else if (key === 'fid') {
-      const start = parseInt(text);
-      if (!(start >= 1)) return fail('IDs start at 1');
-      const others = new Set(pd.draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
-      for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
-      touch();
-      const ids = selected.map((_, i) => start + i);
-      selected.forEach((f, i) => (f.id = ids[i]));
-      sel = ids;
-    } else if (key === 'patch') {
-      const p = parseAddress(text, universe);
-      if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
-      touch();
-      if (!p) { for (const f of selected) f.patch = null; return; }
-      const at = backToBack(p, selected.map((f) => footprint(types, f)));
-      selected.forEach((f, i) => (f.patch = at[i]));
-      universe = p.universe;
+      editing = key;
+      textWas = text = one ? one.name : selected[0].name.replace(/\s*\d+$/, '');
+      return;
     }
+    editing = null; changing = false;
+    await tick(); // its row may only just have come up
+    const anchor = workEl?.querySelector(`[data-field="${key}"]`)?.getBoundingClientRect();
+    if (!selected.length) return;
+    if (key === 'fid') calc.open({ title: one ? 'FID' : 'First FID', context: who, value: selected[0].id, min: 1, integer: true, anchor, apply: setIds });
+    else if (key === 'patch') calc.open(addressRequest({
+      title: 'Patch', context: who, anchor, apply: setPatch, text: selected[0].patch ? fmtAddress(selected[0].patch) : '',
+      specials: [{ label: 'Next free', run: nextFree }],
+    }));
+    else if (/^(position|rotation)\./.test(key)) {
+      const row = key.startsWith('p') ? 'position' : 'rotation', i = Number(key.at(-1)), far = row === 'position' ? 100 : 360;
+      calc.open({ title: `${row === 'position' ? 'Pos' : 'Rot'} ${'XYZ'[i]}`, context: who, unit: row === 'position' ? 'm' : '°', value: Math.round((selected[0][row]?.[i] ?? 0) * 100) / 100, min: -far, max: far, thru: !one, anchor,
+        apply: (a, b) => setPlace(row, i, thru(a, b ?? a, selected.length)),
+        specials: selected.some((f) => f.position) ? [{ label: 'Off the stage', run: () => { touch(); for (const f of selected) { delete f.position; delete f.rotation; } } }] : undefined });
+    }
+  }
+  /** MA3 Pos / Rot columns: where fixtures hang in the 3D window. The first number typed places a fixture, 4 m up. */
+  function setPlace(row: 'position' | 'rotation', i: number, to: number[]) {
+    touch();
+    selected.forEach((f, k) => {
+      f.position ??= [0, 0, 4];
+      const v = [...(f[row] ?? [0, 0, 0])] as [number, number, number];
+      v[i] = to[k];
+      if (row === 'position' || v.some((x) => x)) f[row] = v; else delete f.rotation;
+    });
+  }
+  const placeText = (v: number[] | undefined) => v?.map((x) => String(Math.round(x * 100) / 100)).join(' / ') ?? '';
+  function placeOf(row: 'position' | 'rotation', i: number): string {
+    const v = selected.map((f) => (f.position ? String(Math.round((f[row]?.[i] ?? 0) * 100) / 100) : '–'));
+    return v.every((x) => x === v[0]) ? v[0] : `${v[0]}…${v[v.length - 1]}`;
+  }
+  function setName() {
+    editing = null; touch();
+    selected.forEach((f, i) => (f.name = one ? text : `${text.trim()} ${i + 1}`));
+  }
+  function setIds(start: number) {
+    const others = new Set(pd.draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
+    for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
+    touch();
+    const ids = selected.map((_, i) => start + i);
+    selected.forEach((f, i) => (f.id = ids[i]));
+    sel = ids;
+  }
+  function setPatch(address: string) {
+    const p = parseAddress(address, universe);
+    if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
+    touch();
+    if (!p) { for (const f of selected) f.patch = null; return; }
+    const at = backToBack(p, selected.map((f) => footprint(types, f)));
+    selected.forEach((f, i) => (f.patch = at[i]));
+    universe = p.universe;
   }
   function nextFree() {
     const size = selected.reduce((n, f) => n + Math.max(1, footprint(types, f)), 0);
     const a = firstFree(types, pd.draft, universe, size, 1, 1, sel);
     if (a === null) return fail(`No room for ${size} channels in universe ${universe}`);
-    text = `${universe}.${a}`; editing = 'patch'; commit();
+    setPatch(`${universe}.${a}`);
   }
   function setType(type: string) {
     editing = null; touch();
@@ -194,7 +253,7 @@
     const on = !(inv(k) ?? false);
     for (const f of selected) { if (on) f[k] = true; else delete f[k]; }
   }
-  const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') editing = null; };
+  const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') setName(); if (e.key === 'Escape') editing = null; };
   const autofocus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 
   const range = (ids: number[]) => (ids.length === 1 ? String(ids[0]) : ids.every((x, i) => i === 0 || x === ids[i - 1] + 1) ? `${ids[0]} thru ${ids[ids.length - 1]}` : `${ids.length} fixtures`);
@@ -218,6 +277,15 @@
   let addAddr = $state('');
   let idTouched = $state(false), nameTouched = $state(false), addrTouched = $state(false);
   $effect(() => { const ms = modesOf(typeSel); if (!ms.some((m) => m.name === addMode)) addMode = ms[0]?.name ?? ''; });
+  // The rest of what a fixture can have: only what the picked mode has channels for.
+  let addFlips = $state<Partial<Record<Flip, true>>>({});
+  let addCurve = $state(''); // curve id, '' = the type's own
+  const addModeDef = $derived(modesOf(typeSel).find((m) => m.name === addMode));
+  const has = (m: typeof addModeDef, attr: string) => !!m?.channels.some((c) => c.attribute === attr);
+  /** Which of the flips a mode has any use for. */
+  const canFlip = (m: typeof addModeDef, k: Flip) => (k === 'reverse_cells' ? cellCount(m) > 0 : has(m, k === 'invert_pan' ? 'Pan' : 'Tilt'));
+  const addDims = $derived(!!addModeDef?.virtual_dimmer || has(addModeDef, 'Dimmer'));
+  function resetAdd() { idTouched = nameTouched = addrTouched = false; addFlips = {}; addCurve = ''; }
   const addSize = $derived(footprint(types, { fixture_type: typeSel, mode: addMode }));
   $effect(() => { if (!idTouched) addId = freeIds(pd.draft, Math.max(0, ...pd.draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
   $effect(() => { if (!nameTouched) addName = typeOf(typeSel)?.name ?? ''; });
@@ -227,7 +295,8 @@
     const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount)) ?? firstFree(types, pd.draft, universe, addSize, 1);
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
-  function openAdd() { panel = 'add'; editing = null; idTouched = nameTouched = addrTouched = false; }
+  /** Back to the type list, where new fixtures start. */
+  function startNew() { sel = []; panel = 'fixture'; editing = null; creating = changing = false; }
   function add() {
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
     const p = parseAddress(addAddr, universe);
@@ -238,60 +307,70 @@
     const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
       id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
       patch: p ? at[i] : null,
+      ...Object.fromEntries((Object.keys(addFlips) as Flip[]).filter((k) => canFlip(addModeDef, k)).map((k) => [k, true])),
+      ...(addDims && addCurve ? { dmx_curves: { Dimmer: +addCurve } } : {}),
     }));
     pd.draft = [...pd.draft, ...made];
-    sel = made.map((f) => f.id);
+    sel = made.map((f) => f.id); creating = false; typeQuery = '';
     if (p) universe = p.universe;
-    panel = 'fixture';
+    resetAdd();
   }
 
-  // ── fixture types: GDTF import ──
-  let fileInput: HTMLInputElement;
-  async function importGdtf(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    try {
-      const r = (await engine.send({ cmd: 'import_gdtf', file_base64: btoa(bin) })) as { fixture_type: string };
-      typeSel = r.fixture_type;
-      note = { text: `Imported ${file.name}`, error: false };
-    } catch (err) { fail(`GDTF import: ${(err as Error).message}`); }
-    input.value = '';
-  }
-
-  /** Takes the selected type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
-  async function removeType() {
-    if (!typeOf(typeSel)) return fail('Select a fixture type first');
-    const name = typeName(typeSel);
-    const used = typeInUse(live, pd.draft, typeSel);
+  /** Takes a type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
+  async function removeType(id: string) {
+    const name = typeName(id);
+    const used = typeInUse(live, pd.draft, id);
     if (used) return fail(`${name}: ${used}`);
     try {
-      await engine.send({ cmd: 'edit', op: 'delete_fixture_type', id: typeSel });
+      await engine.send({ cmd: 'edit', op: 'delete_fixture_type', id });
       note = { text: `Removed ${name} from the show. Oops undoes it.`, error: false };
     } catch (e) { fail((e as Error).message); }
   }
 
   // ── universe map (draft) ──
+  // A wide strip under the fixture list: 64 channels a row.
+  const COLS = 64, ROWS = 512 / COLS;
   const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
+  // Yellow = what Apply will change (Moriz): bright for the block in hand (the
+  // new fixtures while adding, else the selection), darker for the rest of
+  // what is staged.
+  const STAGED = '#8f7a35';
+  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; fid: number | null; label: string; join: boolean };
+  /** Where Add would put the new fixtures right now. */
+  const preview = $derived.by(() => {
+    const p = adding && addSize ? parseAddress(addAddr, universe) : null;
+    return p ? backToBack(p, Array(Math.max(1, Math.min(512, Math.floor(addCount) || 1))).fill(addSize)) : [];
+  });
   const cells = $derived.by(() => {
-    const out: { color: string; title: string; id: number | null }[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null }));
+    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, fid: null, label: '', join: false }));
     for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
-      const color = sel.includes(f.id) ? 'var(--sel)' : colorOf(f.fixture_type);
+      const color = sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type);
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = c.id !== null
-          ? { color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id }
-          : { color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
+          ? { ...c, color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id, fid: f.id, label: i === 0 ? String(f.id) : '' }
+          : { ...c, fid: f.id, label: i === 0 ? String(f.id) : '', color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
       }
     }
+    preview.forEach((p, k) => {
+      if (p.universe !== universe) return;
+      for (let i = 0; i < addSize && p.address - 1 + i < 512; i++) {
+        const c = out[p.address - 1 + i];
+        out[p.address - 1 + i] = {
+          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, fid: addId + k, label: i === 0 ? String(addId + k) : '', join: false,
+          title: c.id !== null ? `${p.address + i}: new ${addId + k} overlaps ${c.id}` : `${p.address + i}: new ${addId + k}`,
+        };
+      }
+    });
+    // One bar per fixture: its channels run together, a gap shows where the next one starts.
+    out.forEach((c, i) => { const n = out[i + 1]; c.join = c.fid !== null && i % COLS < COLS - 1 && n?.fid === c.fid && n.isNew === c.isNew; });
     return out;
   });
+  const hasStaged = $derived(cells.some((c) => c.color === STAGED));
+  const hasOverlap = $derived(cells.some((c) => c.color === 'var(--warn)'));
   const used = $derived(cells.filter((c) => c.id !== null).length);
   const legend = $derived(types.filter((t) => pd.draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
   const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
@@ -299,10 +378,95 @@
   const lastU = $derived(Math.max(1, ...universesUsed));
   // What the last touched channel holds (there is no hover on touch).
   let mapInfo = $state('');
+  // Mouse over a patched block: its row lights up in the list (scrolled in if needed).
+  let hoverId = $state<number | null>(null);
+  let listEl: HTMLDivElement | undefined = $state();
+  function showRow(id: number) {
+    const row = listEl?.querySelector<HTMLElement>(`tr[data-sel="${id}"]`);
+    if (!listEl || !row) return;
+    const box = listEl.getBoundingClientRect(), r = row.getBoundingClientRect(), head = listEl.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    if (r.top < box.top + head) listEl.scrollTop -= box.top + head - r.top;
+    else if (r.bottom > box.bottom) listEl.scrollTop += r.bottom - box.bottom;
+  }
+  function mapHover(e: PointerEvent, i: number) {
+    if (e.pointerType !== 'mouse' || cells[i].id === hoverId) return;
+    hoverId = cells[i].id;
+    if (hoverId !== null) showRow(hoverId);
+  }
+  /** Tap: a fixture's channel selects it (or takes it out again) and brings it up; a free one is the start address while adding, else the selection is patched to it. */
   function mapClick(i: number) {
     const id = cells[i].id;
-    if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; }
-    else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
+    if (id !== null) {
+      editing = null; anchor = String(id); showRow(id);
+      const again = lastTap?.id === id && performance.now() - lastTap.t < 400 ? lastTap : null;
+      if (again) {
+        // Double tap: the whole block joins the selection, or leaves it when all of it was in.
+        const block = blockOf(types, pd.draft, id);
+        sel = block.every((x) => again.before.includes(x)) ? again.before.filter((x) => !block.includes(x)) : [...new Set([...again.before, ...block])];
+        lastTap = null;
+        return;
+      }
+      // Like the Fixture sheet: a tap adds the fixture to the selection or takes it out.
+      lastTap = { id, before: sel, t: performance.now() };
+      sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+    }
+    else if (adding) setAddAt(i + 1);
+    else if (selected.length && panel === 'fixture') { editing = null; setPatch(`${universe}.${i + 1}`); }
+  }
+  let lastTap: { id: number; before: number[]; t: number } | null = null;
+  function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
+
+  // Drag in the map: the new block while adding, else the fixture under the
+  // finger (with the whole selection when it is selected). Only the draft
+  // moves, so nothing goes out before Apply. Dropping on used channels is
+  // allowed and shows red, like typing a taken address.
+  let mapEl: HTMLDivElement | undefined = $state();
+  /** Channel index under the pointer, held inside the map. */
+  function channelAt(e: PointerEvent) {
+    const a = mapEl!.firstElementChild!.getBoundingClientRect(), z = mapEl!.lastElementChild!.getBoundingClientRect();
+    const at = (v: number, lo: number, hi: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n)));
+    return at(e.clientY, a.top, z.bottom, ROWS) * COLS + at(e.clientX, a.left, z.right, COLS);
+  }
+  function mapDown(e: PointerEvent, i: number) {
+    if (e.button !== 0) return;
+    const c = cells[i];
+    mapInfo = c.title || `${universe}.${i + 1} free`;
+    // Free channel: a tap only, and a finger can still scroll from here.
+    if (!c.isNew && c.id === null) return;
+    const u = universe;
+    let spans: { address: number; size: number }[];
+    let put: (delta: number) => void;
+    const newAt = c.isNew ? preview[0] : null;
+    if (newAt) {
+      if (newAt.universe !== u) return;
+      spans = preview.filter((p) => p.universe === u).map((p) => ({ address: p.address, size: addSize }));
+      put = (d) => { setAddAt(newAt.address + d); mapInfo = `new at ${fmtAddress({ universe: u, address: newAt.address + d })}`; };
+    } else {
+      const ids = sel.includes(c.id!) ? [...sel] : [c.id!];
+      const moving = pd.draft.filter((f) => ids.includes(f.id) && f.patch?.universe === u).map((f) => ({ id: f.id, address: f.patch!.address, size: footprint(types, f) }));
+      spans = moving;
+      put = (d) => {
+        touch(); editing = null;
+        for (const f of pd.draft) { const m = moving.find((x) => x.id === f.id); if (m) f.patch = { universe: u, address: m.address + d }; }
+        const first = moving.find((x) => x.id === c.id)!;
+        mapInfo = `${c.id} at ${fmtAddress({ universe: u, address: first.address + d })}`;
+      };
+    }
+    const slop = e.pointerType === 'mouse' ? 4 : 10;
+    let moved = false, last = 0;
+    startDrag(mapEl!, e, {
+      move: (m) => {
+        if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < slop) return;
+        if (!moved && !c.isNew && !sel.includes(c.id!)) sel = [c.id!];
+        moved = true;
+        const d = clampMove(spans, channelAt(m) - i);
+        if (d !== last) { last = d; put(d); }
+      },
+      end: (_, cancelled) => {
+        if (cancelled) { if (last) put(0); }
+        else if (!moved) mapClick(i);
+      },
+    });
   }
 
   // ── DMX curves (MA3 Patch > DMX Curves) ──
@@ -311,6 +475,8 @@
   // rest of the patch.
   const curves = $derived(show?.dmx_curves ?? []);
   const curveById = (id: number) => curves.find((c) => c.id === id);
+  /** The curve a new fixture's dimmer gets from its type. */
+  const typeCurve = $derived(curveById(addModeDef?.dmx_curves?.Dimmer ?? -1)?.name ?? 'Linear');
   let curveSel = $state(2);
   let curveAttr = $state('Dimmer');
   const curve = $derived(curveById(curveSel) ?? curves[0]);
@@ -392,15 +558,19 @@
   };
   /** One value for the whole selection, `undefined` = none of them, `null` = they differ. */
   const across = <T,>(xs: (T | undefined)[]) => (xs.every((x) => x === xs[0]) ? xs[0] : null);
-  let paramEdit = $state<string | null>(null);
-  let paramText = $state('');
   const pkey = (p: Param) => `${p.cell}:${p.attr}`;
   /** What you type: degrees for Pan/Tilt, else percent. */
   const toInput = (p: Param, v: number) => (p.ch.physical ? Math.round(p.ch.physical[0] + (p.ch.physical[1] - p.ch.physical[0]) * v) : Math.round(v * 1000) / 10);
-  function startParam(p: Param) {
+  function startParam(p: Param, at: Element) {
     const v = across(selected.map((f) => ownOf(f, p)));
-    paramEdit = pkey(p);
-    paramText = String(toInput(p, typeof v === 'number' ? v : p.ch.default));
+    const ph = p.ch.physical;
+    calc.open({
+      title: `${p.attr} default`, context: who, unit: ph ? '°' : '%', anchor: at.getBoundingClientRect(),
+      value: toInput(p, typeof v === 'number' ? v : p.ch.default),
+      min: ph ? Math.min(...ph) : 0, max: ph ? Math.max(...ph) : 100,
+      apply: (n) => setOwn(p, Math.min(1, Math.max(0, ph ? (n - ph[0]) / (ph[1] - ph[0]) : n / 100))),
+      specials: [{ label: 'Type default', run: () => setOwn(p, null) }],
+    });
   }
   function setOwn(p: Param, v: number | null) {
     touch();
@@ -416,15 +586,6 @@
       if (Object.keys(l).length) f.default_presets = l; else delete f.default_presets;
     }
   }
-  function commitParam(p: Param) {
-    if (paramEdit !== pkey(p)) return;
-    paramEdit = null;
-    const n = parseFloat(paramText.replace(',', '.'));
-    if (!Number.isFinite(n)) return;
-    const ph = p.ch.physical;
-    const v = ph ? (n - ph[0]) / (ph[1] - ph[0]) : n / 100;
-    setOwn(p, Math.min(1, Math.max(0, v)));
-  }
   function resetAll() {
     if (!selected.length) return;
     touch();
@@ -439,47 +600,71 @@
 </script>
 
 <div class="patch">
-  <Window title="Fixture types" info="in this show" style="width:280px;flex:none">
-    <div class="types">
-      {#each types as t (t.id)}
-        <button type="button" class="tile" class:sel={t.id === typeSel} onclick={() => (typeSel = t.id)}>
-          <span class="l">{t.manufacturer} {t.name}</span><span class="n">{typeInfo(t.id)}</span>
-        </button>
-      {/each}
-      <span style="flex:1"></span>
-      <input bind:this={fileInput} type="file" accept=".gdtf" hidden onchange={importGdtf} />
-      <button type="button" class="tile c tb" class:sel={panel === 'library'} onclick={() => (panel = panel === 'library' ? 'fixture' : 'library')}>Import from library</button>
-      <button type="button" class="tile c tb" onclick={() => fileInput.click()}>Import GDTF</button>
-      <button type="button" class="tile c tb emp" disabled title="Not built yet">New type by hand</button>
-      <button type="button" class="tile c tb" disabled={!types.length} onclick={removeType}>Remove type from show</button>
-      <button type="button" class="tile c tb" class:sel={panel === 'curves'} onclick={() => (panel = panel === 'curves' ? 'fixture' : 'curves')}>DMX curves</button>
+  <section class="win work" aria-label="Patch editor" bind:this={workEl} data-advance={adding ? '' : undefined}>
+    <div class="tabs">
+      {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => openPanel(t.id)}>{t.name}</button>{/each}
+      <span class="who">{panel === 'fixture' ? '' : who}</span>
     </div>
-  </Window>
-
-  <div class="side" use:scrollbar>
-    <Window title="Universe {universe}" info="{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}">
-      {#snippet right()}
-        <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
-        <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
-        <span>{artnetLabel}</span>
-      {/snippet}
-      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerdown={() => (mapInfo = c.title || `${universe}.${i + 1} free`)} onclick={() => mapClick(i)}></button>{/each}</div>
-      <div class="legend">
-        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
-        <span><i style="background:var(--sel)"></i>selected</span>
-        {#if problems.size}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
-      </div>
-    </Window>
-
-    {#if panel === 'library'}
-      <Window title="Import fixture type" info="local library, Pult library, Open Fixture Library, GDTF Share" style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
-        <FixtureLibrary onAdded={(id) => { typeSel = id; openAdd(); }} />
-      </Window>
+    {#if panel === 'fixture'}
+      {#if listing}
+        {#if changing}<div class="cap"><button type="button" class="kind" onclick={() => (changing = false)}>Cancel</button><span class="t">Type for {who}</span></div>{/if}
+        <FixtureLibrary {types} bind:query={typeQuery} picked={(changing ? selType : null) ?? ''} info={typeInfo} onremove={removeType} onpick={pickType}
+          patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
+      {:else}
+          <div class="body" use:scrollbar>
+            {#if adding}
+              <div class="cap">New {typeName(typeSel)}</div>
+              <div class="props">
+                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} onkeydown={(e) => { if (e.key === 'Enter') advance(e.currentTarget); }} spellcheck="false" /></label>
+                <label class="prow"><span class="n">Mode</span>
+                  <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
+                <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
+                <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
+                <label class="prow"><span class="n">Patch at</span><input class="m" inputmode="decimal" data-calc-kind="address" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+                {@render flips((k) => canFlip(addModeDef, k), (k) => !!addFlips[k], (k) => { if (addFlips[k]) delete addFlips[k]; else addFlips[k] = true; })}
+                {#if addDims}
+                  <label class="prow"><span class="n">Dimmer curve</span>
+                    <Select label="Dimmer curve" bind:value={addCurve} options={[{ value: '', label: `${typeCurve} (type)` }, ...curves.map((c) => ({ value: String(c.id), label: c.name }))]} /></label>
+                {/if}
+              </div>
+            {:else}
+              <div class="cap">{who}</div>
+              <div class="props">
+                {@render field('name', 'Name', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
+                {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
+                {@render field('patch', 'Patch', patchText)}
+                <button type="button" class="prow" onclick={changeType}><span class="n">Type</span><span class="l">{selType ? typeName(selType) : 'mixed'}</span><span class="go">›</span></button>
+                {#if editing === 'mode' && selType}
+                  <label class="prow on"><span class="n">Mode</span>
+                    <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
+                      options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
+                {:else}
+                  <button type="button" class="prow" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">Mode</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
+                {/if}
+                <div class="prow ro"><span class="n">Groups</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
+                {@render flips((k) => (k === 'reverse_cells' ? selected.every((f) => canFlip(modeOf(f), k)) : selected.some((f) => canFlip(modeOf(f), k))), inv, toggleInvert)}
+                <button type="button" class="prow" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
+                  <span class="n">Dimmer curve</span><span class="l">{selCurve ?? 'mixed'}</span></button>
+                <button type="button" class="prow" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
+                  <span class="n">Parameter list</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
+                {#if one && cellsOf(one)}
+                  <div class="prow ro"><span class="n">Cells</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
+                {/if}
+                {#each [['position', 'Pos m'], ['rotation', 'Rot °']] as [row, label] (row)}
+                  <div class="prow xyz"><span class="n">{label}</span>{#each ['X', 'Y', 'Z'] as k, i (k)}<button type="button" class="v" data-field="{row}.{i}" aria-label="{label} {k}" onclick={() => startEdit(`${row}.${i}`)}><i>{k}</i>{placeOf(row as 'position' | 'rotation', i)}</button>{/each}</div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+          <div class="fn one" class:two={adding}>
+            {#if adding}<button type="button" class="tile c" onclick={() => { addCount = 1; startNew(); }}>Cancel</button>
+            <button type="button" class="tile c sel" data-advance-end disabled={!typeSel || !addMode} onclick={add}
+              onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } /* else the command line takes it */ }}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
+            {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
+          </div>
+      {/if}
     {:else if panel === 'curves'}
-      <Window title="DMX curves" info="applied on output only" style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+      <div class="wb" use:scrollbar>
         <div class="cpool">
           {#each curves as c (c.id)}
             <button type="button" class="tile cv" class:sel={c.id === curve?.id} class:bad={!isMonotonic(c)} onclick={() => (curveSel = c.id)}>
@@ -491,7 +676,7 @@
         </div>
         {#if curve}
           <div class="graph">
-            <svg viewBox="-28 -6 {GW + 34} {GH + 24}" role="img" aria-label="Curve {curve.name}">
+            <svg viewBox="-28 -6 {GW + 44} {GH + 24}" role="img" aria-label="Curve {curve.name}">
               {#each [0, 0.25, 0.5, 0.75, 1] as t}
                 <line class="gl" x1={t * GW} y1="0" x2={t * GW} y2={GH} /><line class="gl" x1="0" y1={GH - t * GH} x2={GW} y2={GH - t * GH} />
                 <text class="ax" x={t * GW} y={GH + 14} text-anchor="middle">{pct(t)}%</text>
@@ -530,10 +715,9 @@
             <div class="help">Select fixtures in the table to give them this curve, one by one or for their whole fixture type.</div>
           {/if}
         {/if}
-      </Window>
+      </div>
     {:else if panel === 'params'}
-      <Window title="Parameter list" info={one ? `Fixture ${one.id} · ${one.name}` : selected.length ? `${selected.length} fixtures` : ''} style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+      <div class="wb" use:scrollbar>
         {#if !selected.length}
           <div class="help">Select fixtures in the table to see their parameters and defaults.</div>
         {:else if !params.length}
@@ -551,12 +735,7 @@
                     <td>{p.attr}</td>
                     <td class="m dim">{one ? dmxAt(one, p) : `+${p.ch.offset + 1}`}</td>
                     <td class="m dim">{valueText(p.ch, p.ch.default)}</td>
-                    {#if paramEdit === pkey(p)}
-                      <td class="ed"><input class="m" bind:value={paramText} use:autofocus onblur={() => commitParam(p)}
-                        onkeydown={(e) => { if (e.key === 'Enter') commitParam(p); if (e.key === 'Escape') paramEdit = null; }} />{p.ch.physical ? '°' : '%'}</td>
-                    {:else}
-                      <td class="m dv" onclick={() => startParam(p)}>{own === null ? 'mixed' : own === undefined ? '' : valueText(p.ch, own)}</td>
-                    {/if}
+                    <td class="m dv" onclick={(e) => startParam(p, e.currentTarget)}>{own === null ? 'mixed' : own === undefined ? '' : valueText(p.ch, own)}</td>
                     <td class:dim={link === null}>{link === null ? 'mixed' : presetLabel(link)}</td>
                     <td class="rs">{#if own !== undefined}<button type="button" class="kind" onclick={() => setOwn(p, null)} aria-label="Back to the type's default">Reset</button>{/if}</td>
                   </tr>
@@ -569,108 +748,42 @@
           </div>
           <div class="help">Tap a Default to type one ({'%'}, degrees for Pan and Tilt). <b>Store Default</b> on the command line stores the programmer's values here; <b>At Default</b> calls them. Empty = the fixture type's default.</div>
         {/if}
-      </Window>
-    {:else if panel === 'add'}
-      <Window title="Add fixtures" info={typeName(typeSel)} style="flex:1">
-        <div class="tiles">
-          <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick one on the left'}</span></div>
-          <label class="tile ed"><span class="n">MODE</span>
-            <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
-          <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
-          <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
-          <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
-          <label class="tile ed"><span class="n">PATCH AT</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
-        </div>
-        <div class="acts">
-          <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
-          <button type="button" class="tile c" onclick={() => (panel = 'fixture')}>Cancel</button>
-        </div>
-        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}. Pick another type on the left to change it.</div>
-      </Window>
-    {:else}
-      <Window title={one ? `Fixture ${one.id}` : selected.length ? `${selected.length} fixtures` : 'Fixture'} info={one ? `${one.name} · ${typeName(one.fixture_type)}${rowState(one) ? ` · ${rowState(one)}` : ''}` : ''} style="flex:1">
-        {#if selected.length}
-          <div class="tiles">
-            {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
-            {@render field('name', 'NAME', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
-            {@render field('patch', 'PATCH', patchText)}
-            {#if editing === 'type'}
-              <label class="tile ed on"><span class="n">TYPE</span>
-                <Select label="Fixture type" autoOpen value={selType ?? undefined} placeholder="mixed" onchange={(v) => setType(v)} onclose={() => (editing = null)}
-                  options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
-            {:else}
-              <button type="button" class="tile" onclick={() => (editing = 'type')}><span class="n">TYPE</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
-            {/if}
-            {#if editing === 'mode' && selType}
-              <label class="tile ed on"><span class="n">MODE</span>
-                <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
-                  options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
-            {:else}
-              <button type="button" class="tile" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">MODE</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
-            {/if}
-            <div class="tile ro"><span class="n">GROUPS</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
-            {#each [['invert_pan', 'PAN INVERT'], ['invert_tilt', 'TILT INVERT']] as const as [k, label]}
-              {@const v = inv(k)}
-              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
-            {/each}
-            <button type="button" class="tile" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
-              <span class="n">DIMMER CURVE</span><span class="l">{selCurve ?? 'mixed'}</span></button>
-            <button type="button" class="tile" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
-              <span class="n">PARAMETER LIST</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
-            {#if one && cellsOf(one)}
-              <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
-            {/if}
-            {#if selected.length && selected.every((f) => cellsOf(f) > 0)}
-              {@const v = inv('reverse_cells')}
-              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert('reverse_cells')}><span class="n">REVERSE CELLS</span><span class="l">{v === null ? 'mixed' : v ? 'Yes · last cell first' : 'No'}</span></button>
-            {/if}
-            {#if one?.position}
-              <div class="tile ro"><span class="n">STAGE POSITION</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
-            {/if}
-          </div>
-          {#if editing === 'patch'}
-            <div class="acts"><button type="button" class="tile c" onmousedown={(e) => e.preventDefault()} onclick={nextFree}>Next free in universe {universe}</button></div>
-          {/if}
-        {:else}
-          <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
-        {/if}
-        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there.</div>
-      </Window>
+      </div>
     {/if}
-  </div>
+  </section>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
+  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
-      <div class="scroll" use:scrollbar>
+      <div class="scroll" use:scrollbar bind:this={listEl}>
         <table>
-          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th>Pos X / Y / Z</th><th>Rot X / Y / Z</th><th></th></tr></thead>
           <tbody use:listSelect={rowSel}>
             {#each sorted as f (f)}
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
               {@const nc = cellsOf(f)}
-              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
+              <tr class:hov={hoverId === f.id} class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td><td class="m">{placeText(f.position)}</td><td class="m">{f.position ? placeText(f.rotation ?? [0, 0, 0]) : ''}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
               </tr>
               {#if unfolded.has(f.id)}
                 {#each cellRows(f) as c (c.id)}
-                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td></tr>
+                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
                 {/each}
               {/if}
             {/each}
             {#each deleted as f (f.id)}
-              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="12" class="dim">No fixtures yet. Pick a type on the left.</td></tr>{/if}
           </tbody>
         </table>
       </div>
+      {@render universeMap()}
       {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
-        <button type="button" class="tile c" class:sel={panel === 'add'} onclick={openAdd}>Add fixtures</button>
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
         <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
         <button type="button" class="tile c" onclick={changeType}>Change type</button>
@@ -682,49 +795,119 @@
   </Window>
 </div>
 
+{#snippet universeMap()}
+  <div class="uni">
+    <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
+      <div class="legend">
+        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
+        <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
+        {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
+        {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
+      </div>
+      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe"><Icon n="left" /></button>
+      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe"><Icon n="right" /></button>
+      <span>{artnetLabel}</span></div>
+      <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
+      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
+  </div>
+{/snippet}
+
+<!-- Yes / no settings: one row of keys, lit = on, a lit frame only = the selection differs (Moriz, 27 Dec). -->
+{#snippet flips(can: (k: Flip) => boolean, on: (k: Flip) => boolean | null, flip: (k: Flip) => void)}
+  {#each [['Invert', [['invert_pan', 'Pan'], ['invert_tilt', 'Tilt']]], ['Reverse', [['reverse_cells', 'Cells']]]] as [string, [Flip, string][]][] as [label, keys] (label)}
+    {@const shown = keys.filter(([k]) => can(k))}
+    {#if shown.length}
+      <div class="prow"><span class="n">{label}</span>
+        <div class="keys">{#each shown as [k, name] (k)}{@const v = on(k)}
+          <button type="button" class="tile c" class:sel={v === true} class:mix={v === null} aria-pressed={v === null ? 'mixed' : v} aria-label="{label} {name}" onclick={() => flip(k)}>{name}{v === null ? ' · mixed' : ''}</button>{/each}</div>
+      </div>
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
-    <label class="tile ed on"><span class="n">{label}</span>
-      <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else commit(); }} spellcheck="false"
-        placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} /></label>
+    <label class="prow on"><span class="n">{label}</span>
+      <input bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else setName(); }} spellcheck="false" /></label>
   {:else}
-    <button type="button" class="tile" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
+    <button type="button" class="prow" data-field={key} onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
   {/if}
 {/snippet}
 
 <style>
   .patch { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .side { width: 452px; flex: none; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-  .types { height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 3px; box-sizing: border-box; }
-  .types .tile { height: 52px; flex: none; }
-  .types .tile .l { font-size: 12px; }
-  .types .tb { height: 46px; }
+  .work > :global(.lib) { flex: 1; }
+  .work { flex: 1 1 0; min-width: 330px; container-type: inline-size; }
+  .tabs { display: flex; align-items: center; flex: none; padding: 0 6px; background: #1a1a1a; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .tab { height: 38px; flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; }
+  .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
+  .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
+  .cap { flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; color: var(--bright); }
+  .body { flex: 1; min-height: 0; overflow-y: auto; }
+  .uni { flex: none; border-top: 1px solid var(--line); }
+  /* Details as a list: name left, value right, the whole row is the target. */
+  .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
+  .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .cap .kind { height: 36px; padding: 0 12px; font-size: 12px; }
+  .cap .t { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .keys { flex: 1; min-width: 0; display: flex; gap: 2px; margin-left: -7px; }
+  .keys .tile { flex: 1; height: 38px; min-width: 0; padding: 0 6px; font-size: 13px; }
+  .keys .tile:not(.sel) { color: #a8a8a8; }
+  .keys .tile.mix { border-color: var(--sel-edge); color: var(--sel); }
+  .xyz { gap: 2px; }
+  .xyz .n { width: 110px; }
+  .xyz .v { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 5px; text-align: left; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .xyz .v i { font-style: normal; color: #8a8a8a; margin-right: 5px; }
+  .prow .go { color: #8a8a8a; }
+  .prow.sel .l { color: var(--sel); }
+  .prow.ro .l { color: #a8a8a8; }
+  button.prow:hover:not(:disabled) { background: #181818; }
+  .prow input, .prow :global(.sdd) { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; margin-left: -7px; padding: 0 6px; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 13px; }
+  .prow input:not(.m) { font-family: inherit; }
+  .prow input:focus { border-color: var(--sel-edge); outline: none; }
+  .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
+  .uh { white-space: nowrap; }
+  .uh b { color: var(--bright); }
+  .uh .ui { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pt { height: 100%; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
+  /* Rows a finger can hit (Moriz, 27 Dec). */
+  .scroll tbody td, .plist tbody td { height: 38px; }
+  tr.hov td { background: #2e2e2e; color: var(--bright); }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }
   tr.bad td { background: #2a1616; }
   tr.gone td { color: #6d4b4b; text-decoration: line-through; cursor: default; }
   tr.gone td.st { text-decoration: none; }
   .st { font-size: 11px; }
-  .fn { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn.one { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+  .fn.one.two { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .fn .tile { padding: 0 2px; }
   .fn .tile { height: 46px; }
   .tile:disabled { opacity: .4; }
   .tile.bad { border-color: var(--warn); color: var(--warn); background: #2a1616; }
   .note { padding: 4px 8px; font-size: 11px; flex: none; }
-  .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
-  .map button { height: 11px; border: 0; padding: 0; border-radius: 0; }
+  .map { display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); gap: 1px; padding: 6px 8px; }
+  .map button { height: 16px; border: 0; padding: 0; border-radius: 0; }
   @media (any-pointer: coarse) { .map button { height: 22px; } }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
+  /* Cells you can drag keep the finger; free ones still scroll the page. */
+  .map .grab { touch-action: none; cursor: grab; }
+  .map .hov { filter: brightness(1.18); }
+  .map button { position: relative; overflow: visible; }
+  .map button:has(span) { z-index: 1; } /* the number may run over its next channels */
+  .map .join { box-shadow: 1px 0 0 var(--c); }
+  .map span { position: absolute; z-index: 1; left: 2px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 9px; font-weight: 700; line-height: 1; color: #000b; pointer-events: none; }
+  .legend { flex: 0 1 auto; min-width: 0; overflow: hidden; display: flex; gap: 12px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
   .kind { height: var(--chip-h); min-width: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
   .kind:disabled { opacity: .35; }
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 50px; }
-  .tile.ro { opacity: .8; }
   .tile.ed { cursor: text; }
-  .tile.on { border-color: var(--sel-line); background: var(--sel-bg); }
   .tile.ed input { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
   .tile.ed input:focus { border-color: var(--sel-edge); outline: none; }
   .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
@@ -757,8 +940,7 @@
   .plist tr { cursor: default; }
   .plist tr.own td { color: var(--bright); }
   .plist tr.own td.dv { color: var(--sel); }
-  .plist td.dv { cursor: text; min-width: 56px; }
-  .plist td.ed input { width: 56px; height: 22px; background: #0d0d0d; border: 1px solid var(--sel-edge); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; }
+  .plist td.dv { cursor: pointer; min-width: 56px; }
   .plist td.rs { width: 1%; padding-top: 0; padding-bottom: 0; }
   .plist td.rs .kind { height: 22px; }
   .plist td { height: 26px; }
@@ -767,10 +949,17 @@
   tr.sub td { color: #8a8a8a; cursor: default; }
   tr.sub td:first-child { padding-left: 16px; }
   tr.sub td.nm { padding-left: 40px; }
-  .fold { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
-  .fold::before { content: ''; position: absolute; left: 9px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
+  .fold { position: absolute; left: -8px; top: 0; bottom: 0; width: 36px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
+  .fold::before { content: ''; position: absolute; left: 17px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
   .fold.open::before { transform: rotate(90deg); }
   .fold:hover { color: #d0d0d0; }
   .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
+  .probe input { min-width: 0; }
+  @container (max-width: 420px) {
+    .tab { padding: 0 8px; font-size: 12px; }
+    .who { display: none; }
+    .acts { flex-direction: column; }
+    .acts .tile { flex: none; }
+  }
 </style>

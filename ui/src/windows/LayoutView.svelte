@@ -34,10 +34,12 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { NO_AXIS, NO_MATRICKS } from '../lib/types';
+  import { canLight, menuMarks, menuOrder, menuSortable, menuStays, menuSteps, nextEntry, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
-  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
+  import Icon from '../components/Icon.svelte';
+  import type { IconName } from '../lib/icons';
+  import { arrange, arrangeItems, behindFirst, borderWidth, bounds, hollow, isDrawing, nearest, resize, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, onGrid, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
     copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -60,7 +62,7 @@
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
   /** While dragging elements: their new spots, written on release. */
   let moving = $state<LayoutItem[] | null>(null);
-  const items = $derived(stored ? (moving ? place(stored, moving).items : stored.items) : []);
+  const items = $derived(stored ? behindFirst(moving ? place(stored, moving).items : stored.items) : []);
   let edit = $state(false);
   let renaming = $state<string | null>(null);
   let confirmDelete = $state(false);
@@ -172,21 +174,35 @@
   const touches = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; mid: { x: number; y: number }; b: Box; u: number } | null = null;
   let one: { stop(): void } | null = null;
+  // Two fingers tapping a menu element that steps on touch: opens its list. Fingers that move zoom / pan as ever.
+  const TAP_SLOP = 16;
+  let held1: { key: string; at: Element } | null = null; // the element the first finger is on
+  let twoTap: { key: string; at: Element; from: Map<number, { x: number; y: number }> } | null = null;
   function touchDown(e: PointerEvent) {
     if (e.pointerType !== 'touch') return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size > 2) twoTap = null;
+    if (touches.size === 1) held1 = null;
     if (touches.size === 2) {
       one?.stop(); one = null; drag = null; moving = null; frozen = null;
       const [a, b] = [...touches.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b: { ...box }, u: unitPx() };
+      pinch = pinchFrom(a, b);
+      twoTap = held1 && { ...held1, from: new Map(touches) };
       for (const id of touches.keys()) try { svg?.setPointerCapture(id); } catch { /* gone */ }
     }
   }
+  const pinchFrom = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b: { ...box }, u: unitPx() });
   function touchMove(e: PointerEvent) {
     if (!touches.has(e.pointerId)) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!pinch || touches.size < 2 || !svg) return;
     const [a, b] = [...touches.values()];
+    if (twoTap) {
+      const f = twoTap.from.get(e.pointerId);
+      if (f && Math.hypot(e.clientX - f.x, e.clientY - f.y) <= TAP_SLOP) return;
+      twoTap = null; // it moves: a zoom / pan, from here on
+      pinch = pinchFrom(a, b);
+    }
     const k = pinch.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const r = svg.getBoundingClientRect();
@@ -200,12 +216,17 @@
   function touchUp(e: PointerEvent) {
     touches.delete(e.pointerId);
     if (touches.size < 2) pinch = null;
+    if (touches.size) return;
+    if (twoTap && e.type === 'pointerup') openMenu(twoTap.key, twoTap.at);
+    twoTap = null; held1 = null;
   }
   // Right (or middle) button drag pans.
-  function panDown(e: PointerEvent) {
+  function panDown(e: PointerEvent, tap?: () => void) {
     if (!svg) return;
     const b0 = { ...box }, u = unitPx(), x0 = e.clientX, y0 = e.clientY;
-    startDrag(svg, e, { move: (ev) => setView({ ...b0, x: b0.x - (ev.clientX - x0) * u, y: b0.y - (ev.clientY - y0) * u }) });
+    let moved = !tap;
+    startDrag(svg, e, { move: (ev) => { if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; moved = true; setView({ ...b0, x: b0.x - (ev.clientX - x0) * u, y: b0.y - (ev.clientY - y0) * u }); },
+      end: (ev, cancelled) => { if (tap && !cancelled && !moved) tap(); } });
   }
   // MA3 Selection Mode: '2d' keeps the lasso's rows and columns in the
   // selection grid, 'linear' makes the lasso one row.
@@ -305,8 +326,30 @@
     refit();
   }
   /** From stage (MA3 Camera arrangement): top view of the patch's 3D positions. */
-  const has3d = $derived((show?.fixtures ?? []).some((f) => Array.isArray((f as { position?: unknown }).position)));
+  const has3d = $derived((show?.fixtures ?? []).some((f) => f.position));
+  function arrangeStage() {
+    if (!stored) return;
+    // Picked or selected fixtures; every fixture of the layout when there are none.
+    const some = pickedItems.length ? pickedItems : stored.items.filter((i) => isFixture(i) && selected.has(i.fixture));
+    const list = fromStage((some.length ? some : stored.items).filter(isFixture), (id) => show?.fixtures.find((f) => f.id === parseInt(String(id)))?.position);
+    if (!list.length) { msg = 'None of these fixtures has a place in the 3D window'; return; }
+    saveOne(place(stored, list));
+    menu = null;
+    refit();
+  }
   type Align = 'left' | 'hcentre' | 'right' | 'top' | 'vcentre' | 'bottom' | 'spreadx' | 'spready';
+  /** The picked elements each go to their nearest grid spot (for ones placed off the grid earlier). */
+  function gridSel() {
+    if (!stored || !picked.length) return;
+    if (snapped) { saveOne({ ...stored, items: snapped.was }); unsnap = null; return; }
+    const was = stored.items, next = place(stored, pickedItems.map((i) => onGrid(i, snapOff ? undefined : snapStep)));
+    saveOne(next);
+    unsnap = { layout: stored.id, was, now: JSON.stringify(next.items) };
+    refit();
+  }
+  /** Oops does not cover Layout edits, so the key itself takes the last snap back until something else changes. */
+  let unsnap = $state.raw<{ layout: number; was: LayoutItem[]; now: string } | null>(null);
+  const snapped = $derived(unsnap && stored?.id === unsnap.layout && JSON.stringify(stored.items) === unsnap.now ? unsnap : null);
   function align(a: Align) {
     const list = pickedItems;
     if (list.length < 2) { msg = 'Pick two or more elements to align'; return; }
@@ -423,6 +466,10 @@
   const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
     choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
+  const menuSortSpec = (): PickSpec => ({ title: 'Menu order', numbers: false, choices: [{ words: 'none', no: '', name: 'Unsorted', note: 'as added', on: pickedItems.every((i) => !i.menuSort) }, { words: 'category', no: '', name: 'By category', note: 'Dimmer, Color ...', on: pickedItems.every((i) => i.menuSort === 'category') }],
+    onpick: (w) => w && change((i) => ({ ...i, menuSort: w === 'category' ? 'category' : undefined })) });
+  const menuTouchSpec = (): PickSpec => ({ title: 'Touch', numbers: false, choices: [{ words: 'menu', no: '', name: 'Opens menu', on: pickedItems.every((i) => !i.menuTouch) }, { words: 'next', no: '', name: 'Next entry', note: '2 fingers: menu', on: pickedItems.every((i) => i.menuTouch === 'next') }],
+    onpick: (w) => w && change((i) => ({ ...i, menuTouch: w === 'next' ? 'next' : undefined })) });
   const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
     onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
@@ -437,6 +484,16 @@
       const m = allSame((i) => i.menuShow ?? 'list');
       out.push({ k: 'Menu', dd: menuShowSpec, v: m === undefined ? '–' : m === 'tiles' ? 'Tiles' : 'List',
         tap: () => change((i) => ({ ...i, menuShow: m === 'tiles' ? undefined : 'tiles' })) });
+      if (show && pickedItems.some((i) => menuSteps(i, show, mxPool))) {
+        const t = allSame((i) => i.menuTouch ?? 'menu');
+        out.push({ k: 'Touch', dd: menuTouchSpec, v: t === undefined ? '–' : t === 'next' ? 'Next entry' : 'Opens menu',
+          tap: () => change((i) => ({ ...i, menuTouch: t === 'next' ? undefined : 'next' })) });
+      }
+      if (show && pickedItems.some((i) => menuSortable(i, show, mxPool))) {
+        const s = allSame((i) => i.menuSort ?? 'none');
+        out.push({ k: 'Order', dd: menuSortSpec, v: s === undefined ? '–' : s === 'category' ? 'By category' : 'Unsorted',
+          tap: () => change((i) => ({ ...i, menuSort: s === 'category' ? undefined : 'category' })) });
+      }
     }
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
@@ -605,6 +662,8 @@
   let maker = $state<{ start: GridRecipe; editing: boolean } | null>(null);
   /** Place "Where I tap": the recipe waiting for a tap on the plan. */
   let placing = $state<GridRecipe | null>(null);
+  /** + Add › Box: the next drag on the plan draws it (MA3 Setup: + then drag an empty area). */
+  let drawing = $state(false);
   const gridLists: PoolLists = (w) =>
     w.kind === 'preset' ? objList('preset').filter((o) => String(o.id).split('.')[0] === String(w.pool))
     : w.kind === 'cue' ? ((show?.sequences.find((q) => q.id === w.seq)?.cues ?? []).map((c) => ({ id: `${w.seq}.${c.number}`, name: c.name || '' })))
@@ -655,6 +714,8 @@
     fixture: ['default', 'none'], group: ['default', 'add', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
     sequence: ['default', 'go', 'toggle', 'flash', 'off', 'goto', 'none'], cue: ['default', 'load', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', matricks: 'call MAtricks', box: 'nothing' };
+  const ALIGN_KEYS: [Align, string, IconName][] = [['left', 'Left', 'alignLeft'], ['hcentre', 'Centre', 'alignCentre'], ['right', 'Right', 'alignRight'], ['top', 'Top', 'alignTop'],
+    ['vcentre', 'Middle', 'alignMiddle'], ['bottom', 'Bottom', 'alignBottom'], ['spreadx', 'Spread X', 'spreadX'], ['spready', 'Spread Y', 'spreadY']];
   const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…', load: 'Load', goto: 'Goto ▾' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
@@ -698,30 +759,21 @@
     return holdsVals(fa.shared, fb.shared) && holdsMap(fa.types, fb.types) && holdsMap(fa.fixtures, fb.fixtures)
       && (!presetPhaser(a) || movingPart(a) === movingPart(b));
   };
-  /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
-  const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
-  const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k);
-  const mxPlain = (k: string) => (MX_LAYERS.includes(k) || k === 'step' ? null : (NO_AXIS as unknown as Record<string, unknown>)[k] ?? null);
   const mxVal = (m: StoredMatricks['matricks'], ax: 'x' | 'y' | 'z', k: string) => JSON.stringify((m[ax] as unknown as Record<string, unknown>)[k] ?? mxPlain(k));
-  /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
-  const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify(mxPlain(k))).map(([k, v]) => ({ ax, k, v })));
   /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
   const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
-    const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
-    const tv = (m: StoredMatricks['matricks'], k: string) => JSON.stringify((m as unknown as Record<string, unknown>)[k] ?? (NO_MATRICKS as unknown as Record<string, unknown>)[k]);
     if (!s || !d) return false;
-    const topSet = top.filter((k) => tv(s.matricks, k) !== tv(NO_MATRICKS, k));
-    if (mxSet(s.matricks).length === 0 && topSet.length === 0) return false;
-    const fams = new Set([...mxSet(s.matricks).map(({ k }) => mxFam(k)), ...topSet.map(mxFam)]);
+    const fams = mxFams(s.matricks);
+    if (!fams.size) return false;
     const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
-    if (mode === 'overwrite') return top.every((k) => tv(s.matricks, k) === tv(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
+    if (mode === 'overwrite') return MX_TOP.every((k) => mxTop(s.matricks, k) === mxTop(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
     return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k))
-      && top.filter((k) => fams.has(mxFam(k))).every((k) => tv(s.matricks, k) === tv(d.matricks, k));
+      && MX_TOP.filter((k) => fams.has(mxFam(k))).every((k) => mxTop(s.matricks, k) === mxTop(d.matricks, k));
   };
   /** Copy into (pult-core into.rs): the engine merges the element's object into the
    * target, or takes it out when the target holds it already, and updates the cues that use it. */
-  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string, mode?: 'overwrite') {
+  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string, mode?: 'overwrite' | 'out') {
     const ids = kind === 'preset' ? [presetOf(src)?.id, presetOf(dst)?.id] : [Number(src), Number(dst)];
     if (ids.some((x) => x === undefined)) { msg = `No ${kind} ${ids[0] === undefined ? src : dst}`; return; }
     const name = kind === 'matricks' ? 'MAtricks' : kind[0].toUpperCase() + kind.slice(1);
@@ -751,15 +803,16 @@
   /** What a menu element shows: the lit object, else its own text (the first object's name without one). */
   function face(i: LayoutItem): LayoutItem {
     if (!i.obj || (i.menu?.length ?? 0) < 2) return i;
-    const id = i.menu!.find((x) => litOf(withId(i, x)));
-    // Lit: the active object's name (the element's own text gives way); none lit: the element's text.
-    return id === undefined ? { ...i, obj: { ...i.obj, id: i.menu![0] } } : { ...i, obj: { ...i.obj, id }, text: undefined };
+    const lit = i.menu!.filter((x) => litOf(withId(i, x)));
+    // Lit: the active objects' names (the element's own text gives way); none lit: the element's text.
+    if (!lit.length) return { ...i, obj: { ...i.obj, id: i.menu![0] } };
+    return { ...i, obj: { ...i.obj, id: lit[0] }, text: lit.length > 1 ? lit.map((x) => objName({ kind: i.obj!.kind, id: x }) || String(x)).join(' + ') : undefined };
   }
   /** A preset's picture (as on its pool tile), for lists of presets. */
   const picOf = (kind: ElemObjKind, id: number | string) => { if (kind !== 'preset' || !show) return undefined; const p = presetOf(String(id)); return p ? presetPicture(show, p) : undefined; };
   let menuAt = $state<{ key: string; at: DOMRect } | null>(null);
-  function menuSpec(): PickSpec {
-    const it = menuAt ? itemOf(menuAt.key) : undefined;
+  const menuSpec = (): PickSpec => menuSpecOf(menuAt ? itemOf(menuAt.key) : undefined);
+  function menuSpecOf(it: LayoutItem | undefined): PickSpec {
     const o = it?.obj;
     if (!it || !o) return { title: '', choices: [], onpick: () => {} };
     if (o.kind === 'sequence' && it.action === 'goto') {
@@ -769,13 +822,50 @@
         onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
     }
     const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
-    // Copy into menus start with Off: it taps the lit entry again, which Into takes back out of the target
+    // Copy into menus start with Off: it takes every lit entry back out of the target
     // (a MAtricks setting back to plain, a preset or group removed).
-    const lit = it.menu!.find((x) => litOf(withId(it, x)));
+    const lit = it.menu!.filter((x) => litOf(withId(it, x)));
     const off = it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
-    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
-      none: off, noneLabel: 'Off', noneOn: off && lit === undefined,
-      onpick: (w) => { if (w === null) { if (off && lit !== undefined) press(withId(it, lit)); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+    // A mixed menu shows what replaces what: entries with the same mark are one at a time.
+    // Several marks show no words: they would squeeze the name out of the row.
+    const marks = show ? menuMarks(it, show, mxPool) : null;
+    const choices = (show ? menuOrder(it, show, mxPool) : it.menu!).map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), edge: marks?.get(x)?.colors, note: marks?.get(x)?.names.length === 1 ? marks.get(x)!.names[0] : undefined }));
+    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices,
+      none: off, noneLabel: 'Off', noneOn: off && !lit.length,
+      // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.
+      multi: !ui.line.trim() && !!show && menuStays(it, show, mxPool),
+      onpick: (w) => { if (w === null) { if (off) void takeOut(it, lit); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+  }
+  /** Touch = Next entry on this element (a waiting Store / Delete ... needs the list to say which one). */
+  const stepsOnTouch = (it: LayoutItem | undefined): it is LayoutItem => !!it && !edit && isStep(it) && !ui.line.trim();
+  const isStep = (it: LayoutItem) => it.menuTouch === 'next' && !!show && menuSteps(it, show, mxPool);
+  /** The entries a touch goes through: the menu's objects that exist and can be lit, or the cues. */
+  function stepList(it: LayoutItem) {
+    const all = menuSpecOf(it).choices;
+    return it.menu && it.action !== 'goto' ? all.filter((c) => canLight(it, c.words, show!, mxPool) && objName({ kind: it.obj!.kind, id: it.obj!.kind === 'preset' || it.obj!.kind === 'cue' ? c.words : Number(c.words) })) : all;
+  }
+  let sent: { key: string; words: string; at: number } | null = null;
+  function stepMenu(key: string) {
+    const it = itemOf(key);
+    if (!it || !show) return;
+    const w = nextEntry(stepList(it), sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined);
+    if (w === undefined) return;
+    sent = { key, words: w, at: performance.now() };
+    menuSpecOf(it).onpick(w);
+  }
+  const openMenu = (key: string, at: Element) => { if (itemOf(key)) menuAt = { key, at: at.getBoundingClientRect() }; };
+  /** What a menu element shows at its bottom edge: a stack (a touch opens the list), or one segment per entry (a touch steps). */
+  type Mark = { n: number; at: number; step: boolean };
+  function markOf(i: LayoutItem): Mark | null {
+    if (!show || !isMenu(i)) return null;
+    if (!isStep(i)) return { n: 0, at: -1, step: false };
+    const c = stepList(i);
+    return { n: c.length, at: c.findIndex((x) => x.on), step: c.length > 1 };
+  }
+  /** Menu Off: one after the other, because each edit builds on the last. */
+  async function takeOut(it: LayoutItem, ids: (number | string)[]) {
+    const k = it.obj!.kind;
+    if (k === 'preset' || k === 'group' || k === 'matricks') for (const x of ids) await copyInto(k, String(x), it.into!, 'out');
   }
   /** Setup: the picked elements of one kind become one menu element (the first keeps its place, look and action). */
   function combinePicked() {
@@ -858,6 +948,8 @@
   let svg = $state<SVGSVGElement | null>(null);
   type Drag =
     | { kind: 'lasso'; pointer: number; x0: number; y0: number; x1: number; y1: number }
+    | { kind: 'box'; pointer: number; x0: number; y0: number; x1: number; y1: number }
+    | { kind: 'size'; pointer: number; hx: number; hy: number; x0: number; y0: number; start: LayoutItem }
     | { kind: 'item'; pointer: number; key: string; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
   /** Alignment guides while elements are dragged. */
@@ -872,23 +964,25 @@
   const itemOf = (k: string) => items.find((i) => itemKey(i) === k);
   /** The element nearest to plan point p whose box is within half a fingertip of it, or null. */
   function nearItem(p: { x: number; y: number }): { i: number } | null {
-    const reach = TOUCH_PX / 2 / (ppu || 50);
-    let best: { i: number; d: number } | null = null;
-    items.forEach((it, i) => {
-      const sz = sizeOf(it);
-      const d = Math.hypot(Math.max(0, Math.abs(p.x - it.x) - sz.w / 2), Math.max(0, Math.abs(p.y - it.y) - sz.h / 2));
-      if (d <= reach && (!best || d < best.d)) best = { i, d };
-    });
-    return best;
+    // Live, drawings do nothing: a tap or lasso goes through to what is on them.
+    const i = nearest(items, p, TOUCH_PX / 2 / (ppu || 50), !edit);
+    return i < 0 ? null : { i };
   }
   function down(e: PointerEvent, key?: string) {
-    if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
+    if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault();
+      // Right-click on a menu element that steps on touch opens its list; a right-drag pans.
+      const el = e.currentTarget as Element, k = key;
+      panDown(e, e.button === 2 && k !== undefined && stepsOnTouch(itemOf(k)) ? () => openMenu(k, el) : undefined);
+      return;
+    }
     if (e.button !== 0 || drag || !svg || pinch) return;
     e.stopPropagation();
     const p = pt(e);
-    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
+    let step: string | undefined; // steps on release: a second finger may still follow
+    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else { up(); if (step !== undefined && ev && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= TAP_SLOP) stepMenu(step); } } });
     msg = '';
     if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
+    if (drawing && edit) { const x = snapTo(p.x, e), y = snapTo(p.y, e); drawing = false; frozen = { ...box }; drag = { kind: 'box', pointer: e.pointerId, x0: x, y0: y, x1: x, y1: y }; return; }
     // A press near an element (within a fingertip, TOUCH_PX) counts as a press
     // on the nearest one: small or round elements were hard to hit on a touchscreen.
     let at: Element | null = e.currentTarget as Element | null;
@@ -896,16 +990,47 @@
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
-    if (!edit && !isFixture(it)) { if (isMenu(it)) menuAt = { key, at: (at ?? svg).getBoundingClientRect() }; else press(it); }
+    if (!edit && !isFixture(it)) {
+      if (stepsOnTouch(it)) { step = key; if (e.pointerType === 'touch') held1 = { key, at: at ?? svg }; }
+      else if (isMenu(it)) openMenu(key, at ?? svg);
+      else press(it);
+    }
     // In Setup, dragging a picked element moves every picked one with it;
     // outside Setup, dragging a selected fixture moves nothing (it lassoes).
     const group = edit ? (pickedSet.has(key) ? items.filter((i) => pickedSet.has(itemKey(i))) : [it]) : [it];
     drag = { kind: 'item', pointer: e.pointerId, key, x0: p.x, y0: p.y, moved: false, start: group };
     frozen = { ...box };
   }
+  const snapTo = (v: number, e: PointerEvent) => (snapOff || e.altKey ? v : snap(v));
+  /** The eight resize handles of the one picked element: which edges each moves, and where it sits.
+   * Small elements keep the corner bottom right; squares and round ones the corners only. */
+  const handles = $derived.by(() => {
+    if (!edit || locked || !rights.canProgram || picked.length !== 1) return null;
+    const it = items.find((i) => itemKey(i) === picked[0]);
+    if (!it) return null;
+    const { w, h } = sizeOf(it), wide = w * ppu, high = h * ppu, corner = it.shape === 'round' || it.shape === 'square';
+    const all = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+    return { it, w, h, at: all.filter(([x, y]) => (x && y ? Math.min(wide, high) >= 40 || (x > 0 && y > 0) : !corner && (x ? high : wide) >= 90)) };
+  });
+  function sizeDown(e: PointerEvent, it: LayoutItem, hx: number, hy: number) {
+    if (e.button !== 0 || drag || !svg || pinch) return;
+    e.stopPropagation();
+    const p = pt(e);
+    one = startDrag(svg, e, { move, end: (_ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
+    drag = { kind: 'size', pointer: e.pointerId, hx, hy, x0: p.x, y0: p.y, start: it };
+    frozen = { ...box };
+  }
   function move(e: PointerEvent) {
     if (!drag) return;
     const p = pt(e);
+    if (drag.kind === 'box') { drag.x1 = snapTo(p.x, e); drag.y1 = snapTo(p.y, e); return; }
+    if (drag.kind === 'size') {
+      const k = itemKey(drag.start), free = snapOff || e.altKey;
+      if (!moving && Math.hypot(p.x - drag.x0, p.y - drag.y0) < 5 * unitPx()) return;
+      const s = resize(drag.start, drag.hx, drag.hy, p.x - drag.x0, p.y - drag.y0, free || !alignOn ? [] : items.filter((i) => itemKey(i) !== k), free ? 0 : snapStep, 8 * unitPx());
+      guides = s.guides; moving = [s.item];
+      return;
+    }
     if (drag.kind === 'lasso') { drag.x1 = p.x; drag.y1 = p.y; return; }
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
     // Dead zone in screen pixels (in plan units it grew huge when zoomed in, and the element leapt when it let go).
@@ -956,6 +1081,21 @@
     drag = null;
     frozen = null;
     if (!d) return;
+    if (d.kind === 'size') {
+      if (moving && stored) saveOne(place(stored, moving));
+      moving = null; guides = [];
+      return;
+    }
+    if (d.kind === 'box') {
+      if (!stored) return;
+      // A tap instead of a drag puts a box of the usual size there.
+      const tap = Math.abs(d.x1 - d.x0) < 0.25 || Math.abs(d.y1 - d.y0) < 0.25;
+      const w = tap ? 3 : r2(Math.abs(d.x1 - d.x0)), h = tap ? 2 : r2(Math.abs(d.y1 - d.y0));
+      const e = nextElem(stored);
+      saveOne({ ...stored, items: [...stored.items, { e, x: tap ? d.x0 : (d.x0 + d.x1) / 2, y: tap ? d.y0 : (d.y0 + d.y1) / 2, w, h, border: '#8f8f8f', borderW: 0.08, textIn: false, textPos: 'above' }] });
+      picked = [`e${e}`]; edTab = 'look'; msg = '';
+      return;
+    }
     if (d.kind === 'lasso') {
       if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 0.3) {
         if (assignAt({ x: d.x0, y: d.y0 })) return;
@@ -965,7 +1105,8 @@
       if (edit) {
         // Setup lasso picks elements (MA3 Lasso Filter: All / Fixtures / Others), rows top to bottom.
         const [lx, hx] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)], [ly, hy] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
-        const inside = items.filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy)
+        // A see-through box only when all of it is lassoed, so its contents can be picked without it.
+        const inside = items.filter((i) => { const { w, h } = hollow(i) ? sizeOf(i) : { w: 0, h: 0 }; return i.x - w / 2 >= lx && i.x + w / 2 <= hx && i.y - h / 2 >= ly && i.y + h / 2 <= hy; })
           .filter((i) => lassoFilter === 'all' || (lassoFilter === 'fixtures') === isFixture(i))
           .sort((a, b) => a.y - b.y || a.x - b.x).map(itemKey);
         picked = [...picked, ...inside.filter((k) => !pickedSet.has(k))];
@@ -976,12 +1117,13 @@
       if (!ids.length) return;
       // Cells the selection has now (none when the next selection starts fresh).
       const old = pr?.fresh || !pr?.selection.length ? [] : (snapState?.selection?.grid?.map(([f, x, y]): [FixtureId, number, number] => [f, x, y]) ?? pr.selection.map((f, k): [FixtureId, number, number] => [f, k, 0]));
-      engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
-      if (selMode === '2d') {
+      const mode = ui.lassoMode;
+      engine.fire({ cmd: 'select', fixtures: ids, mode });
+      if (selMode === '2d' && mode === 'add') {
         const g = gridAfterLasso(old, cells);
         if (g) engine.fire({ cmd: 'set_grid', cells: g.map(([fixture, x, y]) => ({ fixture, x, y })) });
       }
-      ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
+      ui.lassoDone(ids, mode);
       return;
     }
     const it = itemOf(d.key);
@@ -1005,7 +1147,7 @@
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
   function cancel() { drag = null; moving = null; frozen = null; guides = []; }
-  const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
+  const lassoRect = $derived(drag?.kind === 'lasso' || drag?.kind === 'box' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
   /** Custom text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
    * A fixture's text sits below by default. Center = the text replaces the name inside. */
   /** What Text › Position / Size act on: the custom text, else (pool elements) the name while Show name is on. */
@@ -1034,12 +1176,22 @@
   /** The name moved outside: not drawn inside too. */
   const nameOut = (i: LayoutItem) => !!outPos(i) && !i.text;
   /** Name font size inside: follows Text › Size. */
+  /** Room a menu's mark takes at the bottom edge: progress bars sit above it. */
+  const markH = (m: Mark | null) => (m ? (m.step ? 0.16 : 0.14) : 0);
+  /** Font size (0.2 at most) that fits `s` into `w`; `em` = the width of a character. */
+  const shrink = (s: string, em: number, w: number) => Math.min(0.2, w / (Math.max(1, s.length) * em));
   const nameSize = (i: LayoutItem, base: number) => (outPos(i) ? base : base * (i.textSize ?? 1));
   const fit = (s: string | undefined, w: number, size: number) => { const max = Math.max(3, Math.floor(w / (size * 0.6))); return !s ? '' : s.length > max ? s.slice(0, max - 1) + '…' : s; };
   // Element editor helpers (multi-edit: a field that differs shows "–").
   const one1 = $derived(pickedItems[0]);
   const allSame = <T,>(f: (i: LayoutItem) => T) => { const v = pickedItems.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
   const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border' | 'edge' | 'action', i: LayoutItem) => i.show?.[k] ?? (i.shape === 'round' && !isFixture(i) ? false :k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
+  // Border: thickness and colour (MA3 Border Size / Border Color).
+  const LINES: [string, number][] = [['Thin', 0.03], ['Medium', 0.08], ['Thick', 0.16]];
+  const LINE_COLS = ['', '#8f8f8f', '#f2f2f2', '#4d8fd1', '#9a6fd0', '#e08a3c', '#d0504a'];
+  const lineCol = (i: LayoutItem) => i.border ?? '#3a3a3a';
+  /** Has a border of its own (else the element keeps its usual thin one). */
+  const ownLine = (i: LayoutItem) => flag('border', i) && (i.border !== undefined || i.borderW !== undefined);
   const SWATCHES = ['', '#1d2a33', '#2a2433', '#332a1d', '#1d3324', '#3a1f1f', '#2b2b2b'];
   const kinds = $derived([...new Set(pickedItems.map(kindOf))]);
 </script>
@@ -1052,13 +1204,32 @@
   {@const on = rows.filter((r) => isOn(r.id))}
   <button type="button" class="ddb" class:pc={!!col} style={col ? `--pc:${col}` : ''}
     onclick={(e) => (dd = { title, at: e.currentTarget.getBoundingClientRect(), rows: () => rows, isOn, fn, multi, empty })}>
-    <span class="v">{#if on.length}{on.map((r) => (String(r.id) === '–' ? r.name : `${r.id} ${r.name}`)).join(', ')}{:else}<span class="dim">{rows.length ? `${title}…` : empty}</span>{/if}</span><span class="car">▾</span>
+    <span class="v">{#if on.length}{on.map((r) => (String(r.id) === '–' ? r.name : `${r.id} ${r.name}`)).join(', ')}{:else}<span class="dim">{rows.length ? `${title}…` : empty}</span>{/if}</span><span class="car"><Icon n="down" /></span>
   </button>
 {/snippet}
 {#snippet nm(text: string, w: number, size: number, x: number, y: number, cls: string, fill: string | undefined, anchor: 'start' | 'middle' | 'end' = 'start', down = false)}
   <!-- A name that shrinks, then wraps to two lines, before it is cut (Moriz 13 Dec). y = the last line's baseline (down: the first's). -->
   {@const f = fitName(text, w, size)}
   <text {x} y={down ? y : y - (f.lines.length - 1) * f.size * 1.1} class={cls} {fill} text-anchor={anchor} style="font-size:{f.size}px">{#each f.lines as l, i (i)}<tspan {x} dy={i ? f.size * 1.1 : 0}>{l}</tspan>{/each}</text>
+{/snippet}
+<!-- The element's border, inside its edge. A lit element keeps its thickness and takes the state's colour. -->
+{#snippet line(i: LayoutItem, sz: { w: number; h: number }, col?: string, dash = false)}
+  {@const lw = Math.min(borderWidth(i), sz.w, sz.h)}
+  <rect class="ln" x={-sz.w / 2 + lw / 2} y={-sz.h / 2 + lw / 2} width={sz.w - lw} height={sz.h - lw} rx="0.04" fill="none" stroke={col ?? lineCol(i)} stroke-width={lw} stroke-dasharray={dash ? '0.12 0.08' : 'none'} />
+{/snippet}
+<!-- A menu's mark lies over the bottom edge of the full-size tile, so nothing inside moves (Moriz 29 Dec).
+     `lit` = the state's colour, `on` = on an appearance (needs a dark ground). -->
+{#snippet menuMark(m: Mark, sz: { w: number; h: number }, lit: string | undefined, on: boolean)}
+  {#if !m.step}
+    {@const c = lit ?? '#7a7a7a'}
+    <rect x={-sz.w / 2} y={sz.h / 2 - 0.13} width={sz.w} height="0.145" fill="#0b0b0b" />
+    {#each [[0.14, 0.045], [0.08, 0.03], [0.03, 0.03]] as [y, h], q (q)}<rect x={-sz.w / 2} y={sz.h / 2 - y} width={sz.w} height={h} fill={c} opacity={q ? 0.75 : 1} />{/each}
+  {:else}
+    {@const w = sz.w - 0.3}{@const gap = 0.05}{@const sw = (w - gap * (m.n - 1)) / m.n}{@const y = sz.h / 2 - 0.14}
+    {#if on}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.21} width={sz.w - 0.14} height="0.14" fill="#000b" />{/if}
+    {#if sw >= 0.08}{#each Array(m.n) as _, q (q)}<rect x={-w / 2 + q * (sw + gap)} {y} width={sw} height="0.05" fill={q === m.at ? lit ?? '#e6e6e6' : '#5c5c5c'} />{/each}
+    {:else}<rect x={-w / 2} {y} width={w} height="0.05" fill="#5c5c5c" />{#if m.at >= 0}<rect x={-w / 2 + (w - 0.16) * m.at / (m.n - 1)} {y} width="0.16" height="0.05" fill={lit ?? '#e6e6e6'} />{/if}{/if}
+  {/if}
 {/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
@@ -1069,43 +1240,44 @@
   {#if edit && stored}
     <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
-      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
-      <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
-      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}>Copy to ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} title="Add an element" aria-label="Add" onclick={() => (menu = menu === 'add' ? null : 'add')}><span class="iw"><Icon n="plus" size={18} /> <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}><span class="iw">Arrange <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Duplicate: copies of the picked elements, placed right of them" aria-label="Duplicate" onclick={duplicatePicked}><Icon n="duplicate" size={18} /></button>
+      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copy to: copies of the picked elements into another layout" aria-label="Copy to" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}><span class="iw"><Icon n="copy" size={18} /> <Icon n="down" /></span></button>
       {#if pickedItems.length === 1 && (pickedItems[0].menu?.length ?? 0) > 1}
         <button type="button" class="tile c tool" title="One element per object again" onclick={splitPicked}>Split menu</button>
       {:else if pickedItems.length > 1 && pickedItems.every((i) => i.obj && i.obj.kind === pickedItems[0].obj?.kind)}
         <button type="button" class="tile c tool" title="The picked elements become one element; a tap opens the list" onclick={combinePicked}>Make menu</button>
       {/if}
-      <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
+      <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} title="Remove the picked elements" aria-label="Remove" onclick={removePicked}><Icon n="trash" size={18} /></button>
       <span style="flex:1"></span>
-      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
-      <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}><span class="iw">Layout <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; drawing = false; msg = ''; }}>Done</button>
     </div>
     {#if menu === 'add'}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
-          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}>{k[0].toUpperCase() + k.slice(1)} ▾</button>
+          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}><span class="iw">{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></span></button>
         {/each}
-        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
-        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
+        <button type="button" class="tile c tool" title="Box or frame: drag it out on the plan" onclick={() => { menu = null; picked = []; drawing = true; msg = 'Drag out the box on the plan'; }}>Box</button>
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}><span class="iw"><Icon n="text" /> Text</span></button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
     {:else if menu === 'arrange'}
       <div class="bar sub">
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Line</button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
-        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'}>From stage (3D)</button>
+        <button type="button" class="tile c tool" title="Line" aria-label="Line" onclick={() => arrangeSel('row')}><Icon n="line" size={18} /></button>
+        <button type="button" class="tile c tool" title="Grid" aria-label="Grid" onclick={() => arrangeSel('grid')}><Icon n="grid" size={18} /></button>
+        <button type="button" class="tile c tool" title="Circle" aria-label="Circle" onclick={() => arrangeSel('circle')}><Icon n="circle" size={18} /></button>
+        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'From stage: top view of the patch\'s 3D positions' : 'From stage: no 3D positions in the patch yet'} aria-label="From stage (3D)" onclick={arrangeStage}><Icon n="fromStage" size={18} /></button>
         <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
       </div>
       <div class="bar sub">
         <span class="hint">Align</span>
-        {#each [['left', '⇤ Left'], ['hcentre', '↔ Centre'], ['right', 'Right ⇥'], ['top', '⤒ Top'], ['vcentre', '↕ Middle'], ['bottom', 'Bottom ⤓'], ['spreadx', 'Spread X'], ['spready', 'Spread Y']] as [a, l] (a)}
-          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
+        {#each ALIGN_KEYS as [a, l, icon] (a)}
+          <button type="button" class="tile c tool" disabled={picked.length < 2} title={l} aria-label={l} onclick={() => align(a)}><Icon n={icon} size={18} /></button>
         {/each}
+        <button type="button" class="tile c tool" disabled={!picked.length} title={snapped ? 'Put the elements back where they were' : 'Each picked element goes to its nearest spot on the snap grid'} onclick={gridSel}>{snapped ? 'Undo snap' : 'Snap to grid'}</button>
       </div>
     {:else if menu === 'layout'}
       <div class="bar sub">
@@ -1116,7 +1288,7 @@
             <button type="submit" class="tile c tool sel">OK</button>
           </form>
         {:else}
-          <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
+          <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}><span class="iw"><Icon n="rename" /> Rename</span></button>
         {/if}
         <button type="button" class="tile c tool" onclick={() => openMaker()}>Grid of elements…</button>
         {#if stored.grids?.length}
@@ -1145,7 +1317,7 @@
       <!-- Live: no bars, the plan gets the whole window. Which layout = the Layouts pool / Layout n. -->
       <div class="float">
         {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}>Fit</button>{/if}
-        {#if rights.canProgram && !locked}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>{/if}
+        {#if rights.canProgram && !locked}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>Setup{#if locked} <Icon n="lock" />{/if}</button>{/if}
       </div>
     {/if}
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
@@ -1163,13 +1335,16 @@
       {#each items as raw (itemKey(raw))}
         {@const it = face(raw)}
         {@const k = itemKey(it)}
-        {@const sz = sizeOf(it)}
+        {@const full = sizeOf(it)}
+        <!-- A border of its own takes its room from the tile, so it never covers the ID, name or colour edge. -->
+        {@const inset = it.obj && it.shape !== 'round' && ownLine(it) ? Math.min(borderWidth(it), full.w / 4, full.h / 4) : 0}
+        {@const sz = { w: full.w - 2 * inset, h: full.h - 2 * inset }}
         {@const pk = edit && pickedSet.has(k)}
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         <!-- The whole box takes taps, not only the drawn shape (circles left the corners dead). -->
-        <rect class="hit" x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} />
+        <rect class="hit" x={-full.w / 2} y={-full.h / 2} width={full.w} height={full.h} />
         {#if isFixture(it)}
           {@const v = snapState?.fixtures?.[it.fixture]}
           {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
@@ -1180,10 +1355,10 @@
           {@const s = Math.min(sz.w, sz.h)}
           <g opacity={known.has(it.fixture) ? 1 : 0.35}>
             {#if round}
-              <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : lineCol(it)} stroke-width={Math.max(sel ? 0.07 : 0, borderWidth(it, 0.04))} />
               <circle r="0.4" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
             {:else}
-              <rect x={-sz.w / 2 + 0.02} y={-sz.h / 2 + 0.02} width={sz.w - 0.04} height={sz.h - 0.04} rx="0.12" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              <rect x={-sz.w / 2 + 0.02} y={-sz.h / 2 + 0.02} width={sz.w - 0.04} height={sz.h - 0.04} rx="0.12" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : lineCol(it)} stroke-width={Math.max(sel ? 0.07 : 0, borderWidth(it, 0.04))} />
               {@const cells = cellsOf(it.fixture)}
               {#if cells.length}
                 <!-- Cells (multi-instance) as segments along the element. -->
@@ -1237,6 +1412,7 @@
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
             {@const lk = litLook(it, on, elk)}
             {#if lk}<LookSvg look={lk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
+            {#if ownLine(it)}<circle {r} fill="none" stroke={on ? '#f2f2f2' : lineCol(it)} stroke-width={Math.max(on ? 0.08 : 0, borderWidth(it))} />{/if}
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p && presetPhaser(p)}
               {@const ic = fxIcon(p)}
@@ -1267,12 +1443,14 @@
           {@const cur = ld != null ? ld === q.cue : pb?.cue_number === q.cue}
           {@const nxt = !cur && pb?.next_cue_number === q.cue}
           {@const col = cueColor(q.c?.lines)}
+          {@const cmk = markOf(raw)}
           {@const lk = litLook(it, cur, elk)}
           <g opacity={q.c ? 1 : 0.35}>
             <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill={cur ? '#1d3324' : '#1c1c1c'}
               stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
             {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
               <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill="none" stroke={cur ? '#7fb383' : nxt ? '#7fb383' : 'none'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />{/if}
+            {#if ownLine(it) && !nxt}{@render line(it, full, cur ? '#7fb383' : undefined)}{/if}
             {#if col && flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
@@ -1280,7 +1458,8 @@
               {#if !nameOut(it)}{@const cn = inText(it) || q.c?.name || '(no cue)'}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, cn, sz.w, sz.h, nameSize(it, 0.3)) : null}
                 {@render nm(cn, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, pl ? pl.y : sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
             {/if}
-            {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
+            {#if cmk}{@render menuMark(cmk, sz, cur ? '#7fb383' : undefined, false)}{/if}
+            {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1 - markH(cmk)} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
         {:else if it.obj}
           {@const o = it.obj}
@@ -1296,37 +1475,43 @@
           <!-- Function label: top right beside the ID when both fit, else under the ID. -->
           {@const actText = intoG ? `→ G ${intoG.id}` : prInto ? `→ P ${it.into}` : o.kind === 'matricks' && it.action === 'into' && it.into ? `→ MX ${it.into}` : ACTION_LABEL[it.action ?? 'default'] ?? ''}
           {@const aw = 0.22 + (flag('id', it) ? (SHORT[o.kind].length + String(o.id).length + 1) * 0.12 + 0.12 : 0) + actText.length * 0.11 + 0.1 <= sz.w}
+          {@const mk = markOf(raw)}
+          <!-- Small tiles: the ID and function label shrink to fit, and step aside where the name needs their line. -->
+          {@const nf = o.kind !== 'sequence' && flag('name', it) && !nameOut(it) && !inPos(it) ? fitName(name, sz.w - 0.3, nameSize(it, 0.3)) : null}
+          {@const nTop = nf ? sz.h - 0.2 - (nf.lines.length - 1) * nf.size * 1.1 - nf.size * 0.75 : Infinity}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'} stroke={!rel && !pb && flag('border', it) ? '#3a3a3a' : 'none'} stroke-width="0.03" />
           {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
           {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />{/if}
-          {#if flag('edge', it)}{@const ei = rel || pb ? 0.07 : 0}<rect x={-sz.w / 2 + ei} y={-sz.h / 2 + ei} width="0.12" height={sz.h - 2 * ei} fill={POOL_COL[o.kind]} />{/if}
+          {#if flag('edge', it)}{@const ei = !ownLine(it) && (rel || pb) ? 0.07 : 0}<rect x={-sz.w / 2 + ei} y={-sz.h / 2 + ei} width="0.12" height={sz.h - 2 * ei} fill={POOL_COL[o.kind]} />{/if}
           <!-- Active outline last, inside the tile, so the colour edge and a look never cover it. -->
-          {#if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
+          {#if ownLine(it)}{@render line(it, full, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, rel === 'some')}
+          {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
+          {#if mk}{@render menuMark(mk, sz, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, !!lk)}{/if}
           {#if showText}
-            {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
+            {@const idText = `${SHORT[o.kind]} ${o.id}`}
+            {#if flag('id', it) && nTop >= 0.26}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid" style="font-size:{shrink(idText, 0.6, sz.w - 0.32)}px">{idText}</text>{/if}
             {#if o.kind === 'sequence'}
               {@const ip = inPos(it)}{@const pl = ip && !nameOut(it) ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}
               {#if !nameOut(it)}<text x={pl ? pl.x : -sz.w / 2 + 0.22} y={pl ? pl.y : -sz.h / 2 + 0.56} text-anchor={pl ? pl.anchor : 'start'} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
               {#if sz.h >= 1.2}<text x={pl && ip !== 'below' ? pl.x : -sz.w / 2 + 0.22} y={pl && ip !== 'below' ? pl.y + 0.3 : -sz.h / 2 + 0.56 + (pl ? 0 : 0.34)} text-anchor={pl && ip !== 'below' ? pl.anchor : 'start'} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${cueNum(pb.cue_number)} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4 && !pl}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${cueNum(pb.next_cue_number)} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
-              {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
-              {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
+              {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1 - markH(mk)} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1 - markH(mk)} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
+              {#if (it.action ?? 'default') !== 'default' && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
               {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
-              {#if (raw.menu?.length ?? 0) > 1}<path d="M {sz.w / 2} {sz.h / 2 - 0.3} L {sz.w / 2} {sz.h / 2} L {sz.w / 2 - 0.3} {sz.h / 2} z" fill={rel === 'all' ? '#e3c04d' : '#9a9a9a'} />{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
-              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
-              {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
-              {#if intoG && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">→ G {intoG.id}</text>{/if}
+              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{actText}</text>{/if}
+              {#if prInto && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{actText}</text>{/if}
+              {#if intoG && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">→ G {intoG.id}</text>{/if}
             {/if}
           {/if}
         {:else}
           <!-- Drawing (MA3 empty element): box with colour and text. -->
-          {@const bord = flag('border', it)}
-          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} pointer-events="all" stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
+          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} />
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
+          {#if flag('border', it)}{@render line(it, sz)}{/if}
           {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}{@const pl = placeIn(it.textPos ?? 'center', it.text ?? '', sz.w, sz.h, 0.32 * (it.textSize ?? 1))}{@render nm(it.text ?? '', sz.w - 0.3, 0.32 * (it.textSize ?? 1), pl.x, pl.y, 'ctext', undefined, pl.anchor)}{/if}
         {/if}
         {#if outPos(it)}
@@ -1334,22 +1519,36 @@
           {@const fs = 0.28 * (it.textSize ?? 1)}
           {@const below0 = it.shape === 'round' && it.obj && flag('name', it) ? 0.32 : 0}
           <text class="ctext" style="font-size:{fs}px"
-            x={op === 'left' ? -sz.w / 2 - 0.12 : op === 'right' ? sz.w / 2 + 0.12 : 0}
-            y={op === 'above' ? -sz.h / 2 - 0.12 : op === 'below' ? sz.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
+            x={op === 'left' ? -full.w / 2 - 0.12 : op === 'right' ? full.w / 2 + 0.12 : 0}
+            y={op === 'above' ? -full.h / 2 - (pk ? 0.28 : 0.12) : op === 'below' ? full.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
             text-anchor={op === 'left' ? 'end' : op === 'right' ? 'start' : 'middle'}>{label(it)}</text>
         {/if}
-        {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
-          <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
+        {#if pk}<rect class="pick" x={-full.w / 2 - 0.08} y={-full.h / 2 - 0.08} width={full.w + 0.16} height={full.h + 0.16} />
+          <text x={-full.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
         </g>
       {/each}
       {#each guides as g, gi (gi)}{#if g.axis === 'x'}<line class="guide" x1={g.at} x2={g.at} y1={g.a} y2={g.b} />{:else}<line class="guide" y1={g.at} y2={g.at} x1={g.a} x2={g.b} />{/if}{/each}
+      {#if handles && !lassoRect}
+        {@const u = 1 / (ppu || 50)}
+        <!-- Resize handles: drag an edge or corner, the opposite side stays put. -->
+        <g transform="translate({handles.it.x} {handles.it.y}) rotate({handles.it.rot ?? 0})">
+          {#each handles.at as [hx, hy] (`${hx} ${hy}`)}
+            {@const cx = hx * (handles.w / 2 + 0.08)}{@const cy = hy * (handles.h / 2 + 0.08)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <g class="szh" style="cursor:{hx && hy ? (hx === hy ? 'nwse' : 'nesw') : hx ? 'ew' : 'ns'}-resize" onpointerdown={(e) => sizeDown(e, handles!.it, hx, hy)}>
+              <rect class="hit" x={cx + (hx * 8 - 15) * u} y={cy + (hy * 8 - 15) * u} width={30 * u} height={30 * u} />
+              <rect x={cx - 5 * u} y={cy - 5 * u} width={10 * u} height={10 * u} fill="#f2f2f2" stroke="#000" stroke-width={u} />
+            </g>
+          {/each}
+        </g>
+      {/if}
       {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
     {#if edit && !(editor && one1)}
       <!-- Setup keeps the editor sidebar open (Moriz 13 Dec): with nothing picked it says how to pick. -->
       <div class="ed" class:narrow={W < 560}>
         <div class="edh"><b>No element picked</b></div>
-        <div class="edb"><div class="sec dim">Tap an element to edit it, or lasso several to edit them together. + Add puts new ones on the plan; Layout ▾ › Grid of elements… builds rows of them.</div></div>
+        <div class="edb"><div class="sec dim">Tap an element to edit it, or lasso several to edit them together. + Add puts new ones on the plan; Layout <Icon n="down" /> › Grid of elements… builds rows of them.</div></div>
       </div>
     {/if}
     {#if edit && editor && one1}
@@ -1360,7 +1559,7 @@
           <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
           <span style="flex:1"></span>
           {#if pickedItems.length === 1 && one1.e != null && stored}<span class="eaddr" title="Its address for commands, e.g. Assign Appearance 2 At Layout {stored.id}.{one1.e}">Layout {stored.id}.{one1.e}</span>{/if}
-          <button type="button" class="tile c pm" aria-label="Close" onclick={() => (picked = [])}>✕</button>
+          <button type="button" class="tile c pm" aria-label="Close" onclick={() => (picked = [])}><Icon n="close" /></button>
         </div>
         <div class="tabs">
           {#each [['function', 'Function'], ['look', 'Look'], ['text', 'Text'], ['position', 'Position']] as [t, l] (t)}
@@ -1376,7 +1575,7 @@
                   <button type="button" class="st" class:wide={t.wide} class:w3={!t.wide && t.k === 'Tap'} class:w2={!t.wide && t.k !== 'Tap'} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
                     aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
                     use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
-                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch">›</span></button>
+                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch"><Icon n="right" /></span></button>
                 {/each}
               </div>
             {:else}<div class="sec dim">Pick elements of one kind to set what a tap does.</div>{/if}
@@ -1396,6 +1595,11 @@
                 {#each [['s', 'S'], ['m', 'M'], ['l', 'L']] as [t, l] (t)}
                   {@render chip(l, pickedItems.every((i) => (i.tile ?? 'm') === t && i.w === undefined && i.h === undefined), () => change((i) => ({ ...i, tile: t === 'm' ? undefined : t as 's', w: undefined, h: undefined })))}
                 {/each}
+                <!-- A dragged size is the 4th choice; S / M / L drops it again (Moriz 29 Dec). -->
+                {#if pickedItems.some((i) => i.w !== undefined || i.h !== undefined)}
+                  {@const cs = allSame((i) => `${r2(sizeOf(i).w)} × ${r2(sizeOf(i).h)}`)}
+                  {@render chip(cs ? `Custom ${cs}` : 'Custom', pickedItems.every((i) => i.w !== undefined || i.h !== undefined), () => {}, 'Its own size: drag the handles')}
+                {/if}
               </div>
             {/if}
             {#if pickedItems.every((i) => !isFixture(i))}
@@ -1416,9 +1620,21 @@
               {/each}
             </div>
             {/if}
+            <div class="sec">Border</div>
+            <div class="chips">
+              {@render chip('None', pickedItems.every((i) => !flag('border', i)), () => change((i) => ({ ...i, show: { ...i.show, border: false } })))}
+              {#each LINES as [l, v] (l)}
+                {@render chip(l, pickedItems.every((i) => flag('border', i) && borderWidth(i) === v), () => change((i) => ({ ...i, borderW: v, show: { ...i.show, border: true } })))}
+              {/each}
+            </div>
+            <div class="chips">
+              {#each LINE_COLS as c (c)}
+                <button type="button" class="sw line" class:on={pickedItems.every((i) => flag('border', i)) && allSame((i) => i.border ?? '') === c} style="border-color:{c || '#3a3a3a'}" aria-label={c ? `Border ${c}` : 'Border default'} title={c ? '' : 'Default'} onclick={() => change((i) => ({ ...i, border: c || undefined, show: { ...i.show, border: true } }))}></button>
+              {/each}
+            </div>
             <div class="sec">Show</div>
             <div class="chips">
-              {#each [['border', 'Border'], ['edge', 'Colour edge'], ['action', 'Function'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar']] as [f, l] (f)}
+              {#each [['edge', 'Colour edge'], ['action', 'Function'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar']] as [f, l] (f)}
                 {#if (f !== 'edge' && f !== 'action') || pickedItems.every((i) => i.obj && i.shape !== 'round')}
                   {@const on = pickedItems.every((i) => flag(f as 'name', i))}
                   {@render chip(l, on, () => change((i) => ({ ...i, show: { ...i.show, [f]: !on } })))}
@@ -1527,6 +1743,9 @@
   .el { cursor: pointer; }
   /* pointer-events: fill, not all: "all" also hits the (unpainted) 1-unit default stroke. */
   .hit { fill: none; stroke: none; pointer-events: fill; cursor: pointer; }
+  /* Drawings live, and see-through boxes always: presses go to what is on them (Setup finds the box by its line). */
+  .thru, .thru :global(*) { pointer-events: none; }
+  .ln { pointer-events: none; }
   .lbl { font-size: 0.34px; font-family: var(--mono); paint-order: stroke; stroke: #000; stroke-width: 0.06px; pointer-events: none; }
   .val { font-size: 0.22px; font-family: var(--mono); fill: #cfcfcf; paint-order: stroke; stroke: #000; stroke-width: 0.05px; pointer-events: none; }
   .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
@@ -1586,6 +1805,7 @@
   /* Text over an appearance: a dark rim keeps names readable. */
   .lkd :global(text) { paint-order: stroke; stroke: rgba(0, 0, 0, .85); stroke-width: .035px; stroke-linejoin: round; }
   .sw { width: 34px; height: 34px; border: 1px solid #3a3a3a; border-radius: 3px; color: #777; }
+  .sw.line { background: #0b0b0b; border-width: 4px; }
   .sw.on { outline: 2px solid var(--sel); outline-offset: -2px; }
   .txt { height: 36px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
 </style>

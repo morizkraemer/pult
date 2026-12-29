@@ -4,22 +4,30 @@
 import { engine } from './engine.svelte';
 import { NO_MATRICKS, toMatricks, type Matricks } from './types';
 
-export interface StoredMatricks { id: number; name: string; matricks: Matricks }
+export interface StoredMatricks { id: number; name: string; appearance?: number | null; matricks: Matricks }
+
+/** What the MAtricks controls work on: the programmer's MAtricks, or one pool object (Edit MAtricks n). */
+export interface MatricksSource { readonly m: Matricks; set(m: Matricks): void; reset(): void }
 
 /** Same settings, as text (null layers and steps left out). */
 export function canon(m: Matricks): string {
   const ax = (a: Matricks['x']) => [a.block, a.group, a.wings, a.width, a.shuffle, a.shift, a.invert, a.step ?? null, a.fade ?? null, a.delay ?? null, a.speed ?? null, a.phase ?? null];
-  return JSON.stringify([m.active, ax(m.x), ax(m.y), ax(m.z), m.shuffle_mode, m.invert_style, m.transform, m.align]);
+  return JSON.stringify([m.active, ax(m.x), ax(m.y), ax(m.z), m.shuffle_mode, m.invert_style, m.transform, m.align, m.align_transition]);
 }
 
 export function readPool(raw: unknown): StoredMatricks[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((e): StoredMatricks[] => (e && typeof e === 'object' && typeof (e as StoredMatricks).id === 'number'
-    ? [{ id: (e as StoredMatricks).id, name: String((e as StoredMatricks).name ?? ''), matricks: toMatricks((e as StoredMatricks).matricks) }]
+    ? [{ id: (e as StoredMatricks).id, name: String((e as StoredMatricks).name ?? ''), appearance: (e as StoredMatricks).appearance ?? null, matricks: toMatricks((e as StoredMatricks).matricks) }]
     : [])).sort((a, b) => a.id - b.id);
 }
 
-class MatricksState {
+const samePool = (a: StoredMatricks[], b: StoredMatricks[]) => {
+  const text = (l: StoredMatricks[]) => JSON.stringify(l.map((x) => [x.id, x.name, x.appearance ?? null, canon(x.matricks)]));
+  return text(a) === text(b);
+};
+
+class MatricksState implements MatricksSource {
   /** Our last write until the engine echoes it (taps faster than the snapshot). */
   #local = $state<{ m: Matricks; until: number } | null>(null);
   #localPool = $state<{ list: StoredMatricks[]; until: number } | null>(null);
@@ -41,7 +49,7 @@ class MatricksState {
   get pool(): StoredMatricks[] {
     const shown = readPool(engine.show?.matricks);
     const l = this.#localPool;
-    if (l && Date.now() < l.until && JSON.stringify(shown) !== JSON.stringify(l.list)) return l.list;
+    if (l && Date.now() < l.until && !samePool(shown, l.list)) return l.list;
     return shown;
   }
   /** The pool object that holds exactly the current MAtricks (lit in the pool). */
@@ -52,15 +60,32 @@ class MatricksState {
     return p.find((x) => canon(x.matricks) === c && canon(x.matricks) !== canon(NO_MATRICKS))?.id ?? null;
   }
   /** Shows the new pool at once (until the engine echoes it) and sends the edits. */
-  #save(list: StoredMatricks[], edits: Record<string, unknown>[]) {
-    this.#localPool = { list, until: Date.now() + 3000 };
-    return engine.send({ cmd: 'edit_batch', edits } as never);
+  async #save(list: StoredMatricks[], edits: Record<string, unknown>[]) {
+    const until = Date.now() + 3000;
+    this.#localPool = { list, until };
+    try {
+      await engine.send({ cmd: 'edit_batch', edits } as never);
+      // Stored: the echo is here or about to be. Don't cover a later Oops.
+      if (this.#localPool?.until === until) this.#localPool = { list, until: Math.min(until, Date.now() + 300) };
+    } catch (e) {
+      if (this.#localPool?.until === until) this.#localPool = null;
+      throw e;
+    }
+  }
+  #put(e: StoredMatricks) {
+    return this.#save([...this.pool.filter((p) => p.id !== e.id), e].sort((a, b) => a.id - b.id), [{ op: 'put_matricks', matricks: e }]);
+  }
+  /** Changes a stored object (Edit MAtricks n); the programmer keeps its own. */
+  async change(id: number, f: Partial<Omit<StoredMatricks, 'id'>>) {
+    const old = this.pool.find((p) => p.id === id);
+    if (!old) throw new Error(`no MAtricks ${id}`);
+    await this.#put(structuredClone($state.snapshot({ ...old, ...f })) as StoredMatricks);
   }
   async store(id: number, name?: string) {
     const old = this.pool.find((p) => p.id === id);
-    const e: StoredMatricks = { id, name: name ?? old?.name ?? `MAtricks ${id}`, matricks: structuredClone($state.snapshot(this.m)) as Matricks };
+    const e: StoredMatricks = { id, name: name ?? old?.name ?? `MAtricks ${id}`, appearance: old?.appearance ?? null, matricks: structuredClone($state.snapshot(this.m)) as Matricks };
     this.#from = id;
-    await this.#save([...this.pool.filter((p) => p.id !== id), e].sort((a, b) => a.id - b.id), [{ op: 'put_matricks', matricks: e }]);
+    await this.#put(e);
   }
   call(id: number) {
     const p = this.pool.find((x) => x.id === id);

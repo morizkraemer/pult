@@ -5,6 +5,7 @@ import { engine } from './engine.svelte';
 import { phaserEdit as pe } from './phaserEdit.svelte';
 import { FEATURE_GROUPS } from './attributes';
 import { circle, layerValue } from './phaser';
+import { SINE } from './shapeFixtures';
 import type { Phaser } from './types';
 
 let sent: { cmd: string; [k: string]: unknown }[] = [];
@@ -25,14 +26,13 @@ describe('phaser editor', () => {
     vi.spyOn(engine, 'fire').mockImplementation(() => {});
   });
 
-  it('a form picked on Position in 1D leaves the Dimmer steps alone', () => {
+  it('a shape called on Position leaves the Dimmer steps alone', async () => {
     const p: Phaser = { id: 11, name: '', bpm: 60, timing: 2, width: 1, steps: [
       { values: { Dimmer: 0 }, relative: { Pan: -0.1 }, accel: 0, decel: 0 },
       { values: { Dimmer: 1 }, relative: { Pan: 0.1 }, accel: 0, decel: 0 }] } as unknown as Phaser;
     load(p, 'Position');
     pe.view = 'curve';
-    pe.form('Sine');
-    pe.flush();
+    await pe.callShape(SINE);
     const q = last();
     expect(q.steps.every((s) => s.relative?.Dimmer === undefined)).toBe(true);
     for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) expect(at(q, 'Dimmer', t, false)).toBeCloseTo(at(p, 'Dimmer', t, false), 3);

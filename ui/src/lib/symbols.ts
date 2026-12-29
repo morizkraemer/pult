@@ -5,10 +5,11 @@
 // Icons (Pictogrammers, Apache-2.0).
 import {
   mdiSpotlight, mdiSpotlightBeam, mdiTrackLight, mdiLightFloodDown, mdiLightFloodUp, mdiStringLights, mdiLedStripVariant, mdiLightbulbOn, mdiCeilingLight, mdiGlobeLight, mdiLavaLamp, mdiFloorLampTorchiere, mdiDeskLamp, mdiFlashlight, mdiLighthouseOn, mdiFan, mdiPalette, mdiEyedropper, mdiInvertColors, mdiGradientHorizontal, mdiContrastCircle, mdiBrightness6, mdiCameraIris, mdiBlur, mdiRotate3dVariant, mdiKnob, mdiTuneVertical, mdiSineWave, mdiSquareWave, mdiSawtoothWave, mdiTriangleWave, mdiSync, mdiMotionPlay, mdiLightningBolt, mdiFirework, mdiTimerSand, mdiSmoke, mdiWeatherFog, mdiWeatherHazy, mdiWeatherLightning, mdiWeatherSnowyHeavy, mdiSnowflake, mdiWeatherNight, mdiWeatherSunset, mdiWeatherWindy, mdiWater, mdiCandle, mdiPartyPopper, mdiTheater, mdiDramaMasks, mdiProjector, mdiMovieRoll, mdiTicket, mdiMusic, mdiGuitarElectric, mdiPiano, mdiMicrophoneVariant, mdiHeadphones, mdiSpeaker, mdiMetronome, mdiRecordPlayer, mdiDiscPlayer, mdiDanceBallroom, mdiHumanFemaleDance, mdiAccountGroup, mdiHumanGreeting, mdiHandWave, mdiHeartPulse, mdiCrown, mdiSkull, mdiGhost, mdiRocketLaunch, mdiBalloon, mdiGlassCocktail, mdiBeer, mdiPineTree, mdiFlower, mdiEmoticonHappy, mdiHome, mdiFireCircle, mdiCloud, mdiLightningBoltCircle, mdiPan, mdiImageFilterCenterFocus,
+  mdiSkipNext, mdiSkipPrevious, mdiFastForward, mdiRewind, mdiPower, mdiToggleSwitch, mdiLightbulbOff, mdiFlashOff, mdiRepeat, mdiRecord, mdiUndo, mdiSwapHorizontal, mdiGestureTap, mdiEraser, mdiContentSave, mdiLock, mdiLockOpenVariant, mdiVolumeHigh, mdiVolumeOff, mdiWhiteBalanceIncandescent, mdiWhiteBalanceSunny, mdiEyeOff, mdiHandClap, mdiMusicClefTreble, mdiSaxophone, mdiTrumpet, mdiViolin, mdiBullhorn, mdiPodium, mdiPresentation, mdiCurtains, mdiCamera, mdiTelevision, mdiSilverwareForkKnife, mdiCoffee, mdiDoorOpen, mdiCakeVariant, mdiRing, mdiPumpkin, mdiBat, mdiPeace, mdiBomb, mdiCity, mdiFlagVariant, mdiFlagCheckered,
 } from '@mdi/js';
 
-export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
-export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
+export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'Moves' | 'MAtricks' | 'Align & select' | 'Playback' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
+export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'Moves', 'MAtricks', 'Align & select', 'Playback', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
 export type Symbol = { key: string; name: string; svg: string; group: SymbolGroup };
 
 const S = (body: string) => body;
@@ -29,6 +30,28 @@ const facets = () => {
   }
   return `<path d="${d}"/>`;
 };
+/** Six fixtures as bars, with a wider gap after every `set` bars; `copy` ones in half tone. */
+const bars = (heights: number[], copy: (i: number) => boolean, set: number) => {
+  const gaps = 6 / set - 1, w = (22 - (5 - gaps) * 0.6 - gaps * 2) / 6;
+  return heights.map((h, i) => {
+    const x = 1 + i * (w + 0.6) + Math.floor(i / set) * 1.4;
+    return `<rect x="${x.toFixed(2)}" y="${20 - h}" width="${w.toFixed(2)}" height="${h}"${copy(i) ? ' opacity=".5"' : ''}/>`;
+  }).join('');
+};
+/** Align: five fixtures as bars that go up (+) or down (-) from a line at `base`. */
+const align = (values: number[], base = 20) => values.map((v, i) => `<rect x="${(1 + i * 4.5).toFixed(1)}" y="${base - Math.max(v, 0)}" width="4" height="${Math.abs(v)}"/>`).join('');
+/** Selections: a block of 4 x 3 fixtures, the ones not picked in low tone. */
+const pick = (on: (x: number, y: number) => boolean) => range(12).map((i) => {
+  const x = i % 4, y = Math.floor(i / 4);
+  return `<rect x="${(1 + x * 5.8).toFixed(1)}" y="${(3.7 + y * 5.8).toFixed(1)}" width="4.6" height="4.6" rx="1"${on(x, y) ? '' : ' opacity=".28"'}/>`;
+}).join('');
+/** A row of beams from the floor (or hanging, `down`): [where the lamp is, where the beam ends], left to right. */
+const beams = (list: [number, number][], down = false, w = 1.5) => {
+  const y = (v: number) => (down ? 24 - v : v);
+  return `<path d="M1 ${down ? 1 : 20.5}h22v2.5H1z"/>` + list.map(([a, b]) => `<path d="M${a - 0.6} ${y(20)}h1.2L${b + w} ${y(1)}h${-2 * w}z" opacity=".7"/>`).join('');
+};
+/** A person at (12, y) that a beam falls on. */
+const lit = (beam: string, y = 13) => `<g opacity=".5">${beam}</g><circle cx="12" cy="${y}" r="2.7"/><path d="M7 ${y + 8.5}a5 5 0 0 1 10 0z"/>`;
 
 const OWN: Symbol[] = [
   // ---- fixtures
@@ -70,6 +93,29 @@ const OWN: Symbol[] = [
   { group: 'Beams', key: 'audience', name: 'Audience', svg: S('<circle cx="12" cy="9" r="4"/>' + L('M12 1v2M4.5 4l1.4 1.4M19.5 4l-1.4 1.4M2 10h2M20 10h2', 1.8) + '<path d="M2 23a4 4 0 0 1 6 0zM9 23a4 4 0 0 1 6 0zM16 23a4 4 0 0 1 6 0z"/><circle cx="5" cy="18.5" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/><circle cx="19" cy="18.5" r="1.8"/>') },
   { group: 'Beams', key: 'tight', name: 'Tight beam', svg: S('<path d="M11 1h2v19h-2z"/><ellipse cx="12" cy="21.5" rx="3" ry="1.5"/>') },
   { group: 'Beams', key: 'widebeam', name: 'Wide beam', svg: S('<path d="M10 1h4l9 19H1z" opacity=".45"/><ellipse cx="12" cy="21" rx="11" ry="2"/>') },
+  { group: 'Beams', key: 'beamup', name: 'Up', svg: beams([[3.5, 3.5], [9.2, 9.2], [14.8, 14.8], [20.5, 20.5]]) },
+  { group: 'Beams', key: 'beamsleft', name: 'Slant left', svg: beams([[8, 2.5], [12.5, 7], [17, 11.5], [21.5, 16]]) },
+  { group: 'Beams', key: 'beamsright', name: 'Slant right', svg: beams([[2.5, 8], [7, 12.5], [11.5, 17], [16, 21.5]]) },
+  { group: 'Beams', key: 'beamopen', name: 'Open fan', svg: beams([[6, 2], [10, 8.7], [14, 15.3], [18, 22]]) },
+  { group: 'Beams', key: 'beamv', name: 'V', svg: beams([[11, 3], [13, 21]], false, 2) },
+  { group: 'Beams', key: 'beamdouble', name: 'Double cross', svg: beams([[2.5, 9.5], [9.5, 2.5], [14.5, 21.5], [21.5, 14.5]], false, 1.2) },
+  { group: 'Beams', key: 'beamwall', name: 'Beam wall', svg: beams(range(8).map((i) => [2 + i * 2.86, 2 + i * 2.86] as [number, number]), false, 0.6) },
+  { group: 'Beams', key: 'fandown', name: 'Fan down', svg: beams([[12, 2.5], [12, 7.2], [12, 12], [12, 16.8], [12, 21.5]], true) },
+  { group: 'Beams', key: 'fanindown', name: 'Fan in down', svg: beams([[2, 12], [7, 12], [12, 12], [17, 12], [22, 12]], true, 0.6) },
+  { group: 'Beams', key: 'crossdown', name: 'Cross down', svg: beams([[3.5, 21], [20.5, 3]], true) },
+  { group: 'Beams', key: 'beamdleft', name: 'Down left', svg: beams([[8, 2.5], [12.5, 7], [17, 11.5], [21.5, 16]], true) },
+  { group: 'Beams', key: 'beamdright', name: 'Down right', svg: beams([[2.5, 8], [7, 12.5], [11.5, 17], [16, 21.5]], true) },
+  { group: 'Beams', key: 'beamopendown', name: 'Open down', svg: beams([[6, 2], [10, 8.7], [14, 15.3], [18, 22]], true) },
+  { group: 'Beams', key: 'beamupdown', name: 'Up and down', svg: S('<path d="M1 1h22v2H1zM1 21h22v2H1z"/><path d="M3 3.5h1.2l1.4 17H1.6zM12.8 3.5H14l1.4 17h-4zM8 20.5h1.2l1.4-17h-4zM18.8 20.5H20l1.4-17h-4z" opacity=".7"/>') },
+  { group: 'Beams', key: 'beamsides', name: 'From the sides', svg: S('<path d="M1 1h2.5v22H1zM20.5 1H23v22h-2.5z"/><path d="M4 4.4 18 3v4L4 5.6zM4 14.4 18 13v4L4 15.6zM20 9.4 6 8v4l14-1.4zM20 19.4 6 18v4l14-1.4z" opacity=".7"/>') },
+  { group: 'Beams', key: 'beampoint', name: 'One point', svg: L('M2 2 9.5 9.5M22 2l-7.5 7.5M2 22l7.5-7.5M22 22l-7.5-7.5', 2.2, ' opacity=".7"') + '<circle cx="12" cy="12" r="3.2"/>' },
+  { group: 'Beams', key: 'beamburst', name: 'Burst', svg: S('<circle cx="12" cy="12" r="2.6"/>' + range(8).map((i) => `<path d="M11.3 8 10 .5h4L12.7 8z" opacity=".7" transform="rotate(${i * 45} 12 12)"/>`).join('')) },
+  { group: 'Beams', key: 'beamsheet', name: 'Light sheet', svg: S('<circle cx="3.5" cy="12" r="2.5"/><path d="M6.5 11.3 23 3v18L6.5 12.7z" opacity=".35"/>' + '<path d="M6.5 11.3 23 3v1.8L7 11.8zM6.5 12.7 23 21v-1.8L7 12.2z"/>') },
+  { group: 'Beams', key: 'beamgobo', name: 'Gobo beam', svg: S('<path d="M10 1h4l7 15H3z" opacity=".4"/>') + '<path fill-rule="evenodd" d="M1 19a11 4 0 1 0 22 0 11 4 0 1 0-22 0zM5 19a2 1.2 0 1 0 4 0 2 1.2 0 1 0-4 0zM15 19a2 1.2 0 1 0 4 0 2 1.2 0 1 0-4 0zM10 17.2a2 1 0 1 0 4 0 2 1 0 1 0-4 0zM10 20.9a2 1 0 1 0 4 0 2 1 0 1 0-4 0z"/>' },
+  { group: 'Beams', key: 'litfront', name: 'Front light', svg: lit('<path d="M0 3.5 3.5 0 21 12 9 24z"/>') },
+  { group: 'Beams', key: 'littop', name: 'Top light', svg: lit('<path d="M10 1h4l6 22H4z"/>') },
+  { group: 'Beams', key: 'litside', name: 'Side light', svg: lit('<path d="M0 11v4l22 7.5v-17z"/>') },
+  { group: 'Beams', key: 'litback', name: 'Back light', svg: lit(range(7).map((i) => `<path d="M11 10 9.8 0h4.4L13 10z" transform="rotate(${-90 + i * 30} 12 13)"/>`).join('')) },
   // ---- attributes
   { group: 'Attributes', key: 'dimmer', name: 'Dimmer', svg: H(C(12, 12, 10) + C(12, 12, 8)) + '<path d="M12 4a8 8 0 0 1 0 16z"/>' },
   { group: 'Attributes', key: 'shutter', name: 'Shutter', svg: S('<path d="M2 4h9v16H2z"/><path d="M13 4h9v16h-9z" opacity=".4"/>') },
@@ -97,6 +143,57 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
   { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
   { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
+  { group: 'Attributes', key: 'shaper', name: 'Shapers', svg: H('M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM7 8l11-1.5L17 17 6.5 16z') },
+  { group: 'Effects', key: 'pingpong', name: 'Ping-pong', svg: S(range(4).map((i) => `<circle cx="${3.5 + i * 5.7}" cy="8" r="2.4" opacity="${[0.3, 0.5, 0.75, 1][i]}"/>`).join('') + '<path d="M1 17l4.5-3.5v2.5h13v-2.5L23 17l-4.5 3.5V18h-13v2.5z"/>') },
+  { group: 'Effects', key: 'alternate', name: 'Alternate', svg: S(range(8).map((i) => { const a = (i % 4 + Math.floor(i / 4)) % 2; return `<circle cx="${3.4 + (i % 4) * 5.75}" cy="${i < 4 ? 7.5 : 16.5}" r="2.6"${a ? ' opacity=".3"' : ''}/>`; }).join('')) },
+  { group: 'Effects', key: 'build', name: 'Build', svg: S('<path d="M1 21C12 21 19 14 20 3h3v18z"/>') },
+  { group: 'Effects', key: 'wipe', name: 'Wipe', svg: S('<rect x="1" y="4" width="9" height="16"/><rect x="10" y="4" width="13" height="16" opacity=".28"/>' + '<path d="M12.5 10.5h4V7.5L21.5 12l-5 4.5v-3h-4z"/>') },
+  // ---- moves: the path a beam takes
+  { group: 'Moves', key: 'mvcircle', name: 'Circle move', svg: L('M19.5 8.5A8.5 8.5 0 1 0 20.5 12') + '<path d="M22.5 3.5v7.5L16 8.8z"/><circle cx="12" cy="12" r="2.2" opacity=".5"/>' },
+  { group: 'Moves', key: 'mveight', name: 'Figure 8', svg: L('M12 12C9 7.5 7.5 6.5 5.8 6.5a5 5.5 0 0 0 0 11C7.5 17.5 9 16.5 12 12s4.5-5.5 6.2-5.5a5 5.5 0 0 1 0 11C16.5 17.5 15 16.5 12 12z', 2.2) },
+  { group: 'Moves', key: 'mvpan', name: 'Pan sweep', svg: L('M4 9.5c4-4 12-4 16 0') + '<path d="M1 13.5 2 6l5.5 5zM23 13.5 22 6l-5.5 5z"/><path d="M10.5 21 12 10l1.5 11z" opacity=".5"/><circle cx="12" cy="20.5" r="2.5"/>' },
+  { group: 'Moves', key: 'mvtilt', name: 'Tilt sweep', svg: L('M14.5 4c4 4 4 12 0 16') + '<path d="M10.5 1 18 2l-5 5.5zM10.5 23 18 22l-5-5.5z"/><path d="M3 10.5 14 12 3 13.5z" opacity=".5"/><circle cx="3.5" cy="12" r="2.5"/>' },
+  { group: 'Moves', key: 'mvsquare', name: 'Square move', svg: L('M19 9V5H5v14h14v-3') + '<path d="M15 9h8l-4 6z"/>' },
+  { group: 'Moves', key: 'mvtriangle', name: 'Triangle move', svg: L('M17 13 12 4 3 20h12') + '<path d="M14 16v8l7-4z"/>' },
+  { group: 'Moves', key: 'mvspiral', name: 'Spiral', svg: L('M12 12c0-1.5 2.5-1.5 2.5.8 0 2.7-5.5 3-5.5-1C9 7 17.5 6.5 17.5 12.5c0 7-12 7.5-12.5-.5C5 4 15 1 20 6') },
+  { group: 'Moves', key: 'mvzigzag', name: 'Zigzag', svg: L('M2 18 6.5 6 11 18 15.5 6 18.5 14') + '<path d="m15.5 14.5 6-2-.8 7z"/>' },
+  { group: 'Moves', key: 'mvbounce', name: 'Bounce', svg: L('M1.5 20C2 10 7 10 8 20c1-7 5-7 6 0 .8-4 3.2-4 4 0', 2) + '<circle cx="20.5" cy="17.8" r="2.5"/>' },
+  { group: 'Moves', key: 'mvscatter', name: 'Scatter', svg: L('M12 12 5 5M12 12l7-7M12 12l-7 7M12 12l7 7', 2) + '<path d="M2 2h6L2 8zM22 2v6l-6-6zM2 22v-6l6 6zM22 22h-6l6-6z"/>' },
+  // ---- MAtricks
+  // MAtricks wings: a ramp like a fan over the fixtures, the mirrored wing in half tone.
+  { group: 'MAtricks', key: 'wings', name: 'Wings', svg: S('<path d="M1 20h10.6V4z"/><path d="M12.4 4v16H23z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'wingsin', name: 'To centre', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'wingsout', name: 'From centre', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
+  // MAtricks blocks and groups: one bar per fixture, the fixtures that repeat a value in half tone.
+  { group: 'MAtricks', key: 'blocks', name: 'Blocks', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
+  { group: 'MAtricks', key: 'groups', name: 'Groups', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
+  // Width folds the selection into rows, Shift moves every value on (the last one wraps round), Shuffle mixes the order.
+  { group: 'MAtricks', key: 'mawidth', name: 'Width', svg: S('<path d="M1 4.5 5.5 1v2.5h13V1L23 4.5 18.5 8V5.5h-13V8z"/>' + range(8).map((i) => `<rect x="${1 + (i % 4) * 5.8}" y="${i < 4 ? 10 : 15.8}" width="4.6" height="4.6"${i < 4 ? '' : ' opacity=".5"'}/>`).join('')) },
+  { group: 'MAtricks', key: 'mashift', name: 'Shift', svg: S('<path d="M5 3h9V.5L19.5 4.25 14 8V5.5H5z"/>' + [10.5, 3, 5.5, 8].map((h, i) => `<rect x="${1 + i * 5.8}" y="${20.5 - h}" width="4.6" height="${h}"${i ? '' : ' opacity=".5"'}/>`).join('')) },
+  { group: 'MAtricks', key: 'mashuffle', name: 'Shuffle', svg: L('M1.5 17.5h3.5c5 0 8-11 13-11', 2.4) + S('<g opacity=".5">' + L('M1.5 6.5h3.5c5 0 8 11 13 11', 2.4) + '<path d="M17 13.5v8l6-4z"/></g><path d="M17 2.5v8l6-4z"/>') },
+  // MAtricks times: a row per fixture. Fades start together and get longer, delays start later and later.
+  { group: 'MAtricks', key: 'fadespread', name: 'Fade', svg: S('<path d="M1 8.5 9 3.5v5zM1 14.5l14-5v5zM1 20.5l22-5v5z"/>') },
+  { group: 'MAtricks', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'speedspread', name: 'Speed', svg: S(range(6).map((i) => { const row = i < 1 ? 0 : i < 3 ? 1 : 2, n = i - [0, 1, 3][row]; return `<path d="M${2 + n * 7} ${2.5 + row * 6.3}v5.2l6-2.6z"/>`; }).join('')) },
+  { group: 'MAtricks', key: 'phasespread', name: 'Phase', svg: `<g opacity=".5">${L('M7 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0c.8-3.5 1.6-5.5 2.5-6.3', 2.2)}</g>` + L('M1.5 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0 4.5-9 6.5 0', 2.2) },
+  // ---- align (the MA3 Align modes) and selections
+  { group: 'Align & select', key: 'alignfan', name: 'Align fan', svg: align([-9, -5, 1, 5, 9], 12) },
+  { group: 'Align & select', key: 'alignup', name: 'Align up', svg: align([2, 5, 9, 12.5, 16]) },
+  { group: 'Align & select', key: 'aligndown', name: 'Align down', svg: align([16, 12.5, 9, 5, 2]) },
+  { group: 'Align & select', key: 'alignedges', name: 'Align edges', svg: align([16, 9, 2, 9, 16]) },
+  { group: 'Align & select', key: 'aligncentre', name: 'Align centre', svg: align([2, 9, 16, 9, 2]) },
+  { group: 'Align & select', key: 'selall', name: 'All', svg: pick(() => true) },
+  { group: 'Align & select', key: 'selnone', name: 'None picked', svg: pick(() => false) },
+  { group: 'Align & select', key: 'selodd', name: 'Odd', svg: pick((x) => x % 2 === 0) },
+  { group: 'Align & select', key: 'seleven', name: 'Even', svg: pick((x) => x % 2 === 1) },
+  { group: 'Align & select', key: 'selleft', name: 'Left half', svg: pick((x) => x < 2) },
+  { group: 'Align & select', key: 'selright', name: 'Right half', svg: pick((x) => x > 1) },
+  { group: 'Align & select', key: 'selinner', name: 'Inner', svg: pick((x) => x === 1 || x === 2) },
+  { group: 'Align & select', key: 'selouter', name: 'Outer', svg: pick((x) => x === 0 || x === 3) },
+  { group: 'Align & select', key: 'selfront', name: 'Front row', svg: pick((_, y) => y === 2) },
+  { group: 'Align & select', key: 'selback', name: 'Back row', svg: pick((_, y) => y === 0) },
+  { group: 'Align & select', key: 'selchecker', name: 'Every other', svg: pick((x, y) => (x + y) % 2 === 0) },
+  { group: 'Align & select', key: 'selrandom', name: 'Random pick', svg: pick((x, y) => [0, 3, 5, 6, 11].includes(y * 4 + x)) },
   // ---- atmosphere
   { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
@@ -162,8 +259,53 @@ const MORE: [SymbolGroup, string, string][] = [
   ['More', 'glass-cocktail', 'Cocktail'], ['More', 'beer', 'Beer'], ['More', 'pine-tree', 'Tree'], ['More', 'flower', 'Flower'], ['More', 'emoticon-happy', 'Smile'],
   ['More', 'home', 'Home'], ['More', 'fire-circle', 'Fire ring'], ['More', 'cloud', 'Cloud'], ['More', 'lightning-bolt-circle', 'Bolt'], ['More', 'pan', 'Move'],
   ['More', 'image-filter-center-focus', 'Target'],
+  ['Playback', 'skip-next', 'Next'],
+  ['Playback', 'skip-previous', 'Previous'],
+  ['Playback', 'fast-forward', 'Fast forward'],
+  ['Playback', 'rewind', 'Rewind'],
+  ['Playback', 'power', 'Power'],
+  ['Playback', 'toggle-switch', 'Toggle'],
+  ['Playback', 'lightbulb-off', 'Blackout'],
+  ['Playback', 'flash-off', 'No flash'],
+  ['Playback', 'repeat', 'Repeat'],
+  ['Playback', 'record', 'Record'],
+  ['Playback', 'undo', 'Undo'],
+  ['Playback', 'swap-horizontal', 'Swap'],
+  ['Playback', 'gesture-tap', 'Tap'],
+  ['Playback', 'eraser', 'Clear'],
+  ['Playback', 'content-save', 'Save'],
+  ['Playback', 'lock', 'Lock'],
+  ['Playback', 'lock-open-variant', 'Unlock'],
+  ['Playback', 'volume-high', 'Loud'],
+  ['Playback', 'volume-off', 'Mute'],
+  ['Attributes', 'white-balance-incandescent', 'Warm white'],
+  ['Attributes', 'white-balance-sunny', 'Cold white'],
+  ['Attributes', 'eye-off', 'Closed'],
+  ['Show', 'hand-clap', 'Clap'],
+  ['Show', 'music-clef-treble', 'Clef'],
+  ['Show', 'saxophone', 'Saxophone'],
+  ['Show', 'trumpet', 'Trumpet'],
+  ['Show', 'violin', 'Violin'],
+  ['Show', 'bullhorn', 'Announce'],
+  ['Show', 'podium', 'Podium'],
+  ['Show', 'presentation', 'Talk'],
+  ['Show', 'curtains', 'Curtain'],
+  ['Show', 'camera', 'Photo'],
+  ['Show', 'television', 'Screen'],
+  ['Show', 'silverware-fork-knife', 'Dinner'],
+  ['Show', 'coffee', 'Break'],
+  ['Show', 'door-open', 'Doors'],
+  ['More', 'cake-variant', 'Cake'],
+  ['More', 'ring', 'Wedding'],
+  ['More', 'pumpkin', 'Pumpkin'],
+  ['More', 'bat', 'Bat'],
+  ['More', 'peace', 'Peace'],
+  ['More', 'bomb', 'Bomb'],
+  ['More', 'city', 'City'],
+  ['More', 'flag-variant', 'Flag'],
+  ['More', 'flag-checkered', 'Finish'],
 ];
-const MDI: Record<string, string> = { 'spotlight': mdiSpotlight, 'spotlight-beam': mdiSpotlightBeam, 'track-light': mdiTrackLight, 'light-flood-down': mdiLightFloodDown, 'light-flood-up': mdiLightFloodUp, 'string-lights': mdiStringLights, 'led-strip-variant': mdiLedStripVariant, 'lightbulb-on': mdiLightbulbOn, 'ceiling-light': mdiCeilingLight, 'globe-light': mdiGlobeLight, 'lava-lamp': mdiLavaLamp, 'floor-lamp-torchiere': mdiFloorLampTorchiere, 'desk-lamp': mdiDeskLamp, 'flashlight': mdiFlashlight, 'lighthouse-on': mdiLighthouseOn, 'fan': mdiFan, 'palette': mdiPalette, 'eyedropper': mdiEyedropper, 'invert-colors': mdiInvertColors, 'gradient-horizontal': mdiGradientHorizontal, 'contrast-circle': mdiContrastCircle, 'brightness-6': mdiBrightness6, 'camera-iris': mdiCameraIris, 'blur': mdiBlur, 'rotate-3d-variant': mdiRotate3dVariant, 'knob': mdiKnob, 'tune-vertical': mdiTuneVertical, 'sine-wave': mdiSineWave, 'square-wave': mdiSquareWave, 'sawtooth-wave': mdiSawtoothWave, 'triangle-wave': mdiTriangleWave, 'sync': mdiSync, 'motion-play': mdiMotionPlay, 'lightning-bolt': mdiLightningBolt, 'firework': mdiFirework, 'timer-sand': mdiTimerSand, 'smoke': mdiSmoke, 'weather-fog': mdiWeatherFog, 'weather-hazy': mdiWeatherHazy, 'weather-lightning': mdiWeatherLightning, 'weather-snowy-heavy': mdiWeatherSnowyHeavy, 'snowflake': mdiSnowflake, 'weather-night': mdiWeatherNight, 'weather-sunset': mdiWeatherSunset, 'weather-windy': mdiWeatherWindy, 'water': mdiWater, 'candle': mdiCandle, 'party-popper': mdiPartyPopper, 'theater': mdiTheater, 'drama-masks': mdiDramaMasks, 'projector': mdiProjector, 'movie-roll': mdiMovieRoll, 'ticket': mdiTicket, 'music': mdiMusic, 'guitar-electric': mdiGuitarElectric, 'piano': mdiPiano, 'microphone-variant': mdiMicrophoneVariant, 'headphones': mdiHeadphones, 'speaker': mdiSpeaker, 'metronome': mdiMetronome, 'record-player': mdiRecordPlayer, 'disc-player': mdiDiscPlayer, 'dance-ballroom': mdiDanceBallroom, 'human-female-dance': mdiHumanFemaleDance, 'account-group': mdiAccountGroup, 'human-greeting': mdiHumanGreeting, 'hand-wave': mdiHandWave, 'heart-pulse': mdiHeartPulse, 'crown': mdiCrown, 'skull': mdiSkull, 'ghost': mdiGhost, 'rocket-launch': mdiRocketLaunch, 'balloon': mdiBalloon, 'glass-cocktail': mdiGlassCocktail, 'beer': mdiBeer, 'pine-tree': mdiPineTree, 'flower': mdiFlower, 'emoticon-happy': mdiEmoticonHappy, 'home': mdiHome, 'fire-circle': mdiFireCircle, 'cloud': mdiCloud, 'lightning-bolt-circle': mdiLightningBoltCircle, 'pan': mdiPan, 'image-filter-center-focus': mdiImageFilterCenterFocus };
+const MDI: Record<string, string> = { 'spotlight': mdiSpotlight, 'spotlight-beam': mdiSpotlightBeam, 'track-light': mdiTrackLight, 'light-flood-down': mdiLightFloodDown, 'light-flood-up': mdiLightFloodUp, 'string-lights': mdiStringLights, 'led-strip-variant': mdiLedStripVariant, 'lightbulb-on': mdiLightbulbOn, 'ceiling-light': mdiCeilingLight, 'globe-light': mdiGlobeLight, 'lava-lamp': mdiLavaLamp, 'floor-lamp-torchiere': mdiFloorLampTorchiere, 'desk-lamp': mdiDeskLamp, 'flashlight': mdiFlashlight, 'lighthouse-on': mdiLighthouseOn, 'fan': mdiFan, 'palette': mdiPalette, 'eyedropper': mdiEyedropper, 'invert-colors': mdiInvertColors, 'gradient-horizontal': mdiGradientHorizontal, 'contrast-circle': mdiContrastCircle, 'brightness-6': mdiBrightness6, 'camera-iris': mdiCameraIris, 'blur': mdiBlur, 'rotate-3d-variant': mdiRotate3dVariant, 'knob': mdiKnob, 'tune-vertical': mdiTuneVertical, 'sine-wave': mdiSineWave, 'square-wave': mdiSquareWave, 'sawtooth-wave': mdiSawtoothWave, 'triangle-wave': mdiTriangleWave, 'sync': mdiSync, 'motion-play': mdiMotionPlay, 'lightning-bolt': mdiLightningBolt, 'firework': mdiFirework, 'timer-sand': mdiTimerSand, 'smoke': mdiSmoke, 'weather-fog': mdiWeatherFog, 'weather-hazy': mdiWeatherHazy, 'weather-lightning': mdiWeatherLightning, 'weather-snowy-heavy': mdiWeatherSnowyHeavy, 'snowflake': mdiSnowflake, 'weather-night': mdiWeatherNight, 'weather-sunset': mdiWeatherSunset, 'weather-windy': mdiWeatherWindy, 'water': mdiWater, 'candle': mdiCandle, 'party-popper': mdiPartyPopper, 'theater': mdiTheater, 'drama-masks': mdiDramaMasks, 'projector': mdiProjector, 'movie-roll': mdiMovieRoll, 'ticket': mdiTicket, 'music': mdiMusic, 'guitar-electric': mdiGuitarElectric, 'piano': mdiPiano, 'microphone-variant': mdiMicrophoneVariant, 'headphones': mdiHeadphones, 'speaker': mdiSpeaker, 'metronome': mdiMetronome, 'record-player': mdiRecordPlayer, 'disc-player': mdiDiscPlayer, 'dance-ballroom': mdiDanceBallroom, 'human-female-dance': mdiHumanFemaleDance, 'account-group': mdiAccountGroup, 'human-greeting': mdiHumanGreeting, 'hand-wave': mdiHandWave, 'heart-pulse': mdiHeartPulse, 'crown': mdiCrown, 'skull': mdiSkull, 'ghost': mdiGhost, 'rocket-launch': mdiRocketLaunch, 'balloon': mdiBalloon, 'glass-cocktail': mdiGlassCocktail, 'beer': mdiBeer, 'pine-tree': mdiPineTree, 'flower': mdiFlower, 'emoticon-happy': mdiEmoticonHappy, 'home': mdiHome, 'fire-circle': mdiFireCircle, 'cloud': mdiCloud, 'lightning-bolt-circle': mdiLightningBoltCircle, 'pan': mdiPan, 'image-filter-center-focus': mdiImageFilterCenterFocus, 'skip-next': mdiSkipNext, 'skip-previous': mdiSkipPrevious, 'fast-forward': mdiFastForward, 'rewind': mdiRewind, 'power': mdiPower, 'toggle-switch': mdiToggleSwitch, 'lightbulb-off': mdiLightbulbOff, 'flash-off': mdiFlashOff, 'repeat': mdiRepeat, 'record': mdiRecord, 'undo': mdiUndo, 'swap-horizontal': mdiSwapHorizontal, 'gesture-tap': mdiGestureTap, 'eraser': mdiEraser, 'content-save': mdiContentSave, 'lock': mdiLock, 'lock-open-variant': mdiLockOpenVariant, 'volume-high': mdiVolumeHigh, 'volume-off': mdiVolumeOff, 'white-balance-incandescent': mdiWhiteBalanceIncandescent, 'white-balance-sunny': mdiWhiteBalanceSunny, 'eye-off': mdiEyeOff, 'hand-clap': mdiHandClap, 'music-clef-treble': mdiMusicClefTreble, 'saxophone': mdiSaxophone, 'trumpet': mdiTrumpet, 'violin': mdiViolin, 'bullhorn': mdiBullhorn, 'podium': mdiPodium, 'presentation': mdiPresentation, 'curtains': mdiCurtains, 'camera': mdiCamera, 'television': mdiTelevision, 'silverware-fork-knife': mdiSilverwareForkKnife, 'coffee': mdiCoffee, 'door-open': mdiDoorOpen, 'cake-variant': mdiCakeVariant, 'ring': mdiRing, 'pumpkin': mdiPumpkin, 'bat': mdiBat, 'peace': mdiPeace, 'bomb': mdiBomb, 'city': mdiCity, 'flag-variant': mdiFlagVariant, 'flag-checkered': mdiFlagCheckered };
 const mdiPath = (name: string) => MDI[name];
 
 export const SYMBOLS: Symbol[] = [

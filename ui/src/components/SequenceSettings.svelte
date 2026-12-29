@@ -13,6 +13,7 @@
   import { appearanceSpec, speedMasterSpec } from '../lib/pickSpecs';
   import { holdAction } from '../lib/swipey.svelte';
   import { findLook } from '../lib/appearance';
+  import Icon from './Icon.svelte';
 
   // cols: 4 in the pop-up and wide Executor settings, 2 when narrow.
   let { id, cols = 4 }: { id: number; cols?: number } = $props();
@@ -99,14 +100,14 @@
               <input use:focus value={seq.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; upd({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
                 onblur={(e) => { if (naming) { naming = false; if (e.currentTarget.value !== seq.name) upd({ name: e.currentTarget.value }); } }} /></label>
           {:else}
-            <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
+            <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch"><Icon n="right" /></span></button>
           {/if}
           <!-- MA3 Sequence Settings > Appearance: shown on the pool tile and the executor. -->
           <button type="button" class="st val lkb" class:sel={list?.spec.title === 'Appearance'} onclick={(e) => openList(e.currentTarget, lookTile())} use:holdAction={() => holdAt && (list = { spec: lookTile(), at: holdAt })}
             onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}>
-            {#if look}<span class="lkw"><Look {look} inset={2} /></span>{/if}<span class="big">Appearance</span><span class="sv">{look ? `${look.id} ${look.name}` : 'None'}</span><span class="ch">›</span></button>
+            {#if look}<span class="lkw"><Look {look} inset={2} /></span>{/if}<span class="big">Appearance</span><span class="sv">{look ? `${look.id} ${look.name}` : 'None'}</span><span class="ch"><Icon n="right" /></span></button>
           <button type="button" class="st val" class:sel={list?.spec.title === 'Exclusive group'} onclick={(e) => openList(e.currentTarget, exclSpec())} use:holdAction={() => holdAt && (list = { spec: exclSpec(), at: holdAt })}
-            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch">›</span></button>
+            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch"><Icon n="right" /></span></button>
         </div>
       </div>
       {#each groups as g (g.name)}
@@ -118,7 +119,7 @@
                 onclick={(e) => (t.tap ? t.tap(e.currentTarget) : t.dd && openList(e.currentTarget, t.dd()))}
                 use:holdAction={t.dd ? () => holdAt && t.dd && (list = { spec: t.dd(), at: holdAt }) : null}
                 onpointerdown={(e) => { if (t.dd) holdAt = e.currentTarget.getBoundingClientRect(); }}>
-                <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch">›</span>{/if}</button>
+                <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch"><Icon n="right" /></span>{/if}</button>
             {/each}
           </div>
         </div>

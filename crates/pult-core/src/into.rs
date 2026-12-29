@@ -18,7 +18,7 @@
 //! is the point, so there is no "Update cues?" question.
 
 use crate::attribute::PresetKind;
-use crate::edit::EditError;
+use crate::edit::{unlocked, EditError, Pool};
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,8 @@ pub enum IntoMode {
     Merge,
     /// The target becomes an exact copy of the source.
     Overwrite,
+    /// Only takes the source out, never puts it in (a menu's Off).
+    Out,
 }
 
 /// Applies Copy into. `from` / `to` are ids (presets by id, not number).
@@ -75,6 +77,7 @@ pub fn copy_into(
             let held = match mode {
                 IntoMode::Merge => !src.is_empty() && src.iter().all(|f| dst.fixtures.contains(f)),
                 IntoMode::Overwrite => dst.fixtures == src,
+                IntoMode::Out => true,
             };
             if mode == IntoMode::Overwrite {
                 dst.fixtures = if held { vec![] } else { src };
@@ -95,6 +98,7 @@ pub fn copy_into(
                 .preset(from)
                 .ok_or_else(|| unknown("preset", from))?
                 .clone();
+            unlocked(show, Pool::Preset, to, "change")?;
             let dst = show
                 .presets
                 .iter_mut()
@@ -111,7 +115,7 @@ pub fn copy_into(
                 overwrite(if held { None } else { Some(&src) }, dst);
                 return finish(show, pool, to, !held);
             }
-            let held = preset_holds(&src, dst);
+            let held = mode == IntoMode::Out || preset_holds(&src, dst);
             if held {
                 take_out(&src, dst);
             } else {
@@ -135,6 +139,10 @@ pub fn copy_into(
                     (Matricks::default(), true)
                 }
                 IntoMode::Overwrite => (src, false),
+                IntoMode::Out => match merge_matricks(&src, &dst.matricks) {
+                    (m, true) => (m, true),
+                    (m, false) => merge_matricks(&src, &m),
+                },
             };
             dst.matricks = m;
             !held
@@ -265,6 +273,7 @@ fn family(field: &str) -> &str {
     match field {
         "shuffle_mode" => "shuffle",
         "invert_style" => "invert",
+        "align_transition" => "align",
         _ => field,
     }
 }
@@ -405,6 +414,43 @@ mod tests {
         );
         assert!(!copy_into(&mut show, IntoPool::Group, 50, 60, IntoMode::Merge).unwrap());
         assert_eq!(show.group(60).unwrap().fixtures, vec![ids[0]]);
+    }
+
+    #[test]
+    fn out_never_puts_in() {
+        let mut show = sample_show();
+        let ids: Vec<_> = show.fixtures.iter().map(|f| f.id).collect();
+        for (id, fixtures) in [(50, vec![ids[0]]), (51, vec![ids[0], ids[1]]), (60, vec![])] {
+            show.groups.push(Group {
+                appearance: None,
+                id,
+                name: String::new(),
+                fixtures,
+                grid: vec![],
+            });
+        }
+        copy_into(&mut show, IntoPool::Group, 51, 60, IntoMode::Merge).unwrap();
+        // 51 goes first and takes 50's fixture along; 50 must not come back.
+        for g in [51, 50] {
+            assert!(!copy_into(&mut show, IntoPool::Group, g, 60, IntoMode::Out).unwrap());
+        }
+        assert!(show.group(60).unwrap().fixtures.is_empty());
+
+        let mut src = Matricks::default();
+        src.x.wings = 2;
+        for (id, matricks) in [(70, src), (71, Matricks::default())] {
+            show.matricks.push(MatricksObject {
+                appearance: None,
+                id,
+                name: String::new(),
+                matricks,
+            });
+        }
+        copy_into(&mut show, IntoPool::Matricks, 70, 71, IntoMode::Merge).unwrap();
+        for _ in 0..2 {
+            assert!(!copy_into(&mut show, IntoPool::Matricks, 70, 71, IntoMode::Out).unwrap());
+            assert!(show.matricks_object(71).unwrap().matricks.is_off());
+        }
     }
 
     #[test]

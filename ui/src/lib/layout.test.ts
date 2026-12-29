@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_GRID, DEFAULT_VIEWS, fits, growFrom, maximize, placeMoved, placeResized, readScreen, readViews,
+  DEFAULT_GRID, DEFAULT_VIEWS, defaultScreen, fitGrid, fits, fitScreen, growFrom, maximize, offSquare, placeMoved, placeResized, readScreen, readViews,
   sanitize, scaleWindows, screenFromQuery, storeView, firstFreeView, type WindowSpec,
 } from './layout';
 
@@ -48,6 +48,38 @@ describe('grid geometry', () => {
     expect(out.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual([{ x: 0, y: 0, w: 8, h: 6 }, { x: 12, y: 0, w: 8, h: 12 }]);
     const small = scaleWindows(ws, g, { cols: 3, rows: 2 });
     for (const w of small) expect(fits(w, { cols: 3, rows: 2 }, small.filter((o) => o !== w))).toBe(true);
+  });
+
+  it('fills any area with nearly square cells', () => {
+    for (const area of [{ w: 1354, h: 552 }, { w: 1354, h: 618 }, { w: 1354, h: 820 }, { w: 1834, h: 798 }, { w: 2474, h: 1158 }, { w: 938, h: 486 }, { w: 724, h: 798 }]) {
+      expect(offSquare(fitGrid(undefined, area), area)).toBeLessThan(0.03);
+      expect(offSquare(fitGrid(24, area), area)).toBeLessThan(0.08);
+    }
+    expect(fitGrid(27, { w: 1354, h: 552 })).toEqual({ cols: 27, rows: 11 });
+  });
+
+  it('keeps every window, gap and shared edge, however short the area', () => {
+    for (const v of DEFAULT_VIEWS) for (const h of [150, 300, 552, 754, 1100]) {
+      const s = { ...defaultScreen(1, [v]), windows: v.windows, grid: v.grid };
+      const f = fitScreen(s, { w: 1354, h });
+      expect(f.windows.map((w) => w.id)).toEqual(v.windows.map((w) => w.id));
+      for (const w of f.windows) expect(fits(w, f.grid, f.windows.filter((o) => o !== w))).toBe(true);
+      // The default views leave no cell empty; neither does the fitted one.
+      expect(f.windows.reduce((a, w) => a + w.w * w.h, 0)).toBe(f.grid.cols * f.grid.rows);
+    }
+  });
+
+  it('does not lose one-row windows when there are fewer rows', () => {
+    const ws: WindowSpec[] = Array.from({ length: 6 }, (_, y) => ({ id: `r${y}`, type: 'groups', x: 0, y, w: 20, h: 1 }));
+    expect(scaleWindows(ws, { cols: 20, rows: 11 }, { cols: 27, rows: 7 })).toHaveLength(6);
+  });
+
+  it('picks cells that hold a name until a screen has its own number', () => {
+    expect(fitGrid(undefined, { w: 1354, h: 618 }).cols).toBe(22);
+    expect(fitGrid(undefined, { w: 1834, h: 798 }).cols).toBe(25);
+    expect(fitGrid(undefined, { w: 938, h: 486 }).cols).toBe(15);
+    expect(readScreen({ 'screen.1': { grid: DEFAULT_GRID, windows: [] } }, 1, []).across).toBeUndefined();
+    expect(readScreen({ 'screen.1': { grid: DEFAULT_GRID, across: 24, windows: [] } }, 1, []).across).toBe(24);
   });
 
   it('sanitize drops overlapping leftovers', () => {
@@ -103,6 +135,10 @@ describe('Sequence sheet migration (13 Dec: Cue sheet and Sequence sheet merged)
   it('turns an old Cue sheet into a Sequence sheet with every panel', () => {
     const w = readViews(ui([{ id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 10, h: 6, settings: { sequence: 3 } }]))[0].windows[0];
     expect(w).toMatchObject({ type: 'sequence-sheet', settings: { sequence: 3, panels: 'all' } });
+  });
+  it('turns a Forms window into the Shapes pool in the same place', () => {
+    const w = readViews(ui([{ id: 'w1', type: 'phaser-forms', x: 2, y: 5, w: 8, h: 3 }]))[0].windows[0];
+    expect(w).toMatchObject({ type: 'shapes', x: 2, y: 5, w: 8, h: 3 });
   });
   it('turns an old playback Sequence sheet into the cue list only, tap again = Go to', () => {
     const w = readViews(ui([{ id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 6, h: 6 }]))[0].windows[0];

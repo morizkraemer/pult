@@ -302,6 +302,7 @@ mod tests {
             channels,
             virtual_dimmer: false,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         }
     }
 

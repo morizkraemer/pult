@@ -6,7 +6,7 @@
 import { engine } from './engine.svelte';
 import { phaserEdit } from './phaserEdit.svelte';
 import { CURVES, shapeOf } from './shapes';
-import type { Shape, ShapeStep } from './types';
+import type { Shape, StepField } from './types';
 
 const SEND_MS = 80;
 const HOLD_MS = 700;
@@ -40,6 +40,9 @@ class ShapeEdit {
   });
   readonly sel: number = $derived.by(() => Math.max(0, Math.min(this.step, (this.shape?.steps.length ?? 1) - 1)));
 
+  /** MA3 Lock / Unlock. */
+  setLock(lock: boolean) { if (this.id !== null) engine.send({ cmd: 'edit', op: 'lock', pool: 'shape', id: this.id, lock }).catch((e) => console.warn('lock', e.message)); }
+
   choose(id: number) { this.chosen = id; this.step = 0; }
   cycle(dir: number) {
     const list = (engine.show?.shapes ?? []).map((s) => s.id);
@@ -50,7 +53,7 @@ class ShapeEdit {
 
   update(fn: (s: Shape) => void) {
     const cur = this.shape;
-    if (!cur) return;
+    if (!cur || cur.lock) return;
     if (this.#revertId !== cur.id) { this.#revert = structuredClone($state.snapshot(cur)) as Shape; this.#revertId = cur.id; }
     const next = structuredClone($state.snapshot(cur)) as Shape;
     fn(next);
@@ -76,8 +79,8 @@ class ShapeEdit {
 
   /** Steps a change to step `i` lands on (with Link steps: all of them). */
   #targets(s: Shape, i: number) { return this.link ? s.steps.map((_, k) => k) : [i]; }
-  setField(i: number, k: keyof ShapeStep, v: number) {
-    const lim: Record<keyof ShapeStep, [number, number]> = { width: [0, 16], transition: [0, 1], accel: [-1, 2], decel: [-1, 2] };
+  setField(i: number, k: StepField, v: number) {
+    const lim: Record<StepField, [number, number]> = { width: [0, 16], transition: [0, 1], accel: [-1, 2], decel: [-1, 2] };
     const [a, b] = lim[k];
     this.update((s) => { for (const j of this.#targets(s, i)) s.steps[j][k] = Math.round(Math.max(a, Math.min(b, v)) * 100) / 100; });
   }

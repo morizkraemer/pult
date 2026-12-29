@@ -5,6 +5,7 @@ use pult_core::*;
 
 fn ty(id: &str, channels: Vec<ChannelDef>) -> FixtureType {
     FixtureType {
+        look: None,
         id: id.into(),
         manufacturer: "Test".into(),
         name: id.into(),
@@ -14,6 +15,7 @@ fn ty(id: &str, channels: Vec<ChannelDef>) -> FixtureType {
             channels,
             virtual_dimmer: false,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         }],
     }
 }
@@ -32,6 +34,7 @@ fn fixture(id: u32, t: &str, address: u16) -> Fixture {
         invert_pan: false,
         invert_tilt: false,
         reverse_cells: false,
+        rotation: None,
         dmx_curves: Default::default(),
         defaults: Default::default(),
         default_presets: Default::default(),

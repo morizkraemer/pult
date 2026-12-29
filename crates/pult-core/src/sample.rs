@@ -36,6 +36,7 @@ fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
         invert_pan: false,
         invert_tilt: false,
         reverse_cells: false,
+        rotation: None,
         dmx_curves: Default::default(),
         defaults: Default::default(),
         default_presets: Default::default(),
@@ -59,6 +60,7 @@ fn line(group: GroupId, content: LineContent) -> CueLine {
 pub fn sample_types() -> Vec<FixtureType> {
     vec![
         FixtureType {
+            look: None,
             id: "generic/dimmer".into(),
             manufacturer: "Generic".into(),
             name: "Dimmer".into(),
@@ -68,9 +70,11 @@ pub fn sample_types() -> Vec<FixtureType> {
                 channels: vec![ch(Dimmer, 0)],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
+            look: None,
             id: "generic/rgb".into(),
             manufacturer: "Generic".into(),
             name: "RGB".into(),
@@ -80,9 +84,11 @@ pub fn sample_types() -> Vec<FixtureType> {
                 channels: vec![ch(ColorR, 0), ch(ColorG, 1), ch(ColorB, 2)],
                 virtual_dimmer: true,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
+            look: None,
             id: "generic/rgbw-dim".into(),
             manufacturer: "Generic".into(),
             name: "RGBW + Dimmer".into(),
@@ -98,9 +104,11 @@ pub fn sample_types() -> Vec<FixtureType> {
                 ],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
+            look: None,
             id: "sample/spot".into(),
             manufacturer: "Sample".into(),
             name: "Spot".into(),
@@ -151,6 +159,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 ],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
     ]

@@ -7,8 +7,10 @@
 //! and every reader see plain numbers) and written again whenever the
 //! shape or the phaser changes ([`Show::reshape_all`]).
 
+use crate::attribute::Attribute;
 use crate::model::{Phaser, PhaserDirection, PhaserStep, Show, StepField};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub type ShapeId = u32;
 
@@ -20,6 +22,14 @@ pub struct ShapeStep {
     pub transition: f32,
     pub accel: f32,
     pub decel: f32,
+    /// Offset per attribute at this step, around where the fixtures stand,
+    /// for a shape that brings its own movement (Circle); empty = curve
+    /// only. Copied into the phaser when the shape is called.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<Attribute, f32>,
+    /// Accel / Decel per attribute that go with `values`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ease: BTreeMap<Attribute, [f32; 2]>,
 }
 
 /// MA3 Shape.
@@ -49,6 +59,13 @@ pub struct Shape {
     /// diamond).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sine: bool,
+    /// Calling the shape rolls new step values each time (Random).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub random: bool,
+    /// MA3 Lock: refuses changes, Delete, Move and being copied over until
+    /// it is unlocked. The standard shapes come locked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lock: bool,
 }
 
 /// MA3 curve presets of a shape step: (name, accel, decel, transition).
@@ -67,6 +84,24 @@ fn st(width: f32, transition: f32, accel: f32, decel: f32) -> ShapeStep {
         transition,
         accel,
         decel,
+        values: BTreeMap::new(),
+        ease: BTreeMap::new(),
+    }
+}
+
+/// Steps on Pan / Tilt: (pan, tilt, pan ease, tilt ease) per step.
+fn pan_tilt(id: ShapeId, name: &str, soft: f32, pts: &[(f32, f32, [f32; 2], [f32; 2])]) -> Shape {
+    let steps = pts
+        .iter()
+        .map(|&(p, t, pe, te)| ShapeStep {
+            values: BTreeMap::from([(Attribute::Pan, p), (Attribute::Tilt, t)]),
+            ease: BTreeMap::from([(Attribute::Pan, pe), (Attribute::Tilt, te)]),
+            ..st(1.0, 1.0, soft, soft)
+        })
+        .collect();
+    Shape {
+        attributes: vec![Attribute::Pan, Attribute::Tilt],
+        ..shape(id, name, steps)
     }
 }
 
@@ -82,21 +117,80 @@ fn shape(id: ShapeId, name: &str, steps: Vec<ShapeStep>) -> Shape {
         nshot: None,
         direction: None,
         sine: false,
+        random: false,
+        lock: false,
     }
 }
 
-/// The shapes a new show starts with (MA3 ships predefined ones too).
+/// The shapes a new show starts with, locked (as MA3's predefined ones).
 pub fn builtin_shapes() -> Vec<Shape> {
-    use crate::attribute::Attribute;
-    let mut circle = shape(12, "Circle P/T", vec![st(1.0, 1.0, -1.0, -1.0); 4]);
-    circle.attributes = vec![Attribute::Pan, Attribute::Tilt];
+    let mut list = standard_shapes();
+    list.iter_mut().for_each(|s| s.lock = true);
+    list
+}
+
+/// Current [`Show::shape_set`].
+pub const SHAPE_SET: u8 = 1;
+
+fn standard_shapes() -> Vec<Shape> {
+    use crate::model::SINE_EASE as S;
+    let (go, turn) = ([S, S], [-1.0, -1.0]);
+    let r = 0.1;
+    // Eased as a sine per attribute (`sine`), which is what makes it round.
+    let mut circle = pan_tilt(
+        12,
+        "Circle",
+        -1.0,
+        &[
+            (0.0, r, turn, turn),
+            (r, 0.0, turn, turn),
+            (0.0, -r, turn, turn),
+            (-r, 0.0, turn, turn),
+        ],
+    );
+    circle.steps.iter_mut().for_each(|s| s.ease.clear());
     circle.sine = true;
+    let (d, o, i) = (
+        r * std::f32::consts::FRAC_1_SQRT_2,
+        [0.8961, -0.2146],
+        [-0.2146, 0.8961],
+    );
+    let (mid, h) = ([0.1107, 0.1107], r / 2.0);
+    let eight = pan_tilt(
+        13,
+        "Figure 8",
+        -1.0,
+        &[
+            (0.0, 0.0, mid, go),
+            (d, h, o, turn),
+            (r, 0.0, turn, go),
+            (d, -h, i, turn),
+            (0.0, 0.0, mid, go),
+            (-d, h, o, turn),
+            (-r, 0.0, turn, go),
+            (-d, -h, i, turn),
+        ],
+    );
+    let lin = [0.0, 0.0];
+    let square = pan_tilt(
+        14,
+        "Rectangle",
+        0.0,
+        &[
+            (-r, r, lin, lin),
+            (r, r, lin, lin),
+            (r, -r, lin, lin),
+            (-r, -r, lin, lin),
+        ],
+    );
+    let mut random = shape(15, "Random", vec![st(1.0, 1.0, -1.0, -1.0); 8]);
     let mut bounce = shape(
         10,
         "Bounce",
         vec![st(1.0, 1.0, -1.0, 2.0), st(1.0, 1.0, 2.0, -1.0)],
     );
     bounce.direction = Some(PhaserDirection::Forward);
+    random.random = true;
     vec![
         shape(1, "Linear", vec![st(1.0, 1.0, 0.0, 0.0); 2]),
         shape(2, "Sine", vec![st(1.0, 1.0, -1.0, -1.0); 2]),
@@ -127,6 +221,9 @@ pub fn builtin_shapes() -> Vec<Shape> {
             vec![st(1.0, 0.6, 0.0, -1.0), st(1.0, 0.0, 0.0, 0.0)],
         ),
         circle,
+        eight,
+        square,
+        random,
     ]
 }
 
@@ -136,8 +233,16 @@ pub fn apply_shape(p: &mut Phaser, s: &Shape) {
     if s.steps.is_empty() {
         return;
     }
+    let n = s.steps.len();
+    // The steps fill the phaser's Measure (MA3 Adaptive Width), unless the
+    // shape brings a Measure of its own.
+    let sum: f32 = (0..p.steps.len()).map(|i| s.steps[i % n].width).sum();
+    let k = match p.measure {
+        Some(m) if s.measure.is_none() && m > 0.0 && sum > 0.0 => m / sum,
+        _ => 1.0,
+    };
     for (i, step) in p.steps.iter_mut().enumerate() {
-        fill(step, &s.steps[i % s.steps.len()]);
+        fill(step, &s.steps[i % n], k);
     }
     if s.sine {
         sine_ease(p);
@@ -180,9 +285,9 @@ fn sine_ease(p: &mut Phaser) {
     }
 }
 
-fn fill(step: &mut PhaserStep, ss: &ShapeStep) {
+fn fill(step: &mut PhaserStep, ss: &ShapeStep, wide: f32) {
     if !step.own.contains(&StepField::Width) {
-        step.width = Some(ss.width.max(0.0));
+        step.width = Some(ss.width.max(0.0) * wide);
     }
     if !step.own.contains(&StepField::Transition) {
         step.transition = Some(ss.transition.clamp(0.0, 1.0));
@@ -251,6 +356,51 @@ pub fn shape_from(p: &Phaser, id: ShapeId, name: &str) -> Shape {
 }
 
 impl Show {
+    /// Shows saved before Forms moved into the Shapes pool (28 Dec 2026):
+    /// standard shapes nobody changed take today's version and its lock, the
+    /// new ones go on their own number or, if that is taken, after the last
+    /// shape. Changed and deleted shapes stay as they are.
+    pub(crate) fn migrate_shapes(&mut self) {
+        if self.shape_set >= SHAPE_SET {
+            return;
+        }
+        self.shape_set = SHAPE_SET;
+        for new in builtin_shapes() {
+            let old_name = if new.id == 12 {
+                "Circle P/T"
+            } else {
+                &new.name
+            };
+            let slot = self.shapes.iter().position(|s| s.id == new.id);
+            match slot {
+                Some(i) if new.id <= 12 => {
+                    let old = &self.shapes[i];
+                    let curves = |s: &Shape| -> Vec<[f32; 4]> {
+                        let step = |x: &ShapeStep| [x.width, x.transition, x.accel, x.decel];
+                        s.steps.iter().map(step).collect()
+                    };
+                    let untouched = old.name == old_name
+                        && curves(old) == curves(&new)
+                        && (old.bpm, old.phase, old.measure, old.nshot, old.direction)
+                            == (new.bpm, new.phase, new.measure, new.nshot, new.direction);
+                    if untouched {
+                        self.shapes[i] = new;
+                    } else if old.name == "Circle P/T" {
+                        // Before `sine` it drew a diamond.
+                        self.shapes[i].sine = true;
+                    }
+                }
+                None if new.id <= 12 => {}
+                Some(_) => {
+                    let id = self.shapes.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+                    self.shapes.push(Shape { id, ..new });
+                }
+                None => self.shapes.push(new),
+            }
+        }
+        self.shapes.sort_by_key(|s| s.id);
+    }
+
     pub fn shape(&self, id: ShapeId) -> Option<&Shape> {
         self.shapes.iter().find(|s| s.id == id)
     }

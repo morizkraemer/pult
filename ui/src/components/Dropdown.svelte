@@ -64,9 +64,9 @@
     {:else if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
     {#each choices as c (c.words)}
       {#if tiles}
-      <button type="button" role="option" class="opt tt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}>{#if c.look}<Look look={c.look} below={14} />{/if}{#if c.pic}<span class="tp"><PresetPicture pic={c.pic} uid={'dd' + c.words} fill /></span>{:else if c.image}<span class="tp"><GoboDisc src={c.image} size={40} /></span>{:else if c.color}<span class="tp sw" style="background:{c.color}"></span>{/if}{#if numbers}<span class="m tn">{c.no}</span>{/if}<span class="tnm">{c.name || '—'}</span></button>
+      <button type="button" role="option" class="opt tt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}>{#if c.look}<Look look={c.look} below={14} />{/if}{#if c.edge?.length}<span class="edge">{#each c.edge as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.pic}<span class="tp"><PresetPicture pic={c.pic} uid={'dd' + c.words} fill /></span>{:else if c.image}<span class="tp"><GoboDisc src={c.image} size={40} /></span>{:else if c.color}<span class="tp sw" style="background:{c.color}"></span>{/if}{#if numbers}<span class="m tn">{c.no}</span>{/if}<span class="tnm">{c.name || '—'}</span></button>
       {:else}
-      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.pic}<span class="pp"><PresetPicture pic={c.pic} uid={'dl' + c.words} fill /></span>{:else if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.image}<GoboDisc src={c.image} size={26} />{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
+      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}>{#if c.edge?.length}<span class="edge">{#each c.edge as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}<span class="m n">{c.no}</span><span class="nm">{#if c.pic}<span class="pp"><PresetPicture pic={c.pic} uid={'dl' + c.words} fill /></span>{:else if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.image}<GoboDisc src={c.image} size={26} />{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
       {/if}
     {:else}<div class="dim none">{filter.trim() ? (ontype ? 'nothing matches · Enter takes it as typed' : 'nothing matches') : 'nothing stored yet'}</div>{/each}
   </div>
@@ -97,6 +97,15 @@
   .opt .dots { flex: none; display: flex; gap: 3px; }
   .opt .dots i { width: 7px; height: 7px; border-radius: 1px; }
   .opt .nt { flex: none; color: var(--dim); font-size: 11px; }
+  /* Coloured border, split when there are several: left on a row, on top of a tile. */
+  .opt { position: relative; }
+  .opt .edge { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; display: flex; flex-direction: column; }
+  .opt .edge i { flex: 1; }
+  .opt.tt .edge { right: 0; bottom: auto; width: auto; height: 3px; flex-direction: row; }
+  /* Inside the lit outline and the list cursor's white frame; a tile's number moves below it. */
+  .opt:global([data-cursor]) .edge { left: 2px; top: 2px; bottom: 2px; }
+  .opt.tt.on .edge, .opt.tt:global([data-cursor]) .edge { left: 2px; right: 2px; top: 2px; bottom: auto; }
+  .tt .edge ~ .tn { top: 6px; }
   .act .nm { color: var(--bright); }
   .none { padding: 8px; }
   .opt .pp { position: relative; flex: none; width: 24px; height: 24px; }

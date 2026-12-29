@@ -13,12 +13,12 @@ import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
 import { attributes, stripFixed, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
-import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
-import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
+import { hasValues, joins, linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
+import { dropAttributes, putShape, rotate, toLayered } from './phaserSteps';
 import { focus } from './focus.svelte';
 import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
-import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
+import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep, type Shape } from './types';
 import { expandSlots, mainOf } from './fixtureId';
 
 const SEND_MS = 80;
@@ -42,17 +42,38 @@ class PhaserEdit {
   #step = $state<number | null>(0);
   get step(): number | null { return this.#step; }
   set step(v: number | null) { this.#step = v; this.#extra = []; this.#syncStep(); }
+  /**
+   * The edited phaser runs in the programmer on the selection (or nothing is
+   * selected): the encoder bar's step bar is about this phaser too.
+   */
+  readonly linked: boolean = $derived.by(() => {
+    const show = engine.show, pr = engine.snap?.state.programmer;
+    if (!show || !pr || !this.ref) return false;
+    const sel = new Set(pr.selection.map((f) => String(mainOf(f))));
+    return pr.lines.some((l) => this.runs(l) && (!sel.size || lineFixtures(show, l).some((f) => sel.has(String(mainOf(f))))));
+  });
+  /** On the new, empty step past the last one (MA3 "3 / 2"): no step of the phaser is picked. */
+  readonly ghost: boolean = $derived.by(() => {
+    const n = this.phaser?.steps.length ?? 0;
+    return this.linked && this.#step !== null && n > 0 && this.#step >= n;
+  });
   /** MA3 links the editor's step bar and the encoder bar's: a step picked here is the programmer's step (BUGS 108). */
   #syncStep() {
     const r = this.ref, pr = engine.snap?.state.programmer;
-    if (!r || !('prog' in r) || !pr) return;
-    const all = this.#step === null;
-    if (all) { if (!pr.all_steps) engine.fire({ cmd: 'phaser_step', move: 'all' }); }
-    else if (pr.all_steps || (pr.phaser_step ?? 0) !== this.#step) engine.fire({ cmd: 'phaser_step', move: { goto: (this.#step ?? 0) + 1 } });
-    this.#seen = all ? 'all' : String(this.#step);
+    if (!r || !pr || !this.linked) return;
+    const want = this.#step === null ? 'all' : String(this.#step);
+    // What the engine has, or is about to have.
+    const has = this.#asked && performance.now() < this.#asked.until ? this.#asked.step : pr.all_steps ? 'all' : String(pr.phaser_step ?? 0);
+    this.#seen = this.#stepKey(r, want);
+    if (want === has) return;
+    engine.fire({ cmd: 'phaser_step', move: this.#step === null ? 'all' : { goto: this.#step + 1 } });
+    this.#asked = { step: want, until: performance.now() + HOLD_MS };
   }
-  /** Last programmer step seen ("all" or the index), so only a change made elsewhere moves the editor. */
+  #stepKey(r: PhaserRef, step: string) { return `${'prog' in r ? `p${r.prog}` : `s${r.preset}`}:${step}`; }
+  /** Last phaser and programmer step seen, so only a change made elsewhere (or another phaser) moves the editor. */
   #seen: string | null = null;
+  /** Step just sent: snapshots from before it arrived must not pull the editor back. */
+  #asked: { step: string; until: number } | null = null;
   /** MA3 2D view Values: the absolute and the relative layer drawn together; null = follow the phaser. */
   #both = $state<boolean | null>(null);
   /** Abs+Rel on the 2D pad: as chosen, else on when Pan / Tilt hold both layers (so neither is hidden). */
@@ -157,10 +178,17 @@ class PhaserEdit {
     if (p.from_preset != null) return `${p.name} · changed, not stored`;
     return p.name || 'new · not stored';
   });
+  /** Edit Preset is on for preset `id`, and it is not locked. */
+  #direct(id: number) { return this.#editPreset === id && !engine.show?.presets.find((x) => x.id === id)?.lock; }
+  /** The edited phaser is a locked preset (MA3 Lock). */
+  readonly locked: boolean = $derived.by(() => {
+    const r = this.ref;
+    return !!r && 'preset' in r && !!engine.show?.presets.find((x) => x.id === r.preset)?.lock;
+  });
   /** True while the editor edits a preset directly (opened with Edit Preset). */
   readonly editing: boolean = $derived.by(() => {
     const r = this.chosen;
-    return !!r && 'preset' in r && this.#editPreset === r.preset && sameRef(this.ref, r);
+    return !!r && 'preset' in r && this.#direct(r.preset) && sameRef(this.ref, r);
   });
   /**
    * True if edits can't go anywhere: a preset picked in the pool that does
@@ -171,7 +199,6 @@ class PhaserEdit {
     if (!r || 'prog' in r || this.editing) return false;
     return !this.programmerLines.some((x) => sameRef(x.ref, r));
   });
-  /** True if `l` runs the edited phaser. */
   /**
    * Time for the live preview of `attr` so it runs in step with the output:
    * the engine's clock of the edited phaser (cycles now, from the snapshot)
@@ -179,17 +206,26 @@ class PhaserEdit {
    * (the browser clock) when the phaser does not run in the programmer.
    */
   previewTime(attr: string, local: number, speed: number): number {
+    const c = this.#clock(attr), own = this.phaser ? rate(this.phaser, speed, attr) : 0;
+    return c && own > 0 ? c.cycles / own : local;
+  }
+  /** Cycles `attr` ran since its phaser started, for NShot; undefined when it does not run in the programmer. */
+  previewShot(attr: string): number | undefined { return this.#clock(attr)?.shot; }
+  /** The engine's clock of `attr` in the edited phaser: cycles now, and cycles since its start. */
+  #clock(attr: string): { cycles: number; shot?: number } | null {
     const p = this.phaser, r = this.ref, now = engine.engineNow();
     const clocks = (engine.snap as unknown as { clocks?: Record<string, [number, number]> } | null)?.clocks;
-    if (!p || !r || now === null || !clocks) return local;
+    if (!p || !r || now === null || !clocks) return null;
     const line = 'prog' in r ? `p${r.prog}` : `s${r.preset}`;
     const c = clocks[p.layers?.[attr]?.bpm != null ? `${line}/${attr}` : line];
-    const own = rate(p, speed, attr);
-    if (!c || own <= 0) return local;
-    const [cycles, perSec] = c;
-    return (cycles + (now - engine.snap!.time) * perSec) / own;
+    if (!c) return null;
+    const [cycles, perSec] = c, t0 = engine.snap!.state.programmer.phaser_started?.[line];
+    const shot = t0 === undefined ? undefined : Math.max(0, now - t0) * perSec;
+    // Sync off: the cycle itself counts from the start (render.rs).
+    return { cycles: p.sync === false && shot !== undefined ? shot : cycles + (now - engine.snap!.time) * perSec, shot };
   }
 
+  /** True if `l` runs the edited phaser. */
   runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
     if (!r) return false;
     return 'prog' in r ? 'phaser' in l.content && l.content.phaser.id === r.prog : 'preset' in l.content && l.content.preset === r.preset;
@@ -232,23 +268,29 @@ class PhaserEdit {
           }
           // A preset picked on purpose stays (the editor's own pool calls it too).
           const c = this.chosen;
-          if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#step = 0; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
+          if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
           const attrs = attributes(fresh.phaser);
           if (!attrs.some((a) => this.featureGroup.attributes.includes(a)) && attrs.length) this.onFeature?.(groupOf(attrs[0]));
           if (this.chosenAttr && !attrs.includes(this.chosenAttr)) this.chosenAttr = null;
         });
       });
-      // The encoder bar's step bar moved (‹ › All, Step n): the editor follows.
-      $effect(() => {
-        const pr = engine.snap?.state.programmer, r = this.ref;
-        if (!pr || !r || !('prog' in r)) return;
-        const now = pr.all_steps ? 'all' : String(pr.phaser_step ?? 0);
-        if (now === this.#seen) return;
-        this.#seen = now;
-        this.#step = pr.all_steps ? null : (pr.phaser_step ?? 0);
-        this.#extra = [];
-      });
+      $effect(() => this.followBar());
     });
+  }
+
+  /** The encoder bar's step bar moved (‹ › All, Step n, a new selection): the editor follows. */
+  followBar() {
+    const pr = engine.snap?.state.programmer, r = this.ref;
+    if (!pr || !r || !this.linked) return;
+    const step = pr.all_steps ? 'all' : String(pr.phaser_step ?? 0), now = this.#stepKey(r, step);
+    if (this.#asked) {
+      if (step !== this.#asked.step && performance.now() < this.#asked.until) return;
+      this.#asked = null;
+    }
+    if (now === this.#seen) return;
+    this.#seen = now;
+    this.#step = pr.all_steps ? null : (pr.phaser_step ?? 0);
+    this.#extra = [];
   }
 
   /**
@@ -314,42 +356,59 @@ class PhaserEdit {
   }
 
   /**
-   * Starts a new phaser drawn by `f` (Forms pool with no phaser for the
-   * feature group). The form goes onto the picked attribute: the focused
-   * encoder if it belongs to the feature group, else the attributes with
-   * programmer values (MA3: what is active), else Pan + Tilt for 2D forms
-   * and Pan alone for the others on Position, the group's first attribute
-   * elsewhere. Built whole and sent once, so nothing waits on a snapshot.
+   * MA3 Shapes pool: calls a shape. One that brings its own movement
+   * (Circle) goes onto its attributes for the selection, whatever feature
+   * group is open. A curve links to the feature group's phaser; with none
+   * running (MA3 does nothing then) it starts two steps on the picked
+   * attribute: the focused encoder, else the attributes with programmer
+   * values, else the feature group's first. False = nothing to call it on.
    */
-  async startForm(f: Form): Promise<number> {
-    const feat = this.featureGroup.attributes;
-    const fid = focus.cur?.id ?? '';
-    const focused = fid.startsWith('enc:') ? fid.slice(4) : '';
-    const pos = feat.includes('Pan') && feat.includes('Tilt');
-    let attrs = feat.includes(focused) ? [focused] : this.#touched();
-    if (pos && PAN_TILT_FORMS.includes(f)) attrs = ['Pan', 'Tilt'];
-    if (!attrs.length) attrs = pos ? (['Rectangle', 'Random'].includes(f) ? ['Pan', 'Tilt'] : ['Pan']) : [feat[0] ?? 'Dimmer'];
-    // Position: relative around where the fixtures point, 20 BPM, a 4-beat
-    // cycle (the MA3 circle's 12 s). Else an absolute wave, a beat a cycle.
-    const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    const [lo, hi] = defaultSwing(attrs[0], rel);
-    // MA3 has one phaser in the programmer: a programmer phaser already on
-    // the selection (e.g. Dimmer steps) takes the form, on its own timing.
-    // Its other attributes are read again at the form's step starts.
-    const own = this.#selectionPhaser();
-    if (own !== null) {
-      this.chosen = { prog: own };
+  async callShape(sh: Shape): Promise<boolean> {
+    const own = hasValues(sh), feat = this.featureGroup.attributes;
+    const editsPreset = this.ref !== null && 'preset' in this.ref && this.chosen !== null;
+    const running = !!this.phaser && (this.hasFeaturePhaser || editsPreset);
+    const curve = !own && !sh.random;
+    if (running && curve) {
+      const mine = this.attrs.filter((a) => feat.includes(a));
+      this.update((q) => linkShape(q, sh, mine.length ? mine : undefined));
+      this.flush();
+      return true;
+    }
+    if (!running && !engine.snap?.state.programmer.selection.length) return false;
+    const fid = focus.cur?.id ?? '', focused = fid.startsWith('enc:') ? fid.slice(4) : '';
+    const pos = (a: string) => a === 'Pan' || a === 'Tilt';
+    let attrs: string[];
+    if (own) attrs = sh.attributes ?? [];
+    else if (running) attrs = this.attrs.filter((a) => feat.includes(a) && this.on(a));
+    else attrs = feat.includes(focused) ? [focused] : this.#touched();
+    if (!attrs.length) attrs = sh.random && feat.includes('Pan') ? ['Pan', 'Tilt'] : [feat[0] ?? 'Dimmer'];
+    const moving = attrs.filter((a) => running && this.attrs.includes(a));
+    // Position moves around where the fixtures point, unless it already runs absolute.
+    const rel = moving.length ? this.relOf(moving[0]) : attrs.every(pos);
+    // MA3 has one phaser in the programmer: one already on the selection
+    // takes the shape, unless the shared steps would bend what else it moves.
+    const join = running ? null : this.#selectionPhaser();
+    const target = running ? this.phaser : join === null ? null : this.programmerLines.find((x) => 'prog' in x.ref && x.ref.prog === join)?.phaser;
+    if (!target || !joins(target, sh, attrs)) {
+      if (moving.length) { this.update((q) => dropAttributes(q, attrs)); this.flush(); }
+      const [lo, hi] = defaultSwing(attrs[0], rel);
+      const base: Phaser = rel ? circle(0, '') : wave(0, '', attrs[0], lo, hi);
+      base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1 }));
+      // Position: the MA3 circle's 12 s a cycle; anything else a beat.
+      base.measure = rel ? 4 : 1;
+      putShape(base, sh, attrs, rel);
+      await this.#apply(base, attrs[0]);
+      return true;
+    }
+    if (join !== null) {
+      this.chosen = { prog: join };
       this.#layer = null; this.#view = null; this.#both = null;
       this.chosenAttr = attrs[0];
-      this.update((q) => { if (!rel) toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel, (hi - lo) / 2); });
-      this.flush();
-      this.step = 0;
-      return own;
     }
-    const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
-    base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1, ...(rel ? { width: 2 } : {}) }));
-    applyForm(base, f, attrs, rel);
-    return this.#apply(base, attrs[0]);
+    this.update((q) => putShape(q, sh, attrs, rel));
+    this.flush();
+    this.step = 0;
+    return true;
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
@@ -448,6 +507,7 @@ class PhaserEdit {
   /** True if step `i` is picked (All, the current step, or one tapped on with it). */
   picked(i: number): boolean {
     const s = this.selStep;
+    if (this.ghost) return false;
     return s === null || s === i || this.#extra.includes(i);
   }
   /** Picked steps in order (every step with All). */
@@ -460,9 +520,9 @@ class PhaserEdit {
   /** MA3 step bar tap: toggles step `i` (the last picked step stays). */
   togglePick(i: number) {
     const s = this.selStep;
-    if (s === null) { this.step = i; return; }
+    if (s === null || this.ghost) { this.step = i; return; }
     if (i === s) {
-      if (this.#extra.length) { const [next, ...rest] = this.#extra; this.#step = next; this.#extra = rest; }
+      if (this.#extra.length) { const [next, ...rest] = this.#extra; this.step = next; this.#extra = rest; }
       return;
     }
     this.#extra = this.#extra.includes(i) ? this.#extra.filter((x) => x !== i) : [...this.#extra, i];
@@ -592,6 +652,7 @@ class PhaserEdit {
   stepBy(d: number) {
     const n = this.phaser?.steps.length ?? 0;
     if (!n) return;
+    if (this.ghost) { this.step = d > 0 ? 0 : n - 1; return; }
     this.step = (((this.selStep ?? (d > 0 ? -1 : 0)) + d) % n + n) % n;
   }
 
@@ -733,7 +794,7 @@ class PhaserEdit {
     const r = l.ref;
     if ('prog' in r) {
       engine.send({ cmd: 'edit_programmer_phaser', phaser }).catch((e) => console.warn('edit_programmer_phaser', e.message));
-    } else if (this.#editPreset === r.preset) {
+    } else if (this.#direct(r.preset)) {
       // Edit Preset: the preset itself changes (MA3 edit mode).
       const pr = engine.show?.presets.find((p) => p.id === r.preset);
       if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), content: phaser } }).catch((e) => console.warn('put_preset', e.message));
@@ -793,29 +854,6 @@ class PhaserEdit {
   }
   /** Adds a point after the selected step in the absolute or relative layer (2D tool row). */
   addPoint(rel: boolean) { this.#layer = rel ? 'rel' : 'abs'; this.addStep(); }
-  /** MA3 Forms: new steps for the edited attributes in the edited layer. */
-  form(f: Form) {
-    // 2D: Circle / Figure 8 draw on Pan + Tilt; other forms only go onto
-    // the axes the phaser moves (MA3: a generic shape lands on the active
-    // attributes), so Sine on a Pan-only phaser stays Pan only.
-    const moved = ['Pan', 'Tilt'].filter((a) => this.attrs.includes(a));
-    const twoD = PAN_TILT_FORMS.includes(f) || !moved.length ? ['Pan', 'Tilt'] : moved;
-    // 1D: only the encoder bar's feature group (a Sine picked on Position
-    // must not reshape the Dimmer steps of the same phaser), and 2D forms
-    // always go onto Pan + Tilt.
-    const feat = this.featureGroup.attributes;
-    const inFeat = this.attrs.filter((a) => feat.includes(a));
-    const oneD = inFeat.length ? inFeat : [this.attr];
-    const pick = this.view === '2d' || PAN_TILT_FORMS.includes(f) ? twoD : this.view === 'curve' ? oneD : [this.attr];
-    const attrs = pick.filter((a) => this.on(a));
-    if (!attrs.length) return;
-    // The layer those attributes run in (a dimmer absolute, a position relative).
-    const moving = attrs.filter((a) => this.attrs.includes(a));
-    const rel = this.view === '2d' ? this.relative : moving.length ? this.relOf(moving[0]) : attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    // New steps with their own curves: a linked shape would write over them.
-    this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });
-    this.step = 0;
-  }
   /** Rotates the Pan/Tilt shape of the edited layer. */
   rotateBy(deg: number) { const rel = this.relative; this.update((q) => rotate(q, deg, rel)); }
   /** Accel / Decel of `a` at step `i` (per attribute if the step has one). */
@@ -989,14 +1027,6 @@ class PhaserEdit {
   }
   /** The shape the edited phaser is linked to, if any. */
   readonly shape = $derived.by(() => shapeOf(engine.show, this.phaser?.shape));
-  /** MA3: calling a shape links the edited phaser to it (hand-set curves are replaced). */
-  linkShape(id: number) {
-    const sh = shapeOf(engine.show, id);
-    if (!sh) return false;
-    this.update((q) => linkShape(q, sh));
-    this.flush();
-    return true;
-  }
   /** Drops what was set by hand in a linked phaser (MA3 Reset to shape). */
   resetToShape() {
     const sh = this.shape;
@@ -1076,7 +1106,7 @@ class PhaserEdit {
   }
   deleteStep() {
     const p = this.phaser, i = this.selStep;
-    if (!p || i === null || p.steps.length <= 1) return;
+    if (!p || i === null || this.ghost || p.steps.length <= 1) return;
     this.update((q) => {
       const h = i > 0 ? i - 1 : 1;
       const w = stepWidth(q, h) + stepWidth(q, i);
@@ -1180,13 +1210,6 @@ class PhaserEdit {
   }
 }
 
-const round3 = (v: number) => Math.round(v * 1000) / 1000;
-/** Turns a relative-mode phaser into an absolute one whose steps keep their values in the relative layer. */
-function toLayered(q: Phaser) {
-  if (q.mode !== 'relative') return;
-  for (const s of q.steps) { s.relative = { ...s.values, ...(s.relative ?? {}) }; s.values = {}; }
-  q.mode = 'absolute';
-}
 /** Writes `a` at step `i` in the absolute or relative layer (MA3: one step can hold both). */
 function putLayer(q: Phaser, i: number, a: string, rel: boolean, v: number) {
   const s = q.steps[i];
@@ -1223,3 +1246,5 @@ function defaultSwing(a: string, relative: boolean): [number, number] {
 }
 
 export const phaserEdit = new PhaserEdit();
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;

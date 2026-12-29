@@ -14,8 +14,8 @@
 //!   gave then, each with the preset's live value, or the value it had
 //!   when cooked if the preset no longer gives that key.
 //!
-//! "Better" than MA3: when a change to an ingredient (group members or
-//! order, attributes added to or removed from a used preset, a fixture
+//! "Better" than MA3: when a change to an ingredient (group members,
+//! their order or grid, attributes added to or removed from a used preset, a fixture
 //! re-patched to another type) means a cooked line no longer matches its
 //! recipe, [`Show::refresh_cooked`] lists those cues as [`StaleCue`]s so
 //! the console can ask which ones to update ([`Show::update_cooked`])
@@ -31,7 +31,10 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{AttributeValues, CueLine, LineContent, PresetId, SequenceId, Show, Target};
+use crate::matricks::Matricks;
+use crate::model::{
+    AttributeValues, CueLine, GridPos, LineContent, PresetId, SequenceId, Show, Target,
+};
 use crate::{Attribute, FixtureId};
 
 /// What a recipe line was cooked into.
@@ -44,6 +47,10 @@ pub struct Cooked {
     /// The fixtures the line plays, in order (line MAtricks spread over
     /// these).
     pub fixtures: Vec<FixtureId>,
+    /// The group's selection grid then, same order as `fixtures`; empty =
+    /// one row. Line MAtricks count along it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grid: Vec<GridPos>,
     /// Static preset lines: the keys the preset gave when cooked, with
     /// the value each had then. Only these keys play; the value comes from
     /// the preset while it still gives the key, else from here.
@@ -67,6 +74,9 @@ pub enum StaleReason {
     /// The target's fixtures changed (group members, their order, or a
     /// group deleted).
     Fixtures,
+    /// The group's selection grid changed and the line's MAtricks spread
+    /// differently over it.
+    Grid,
     /// The keys the preset gives changed (attributes added to or removed
     /// from the preset, a fixture re-patched to another type).
     PresetKeys,
@@ -91,6 +101,22 @@ pub struct StaleCue {
     /// that was told "Keep" knows to ask again.
     #[serde(default)]
     pub change: String,
+}
+
+impl Cooked {
+    /// Drops units that are gone.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        let mut kept = self.fixtures.iter().map(|f| !gone(f));
+        self.grid.retain(|_| kept.next().unwrap_or(false));
+        self.fixtures.retain(|f| !gone(f));
+        if let Some(v) = &mut self.values {
+            v.retain(|f, _| !gone(f));
+        }
+        if let Target::Fixtures(fs) = &mut self.from.target {
+            fs.retain(|f| !gone(f));
+        }
+        self.from.except.retain(|f, _| !gone(f));
+    }
 }
 
 impl CueLine {
@@ -154,11 +180,36 @@ pub fn cook(show: &Show, line: &CueLine) -> Option<Cooked> {
         }
         _ => None,
     };
+    let grid = group_grid(show, &line.target, &fixtures);
     Some(Cooked {
         from: line.cooked_from(),
         fixtures,
+        grid,
         values,
     })
+}
+
+/// Selection grid cells of these fixtures of a target: the ones its group
+/// was stored with; empty = one row.
+fn group_grid(show: &Show, target: &Target, fixtures: &[FixtureId]) -> Vec<GridPos> {
+    let Target::Group(g) = target else {
+        return vec![];
+    };
+    let Some(g) = show.group(*g).filter(|g| g.grid.len() == g.fixtures.len()) else {
+        return vec![];
+    };
+    let at: BTreeMap<FixtureId, GridPos> = g.fixtures.iter().copied().zip(g.grid.clone()).collect();
+    let cells: Option<Vec<GridPos>> = fixtures.iter().map(|f| at.get(f).copied()).collect();
+    cells.unwrap_or_default()
+}
+
+/// Cells for MAtricks to count along: these, or one row of `n`.
+fn cells_of(grid: &[GridPos], n: usize) -> Vec<(i32, i32, i32)> {
+    if grid.len() == n && n > 0 {
+        grid.iter().map(|c| (c.x, c.y, c.z)).collect()
+    } else {
+        Matricks::row(n)
+    }
 }
 
 /// Do both give the same (fixture, attribute) keys?
@@ -194,6 +245,7 @@ fn keys_on<'a>(
 /// on stage; returns why it is still out of date (empty = it matches).
 fn refresh_line(show: &Show, line: &mut CueLine, fresh: Option<&Cooked>) -> BTreeSet<StaleReason> {
     let mut why = BTreeSet::new();
+    let matricks = line.line_matricks(show).map(|m| m.matricks);
     let (Some(fresh), Some(old)) = (fresh, line.cooked.as_mut()) else {
         // Never cooked, or no longer a recipe.
         line.cooked = fresh.cloned();
@@ -209,19 +261,18 @@ fn refresh_line(show: &Show, line: &mut CueLine, fresh: Option<&Cooked>) -> BTre
     }
     // Deleted fixtures can't play: they drop out without asking.
     if old.fixtures.iter().any(|f| show.unit(*f).is_none()) {
-        let gone: Vec<FixtureId> = old
-            .fixtures
-            .iter()
-            .filter(|f| show.unit(**f).is_none())
-            .copied()
-            .collect();
-        old.fixtures.retain(|f| !gone.contains(f));
-        if let Some(v) = &mut old.values {
-            v.retain(|f, _| !gone.contains(f) && !gone.contains(&f.main()));
-        }
+        old.forget_fixtures(&|f| show.unit(*f).is_none());
     }
     if old.fixtures != fresh.fixtures {
         why.insert(StaleReason::Fixtures);
+    } else if old.grid != fresh.grid {
+        let n = old.fixtures.len();
+        let spread = |c: &Cooked| matricks.as_ref().map(|m| m.places(&cells_of(&c.grid, n)));
+        if spread(old) == spread(fresh) {
+            old.grid = fresh.grid.clone();
+        } else {
+            why.insert(StaleReason::Grid);
+        }
     }
     if !same_keys(&old.values, &fresh.values) {
         // Keys that only come or go with the fixture change don't count
@@ -258,6 +309,18 @@ impl Show {
         }
     }
 
+    /// Where a line's fixtures ([`Self::line_targets`], same order) sit in
+    /// the selection grid its MAtricks count along.
+    pub fn line_cells(&self, line: &CueLine) -> Vec<(i32, i32, i32)> {
+        match line.cooked_now() {
+            Some(c) => cells_of(&c.grid, c.fixtures.len()),
+            None => {
+                let ids = self.resolve_target(&line.target);
+                cells_of(&group_grid(self, &line.target, &ids), ids.len())
+            }
+        }
+    }
+
     /// After any show change: cooks what can be cooked without changing
     /// the stage (see the module docs) and returns the cues whose cooked
     /// lines no longer match their recipes.
@@ -287,7 +350,7 @@ impl Show {
                     }
                     if let Some(f) = f.as_deref() {
                         use std::hash::Hash;
-                        (i, &f.fixtures).hash(&mut fp);
+                        (i, &f.fixtures, &f.grid).hash(&mut fp);
                         for (id, vs) in f.values.iter().flatten() {
                             (id, vs.keys().collect::<Vec<_>>()).hash(&mut fp);
                         }
@@ -298,7 +361,7 @@ impl Show {
                             sc.reasons.push(r);
                         }
                         match (r, &l.target, &l.content) {
-                            (StaleReason::Fixtures, Target::Group(g), _)
+                            (StaleReason::Fixtures | StaleReason::Grid, Target::Group(g), _)
                                 if !sc.groups.contains(g) =>
                             {
                                 sc.groups.push(*g)
@@ -367,7 +430,9 @@ impl Show {
                     // Remembered values alone (preset edits) are no update.
                     let same = match (&l.cooked, f.as_deref()) {
                         (Some(a), Some(b)) => {
-                            a.fixtures == b.fixtures && same_keys(&a.values, &b.values)
+                            a.fixtures == b.fixtures
+                                && a.grid == b.grid
+                                && same_keys(&a.values, &b.values)
                         }
                         _ => false,
                     };

@@ -22,8 +22,9 @@
   import { channelOf, degrees, rangeAt, valueText } from '../lib/channels';
   import { controller } from '../lib/controller.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
-  import { ALIGNS } from '../lib/matricks';
+  import { holdAction, swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
+  import { ALIGNS, TRANSITIONS } from '../lib/matricks';
+  import AlignBar from './AlignBar.svelte';
   import { toMatricks, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
@@ -34,6 +35,8 @@
   } from '../lib/steps';
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
+  import Icon from './Icon.svelte';
+  import { presetIcon } from '../lib/windowIcons';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -176,7 +179,7 @@
   }
   const READOUTS = { percent: '%', natural: 'Natural', dmx: 'DMX' } as const;
   const cycleReadout = () => (ui.readout = ui.readout === 'percent' ? 'natural' : ui.readout === 'natural' ? 'dmx' : 'percent');
-  const res = $derived(ui.resolution === 'fine' ? 0.1 : 1);
+  const res = $derived(ui.encoderScale);
   const toggleRes = () => (ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine');
 
   const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
@@ -265,13 +268,13 @@
       const n = measureTurn(d);
       if (!n) return;
       const beats = n * (ui.resolution === 'fine' ? 0.125 : 0.25);
-      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats });
+      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats, linked: attrs });
       return;
     }
     d *= res;
     for (const x of attrs) {
-      if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d });
-      else if (isPhaserLayer(layer)) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: d * (LAYER_SCALE[layer] ?? 1) });
+      if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d, linked: attrs });
+      else if (isPhaserLayer(layer)) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: d * (LAYER_SCALE[layer] ?? 1), linked: attrs });
     }
   }
   const nudge = (a: string) => (d: number) => turn(a, d);
@@ -409,7 +412,7 @@
     ({ id, label, text, turn: t, calc: () => (ui.echo = { text: `${label}: turn it; the calculator is for Absolute values`, error: false }) });
 
   // Channel function list (▾ on the function strip): jump to a range.
-  let pop = $state<{ kind: 'sel'; x: number; y: number } | null>(null);
+  let pop = $state<{ kind: 'sel' | 'align'; x: number; y: number } | null>(null);
   // Feature group ▾, layer ▾ (M and S sizes) and an encoder's function list open Pult's Dropdown.
   let dd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
   const openDd = (e: MouseEvent, k: string, make: () => PickSpec) => { menu = null; dd = { make, at: (e.currentTarget as HTMLElement).getBoundingClientRect(), k }; };
@@ -453,20 +456,25 @@
       apply: (x, thru) => engine.fire({ cmd: 'programmer_timing', delay, from: x, to: thru ?? x }),
     });
   }
-  const SECONDS = 5; // a full encoder turn (250 px) = 5 s
+  const SECONDS = 5; // a full encoder turn (250 px) = 5 s, times Coarse / Fine
   const timeNudge = (fan: boolean) => (d: number) =>
     engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS * res, fan });
 
   // ---- GridPos layer: the selection grid cell, turned in whole cells ----
   const grid = $derived(snap?.selection?.grid ?? []);
   const gridOf = (f: FixtureId) => grid.find((g) => g[0] === f);
-  let gridTurn = { x: 0, y: 0 };
-  const gridNudge = (axis: 'x' | 'y') => (d: number) => {
+  const GRID_AXES = [['x', 'Grid X', 'column'], ['y', 'Grid Y', 'row'], ['z', 'Grid Z', 'layer']] as const;
+  let gridTurn = { x: 0, y: 0, z: 0 };
+  const gridNudge = (axis: 'x' | 'y' | 'z') => (d: number) => {
     gridTurn[axis] += d;
     if (Math.abs(gridTurn[axis]) < 0.04) return;
     const step = Math.sign(gridTurn[axis]); gridTurn[axis] = 0;
     const act = new Set(activeSel.map(String));
-    const cells = grid.map(([f, x, y]) => ({ fixture: f, x: act.has(String(f)) && axis === 'x' ? Math.max(0, x + step) : x, y: act.has(String(f)) && axis === 'y' ? Math.max(0, y + step) : y }));
+    const cells = grid.map(([fixture, x, y, z]) => {
+      const c = { fixture, x, y, z: z ?? 0 };
+      if (act.has(String(fixture))) c[axis] = Math.max(0, c[axis] + step);
+      return c;
+    });
     engine.fire({ cmd: 'set_grid', cells });
   };
 
@@ -474,6 +482,8 @@
   const syncOn = $derived(!prog?.sync_off);
   const singleStep = $derived(!!prog?.single_step);
   const align = $derived(prog?.matricks?.align ?? 'off');
+  const curve = $derived(prog?.matricks?.align_transition ?? 'linear');
+  let alignAt: DOMRect | null = null;
   const cycleAlign = () => {
     const i = ALIGNS.findIndex((x) => x.id === align);
     engine.fire({ cmd: 'set_matricks', matricks: { ...toMatricks(prog?.matricks), align: ALIGNS[(i + 1) % ALIGNS.length].id } });
@@ -487,18 +497,18 @@
   const pctOf = (v: number) => `${v > 0 && pe.relative ? '+' : ''}${Math.round(v * 100)}`;
   const twoDEncs = $derived.by<TwoD[]>(() => {
     if (!pe.phaser || !pe.panTilt) return [];
-    const k = pe.pickedSteps, fine = ui.resolution === 'fine' ? 0.1 : 1, span = pe.relative ? pe.range : 1;
+    const k = pe.pickedSteps, span = pe.relative ? pe.range : 1;
     const avg = (a: string) => { const v = pe.valuesOf(a); return k.length ? k.reduce((s, i) => s + v[i], 0) / k.length : 0; };
     const after = () => pe.flush();
     const on = (fn: () => void) => { fn(); after(); };
     return [
-      { id: 'mx', name: 'MoveX', fn: '2D · Pan of the picked steps', text: pctOf(avg('Pan')), nudge: (d) => on(() => pe.moveBy(d * span * fine, 0)) },
-      { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * fine)) },
-      { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * fine))) },
-      { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * fine)) },
-      { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
-      { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * fine)) },
-      { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * fine))) },
+      { id: 'mx', name: 'MoveX', fn: '2D · Pan of the picked steps', text: pctOf(avg('Pan')), nudge: (d) => on(() => pe.moveBy(d * span * res, 0)) },
+      { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * res)) },
+      { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * res))) },
+      { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * res)) },
+      { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.ghost ? `${pe.phaser!.steps.length + 1} / ${pe.phaser!.steps.length}` : pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
+      { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * res)) },
+      { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * res))) },
     ];
   });
   // Select Step: one notch per 1/12 turn.
@@ -531,7 +541,7 @@
   $effect(() => {
     const fns = timeLayer
       ? [timeNudge(false), timeNudge(true)]
-      : layer === 'gridpos' ? [gridNudge('x'), gridNudge('y')]
+      : layer === 'gridpos' ? GRID_AXES.slice(0, PER_PAGE).map(([a]) => gridNudge(a))
       : twoD ? twoDShown.map((t) => t.nudge)
         : shownAttrs.map((a) => nudge(a));
     if (inWindow && screens.screen.bars.encoderBar) return;
@@ -558,7 +568,7 @@
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
     {@const ks = groupKinds(g)}
     <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}"
-      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><span class="fi"><Icon n={presetIcon(g.kind)} size={20} />{g.name}</span>{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
 {#snippet groupButtons()}
@@ -574,11 +584,16 @@
 {/snippet}
 {#snippet stepBlock(withAll: boolean)}
   <div class="steps">
-    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}>‹</button>
+    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}><Icon n="left" /></button>
     <button type="button" class="step m cur" class:held={ui.stepHeld} class:ghost={sb.ghost} title="Tap: hold Step (presets fill one step each). Hold: step menu" use:swipeTile={() => stepTarget} onclick={toggleStepHeld}>{sb.text}</button>
-    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}>›</button>
+    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}><Icon n="right" /></button>
     {#if withAll}<button type="button" class="step" class:on={sb.all} onclick={() => moveStep('all')}>All</button>{/if}
   </div>
+{/snippet}
+{#snippet alignKey()}
+  <!-- MA3: hold opens the modes and transitions. Lit while on, as turning another attribute switches it off. -->
+  <button type="button" class="set" class:on={align !== 'off'} title="MA3 Align across the selection: tap for the next mode, hold for all" aria-haspopup="dialog" onclick={cycleAlign}
+    onpointerdown={(e) => (alignAt = e.currentTarget.getBoundingClientRect())} use:holdAction={() => alignAt && (pop = { kind: 'align', x: alignAt.left, y: alignAt.top })}><span class="n">ALIGN</span><span>{alignSym}{curve === 'linear' ? '' : ` ${TRANSITIONS.find((t) => t.id === curve)?.sym}`}</span></button>
 {/snippet}
 {#snippet settings(vertical: boolean)}
   <button type="button" class="set sync" class:on={syncOn} class:tall={vertical} title="MA3 Sync: programmer phasers share one clock" onclick={() => engine.fire({ cmd: 'programmer_sync', on: !syncOn })}>Sync</button>
@@ -589,11 +604,11 @@
       <button type="button" class="set" title="MA3 Readout: percent, natural units, DMX" onclick={cycleReadout}><span class="n">READOUT</span>{READOUTS[ui.readout]}</button>
       <button type="button" class="set" class:on={ui.resolution === 'fine'} title="Resolution: Coarse / Fine" onclick={toggleRes}><span class="n">RES</span>{ui.resolution === 'fine' ? 'Fine' : 'Coarse'}</button>
     </div>
-    <button type="button" class="set" title="MA3 Align across the selection" onclick={cycleAlign}><span class="n">ALIGN</span>{alignSym}</button>
+    {@render alignKey()}
   {:else}
     <button type="button" class="set" title="MA3 Readout: percent, natural units, DMX" onclick={cycleReadout}><span class="n">READOUT</span>{READOUTS[ui.readout]}</button>
     <button type="button" class="set" class:on={ui.resolution === 'fine'} title="Resolution: Coarse / Fine" onclick={toggleRes}><span class="n">RES</span>{ui.resolution === 'fine' ? 'Fine' : 'Coarse'}</button>
-    <button type="button" class="set" title="MA3 Align across the selection" onclick={cycleAlign}><span class="n">ALIGN</span>{alignSym}</button>
+    {@render alignKey()}
   {/if}
   {#if !vertical}<button type="button" class="set" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>{/if}
 {/snippet}
@@ -610,7 +625,7 @@
 {#snippet encoderRow()}
   {#if layoutEnc.title}
     {#each layoutEnc.encs as t, i (t.id)}
-      <Encoder turned={turned(i)} focused={focus.is(`lay:${t.id}`)} onTap={() => focus.set(plainFocus(`lay:${t.id}`, t.name, () => layoutEnc.encs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color="#c9a227" onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+      <Encoder turned={turned(i)} focused={focus.is(`lay:${t.id}`)} onTap={() => focus.set(plainFocus(`lay:${t.id}`, t.name, () => layoutEnc.encs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color="#c9a227" onNudge={t.nudge} scale={ui.encoderScale} />
     {/each}
   {:else if timeLayer}
     {#if !selection.length}
@@ -618,8 +633,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} fine={ui.resolution === 'fine'} />
-      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} fine={ui.resolution === 'fine'} />
+       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} scale={ui.encoderScale} />
+      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} scale={ui.encoderScale} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
@@ -630,7 +645,7 @@
       <div class="hint dim">2D Bar: open a Pan / Tilt phaser in the phaser editor (Position, Phaser) to shape it here.</div>
     {:else}
       {#each twoDShown as t, i (t.id)}
-        <Encoder turned={turned(i)} focused={focus.is(`2d:${t.id}`)} onTap={() => focus.set(plainFocus(`2d:${t.id}`, t.name, () => twoDEncs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color={lcolor} onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+        <Encoder turned={turned(i)} focused={focus.is(`2d:${t.id}`)} onTap={() => focus.set(plainFocus(`2d:${t.id}`, t.name, () => twoDEncs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color={lcolor} onNudge={t.nudge} scale={ui.encoderScale} />
       {/each}
       {#each Array(Math.max(0, PER_PAGE - twoDShown.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
     {/if}
@@ -639,8 +654,9 @@
       <div class="hint dim">Select fixtures to see their selection grid positions.</div>
     {:else}
       {@const g = gridOf(activeSel[0])}
-      <Encoder focused={focus.is('grid:x')} onTap={() => focus.set(plainFocus('grid:x', 'Grid X', () => String(gridOf(activeSel[0])?.[1] ?? '–'), gridNudge('x')))} name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} turned={turned(0)} />
-      <Encoder focused={focus.is('grid:y')} onTap={() => focus.set(plainFocus('grid:y', 'Grid Y', () => String(gridOf(activeSel[0])?.[2] ?? '–'), gridNudge('y')))} name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} turned={turned(1)} />
+      {#each GRID_AXES.slice(0, PER_PAGE) as [axis, name, what], i (axis)}
+        <Encoder focused={focus.is(`grid:${axis}`)} onTap={() => focus.set(plainFocus(`grid:${axis}`, name, () => String(gridOf(activeSel[0])?.[i + 1] ?? (gridOf(activeSel[0]) ? 0 : '–')), gridNudge(axis)))} {name} fn="GridPos · {what}" value={undefined} text={g ? String(g[i + 1] ?? 0) : '–'} active color={lcolor} onNudge={gridNudge(axis)} turned={turned(i)} />
+      {/each}
       <div class="hint dim tl">Selection grid position of the {activeSel.length === selection.length ? 'selection' : 'active fixtures'}: turn to move them a cell. MAtricks counts along it.</div>
     {/if}
   {:else if !selection.length}
@@ -651,7 +667,7 @@
     {#each encs as e, i (e.a)}
       <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => openDd(ev, 'fn', () => rangeSpec(e.a)) : undefined}
-        fine={ui.resolution === 'fine'} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
+        scale={ui.encoderScale} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
     {/each}
     {#each Array(Math.max(0, PER_PAGE - encs.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
   {/if}
@@ -670,7 +686,7 @@
         {#if twoD}<button type="button" class="set c pgb" onclick={() => (encPage = (twoDPage + 1) % twoDPages)}>2D Bar {twoDPage + 1} of {twoDPages}</button>{:else}<button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>{/if}
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
         <div class="grps">{@render groupButtons()}</div>
-        <span class="arw" aria-hidden="true">▸</span>
+        <span class="arw" aria-hidden="true"><Icon n="right" /></span>
         <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons()}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
         {@render stepBlock(true)}
       </div>
@@ -688,12 +704,12 @@
     </div>
   {:else}
     <div class="top">
-      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}>⚙</button>{/if}
-      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
-      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
+      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}><Icon n="settings" /></button>{/if}
+      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}><span class="fi"><Icon n={presetIcon(ui.featureGroup.kind)} size={20} />{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} <Icon n="down" /></span>{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} <Icon n="down" />{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
-      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
+      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}><Icon n="more" /></button>
     </div>
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
@@ -704,14 +720,18 @@
 {#if pop}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={() => (pop = null)}></div>
+  {#if pop.kind === 'align'}
+    <div class="popm al" style="left:{Math.max(0, Math.min(pop.x, innerWidth - 348))}px;bottom:{innerHeight - pop.y + 4}px" role="dialog" aria-label="Align"><AlignBar rows={2} /></div>
+  {:else}
   <div class="popm" style="left:{Math.min(pop.x, innerWidth - 230)}px;bottom:{innerHeight - pop.y + 4}px" role="menu">
       <div class="ph dim">Selection · {selText}</div>
       <div class="row3">
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}>‹ Prev</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}><Icon n="left" />Prev</button>
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next ›</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next<Icon n="right" /></button>
       </div>
   </div>
+  {/if}
 {/if}
 {#if dd}<PickDropdown at={dd.at} spec={dd.make} onclose={() => (dd = null)} />{/if}
 
@@ -762,6 +782,7 @@
   .lay { position: relative; }
   .ld { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 1px; }
   .fg { position: relative; }
+  .fi { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
   .mk { position: absolute; right: 3px; bottom: 3px; display: flex; gap: 2px; }
   .mk i { width: 6px; height: 6px; border-radius: 1px; display: block; }
   .lay.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
@@ -783,6 +804,7 @@
   .bar.sS .tl { display: none; }
   .chip { height: var(--chip-h); min-width: 30px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; flex: none; }
   .scrim { position: fixed; inset: 0; z-index: 30; }
+  .popm.al { width: 340px; height: 108px; padding: 4px; }
   .popm { position: fixed; z-index: 31; min-width: 220px; max-height: 50vh; overflow: auto; background: #171717; border: 1px solid #555; box-shadow: 0 8px 30px rgba(0, 0, 0, .7);
     padding: 3px; display: flex; flex-direction: column; gap: 2px; }
   .pi { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 1px solid #363636; background: #1f1f1f; color: #e6e6e6; border-radius: 2px; text-align: left; }

@@ -10,9 +10,10 @@
   import { CURVES, curveName } from '../lib/shapes';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { startDrag } from '../lib/drag';
-  import type { ShapeStep } from '../lib/types';
+  import type { StepField } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
   import { holdAction } from '../lib/swipey.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let rawW = $state(0), rawH = $state(0);
   // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
@@ -71,7 +72,7 @@
 
   // ---- sheet
   const pct = (v: number) => Math.round(v * 100);
-  function cell(i: number, k: keyof ShapeStep, text: string) {
+  function cell(i: number, k: StepField, text: string) {
     const n = parseFloat(text);
     if (!Number.isFinite(n)) return;
     se.setField(i, k, n / 100);
@@ -140,10 +141,11 @@
 
 <div class="se {mode}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="sub">
-    <button type="button" class="chip" aria-label="Previous shape" onclick={() => se.cycle(-1)}>◀</button>
+    <button type="button" class="chip" aria-label="Previous shape" onclick={() => se.cycle(-1)}><Icon n="left" /></button>
     <b class="nm">{sh ? `${sh.id} ${sh.name}` : 'No shape'}</b>
-    <button type="button" class="chip" aria-label="Next shape" onclick={() => se.cycle(1)}>▶</button>
+    <button type="button" class="chip" aria-label="Next shape" onclick={() => se.cycle(1)}><Icon n="right" /></button>
     {#if mode !== 'small' && sh}<span class="dim">{sh.steps.length} steps · {usedBy}</span>{/if}
+    {#if sh?.lock}<button type="button" class="chip lk" title="Locked: tap to unlock, or Copy Shape {sh.id} to change a copy" onclick={() => se.setLock(false)}><Icon n="lock" />{mode === 'small' ? '' : ' Locked'}</button>{/if}
   </div>
   {#if !sh}
     <div class="dim empty">No shapes in this show. Store Shape 1 stores the edited phaser's curves as a shape.</div>
@@ -151,12 +153,12 @@
     {@render curve()}
   {:else if mode === 'medium'}
     {@render curve()}
-    <div class="scroll" use:scrollbar>{@render steps(false)}{@render curves()}</div>
+    <div class="scroll" use:scrollbar inert={sh.lock}>{@render steps(false)}{@render curves()}</div>
   {:else}
     <div class="lg">
       <div class="left">
         {@render curve()}
-        <div class="row">
+        <div class="row" inert={sh.lock}>
           <button type="button" class="chip" onclick={() => run(() => se.addStep())}>+ Step</button>
           <button type="button" class="chip" disabled={sh.steps.length <= 1} onclick={() => run(() => se.deleteStep())}>− Step</button>
           <button type="button" class="chip" class:on={se.link} onclick={() => (se.link = !se.link)}>Link steps</button>
@@ -164,7 +166,7 @@
           <button type="button" class="chip" onclick={() => se.revert()}>Revert</button>
         </div>
       </div>
-      <div class="right scroll">
+      <div class="right scroll" inert={sh.lock}>
         {@render steps(true)}
         <div class="lbl dim">CURVE OF STEP {sel + 1}</div>
         {@render curves()}
@@ -204,6 +206,8 @@
   .medium .scroll { flex: none; max-height: 50%; padding: 0 6px 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0; }
   .chip { height: 26px; padding: 0 8px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; }
+  [inert] { opacity: .55; }
+  .chip.lk { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
   .chip.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .lbl { font-size: 10px; padding: 6px 0 2px; }
   .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }

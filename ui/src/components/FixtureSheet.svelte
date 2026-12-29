@@ -66,22 +66,53 @@
   }
   const columns = $derived(orderAttributes(rows.flatMap((r) => [...r.attrs, ...r.sum])));
   // A cell counts as selected when it or its fixture is.
-  const isSel = (id: FixtureId) => selection.has(id) || (isCell(id) && selection.has(mainOf(id)));
+  const isSel = (id: FixtureId) => !minus?.has(id) && !(isCell(id) && minus?.has(mainOf(id))) && (selection.has(id) || (isCell(id) && selection.has(mainOf(id))));
   const isOff = (id: FixtureId) => !active.has(id) && !(isCell(id) && active.has(mainOf(id)));
   // Shared list gestures (lib/listSelect): tap toggles a fixture (MA3), a
-  // drag adds every row it passes in drag order, Shift adds the range from
+  // lasso adds the rows it touches in drag order, Shift adds the range from
   // the last tapped row.
   const byKey = $derived(new Map(rows.map((r) => [String(r.id), r.id])));
   const ids = (keys: string[]) => keys.map((k) => byKey.get(k)).filter((x): x is FixtureId => x !== undefined);
   let anchor: string | null = null;
+  let had = new Set<FixtureId>(); // selected before the lasso
+  let minus = $state.raw<Set<FixtureId> | null>(null); // rows a `-` lasso holds
   const sheetSel: ListSelectOptions = {
     order: () => rows.map((r) => String(r.id)),
     tap: (k, m) => {
       if (m.range && anchor) engine.fire({ cmd: 'select', fixtures: ids(rangeOf(rows.map((r) => String(r.id)), anchor, k)), mode: 'add' });
-      else engine.fire({ cmd: 'select', fixtures: ids([k]), mode: 'toggle' });
+      // With something typed (-, Off, Store Group …) the fixture completes the command (MA3).
+      else void ui.object(`Fixture ${k}`, () => engine.fire({ cmd: 'select', fixtures: ids([k]), mode: 'toggle' }));
       anchor = k;
     },
-    drag: (_range, added) => { if (added.length) engine.fire({ cmd: 'select', fixtures: ids(added), mode: 'add' }); anchor = added.at(-1) ?? anchor; },
+    mark: () => {
+      const before = [...selection], fresh = !!pr?.fresh, a = anchor;
+      had = new Set(fresh ? [] : before);
+      minus = ui.lassoMode === 'remove' ? new Set() : null;
+      return (passed) => {
+        anchor = a;
+        if (minus) { minus = null; return; }
+        // After a value, the drag began a new selection: the old one comes back.
+        if (fresh) engine.fire({ cmd: 'select', fixtures: before, mode: 'replace' });
+        else engine.fire({ cmd: 'select', fixtures: ids(passed).filter((x) => !before.includes(x)), mode: 'remove' });
+      };
+    },
+    drag: (range, added, _start, removed) => {
+      // `-` typed: the rows show unselected; they go on release, so the order of the rest stays.
+      if (minus) { minus = new Set(ids(range)); return; }
+      // Rows the lasso leaves again: out, unless they were selected before it.
+      const out = ids(removed).filter((x) => !had.has(x));
+      if (out.length) engine.fire({ cmd: 'select', fixtures: out, mode: 'remove' });
+      if (added.length) engine.fire({ cmd: 'select', fixtures: ids(added), mode: 'add' });
+      anchor = range.at(-1) ?? anchor;
+    },
+    done: async (range) => {
+      const out = !!minus, hit = ids(range);
+      ui.lassoDone(hit, out ? 'remove' : 'add');
+      if (!out) return;
+      try { if (hit.length) await engine.send({ cmd: 'select', fixtures: hit, mode: 'remove' }); }
+      catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+      setTimeout(() => (minus = null), 100); // until the engine's selection shows it
+    },
   };
   // MA3 shows programmer steps in the sheet: for the feature group's first
   // attribute that a programmer phaser moves, each fixture's values per step

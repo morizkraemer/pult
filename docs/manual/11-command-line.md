@@ -46,8 +46,8 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Assign | `As`, `Ass` | Put an object somewhere | `Assign Sequence 3 At Executor 1.5`, `Assign Group 2 At Executor 9`, `Assign Master 3.1 At Executor 11`, `Assign View 4 At ViewButton 1.4` |
 | Copy | `Co`, `Cop` | Copy | `Copy Cue 2 At 7`, `Copy Cue 1 Thru 4 At 11`, `Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1`, `Copy Sequence 1 At 5`, `Copy Preset 4.2 At 4.9`, `Copy Group 1 + 3 At 10`, `Copy Group 1 At 8`, `Copy Executor 1.5 At 1.8`, `Copy Page 1 At 3`, `Copy Layout 2 At 4`, `Copy Layout 1.3 Thru 1.8 At Layout 2` (elements), `Copy Appearance 1 At 6` |
 | Move | `Mo`, `Mov` | Move (objects in the way shift one on) | `Move Cue 2 At 2.5`, `Move Cue 1 Thru At 2`, `Move Sequence 1 Cue 3 At Sequence 2 Cue 1`, `Move Preset 4.2 At 4.9`, `Move Preset 4.1 Thru 4.5 At 4.11`, `Move Executor 1.201 At 1.101`, `Move Macro 1 At 5`, `Move MAtricks 3 At 6` |
-| Lock / Unlock | `Loc`, `Unl` | Protect a view from Delete, Store and Move (MA3 Lock) | `Lock View 2`, `Unlock View 2 Thru 4` |
-| Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit View 2` (view settings), `Edit Sequence 2` (sequence settings), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its phaser), `Edit Macro 2`, `Edit Shape 3` |
+| Lock / Unlock | `Loc`, `Unl` | Protect a view, preset or shape from Delete, Store and Move (MA3 Lock) | `Lock View 2`, `Lock Preset 4.1 Thru 4.6`, `Unlock Shape 2` |
+| Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit View 2` (view settings), `Edit Sequence 2` (sequence settings), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its phaser, or its settings when it has none), `Edit Macro 2`, `Edit Shape 3`, `Edit MAtricks 3` |
 | Go | `Go+` | Next cue | `Go`, `Go Executor 1.5`, `Go Sequence 3` |
 | Go- | `GoBack`, `Back` | Previous cue | `Go- Executor 1.5` |
 | Goto | | Jump to a cue | `Goto Cue 5`, `Goto Cue 5 Sequence 2` |
@@ -63,6 +63,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Release | `Rel` | Release value | `Release`, `Fixture 3 Release`, `Attribute "Pan" At Release` |
 | Invert | `Inv` | Select the other fixtures of the selected groups | `Invert` |
 | Align | `Ali` | Align mode, or cycle | `Align /`, `Align <`, `Align >`, `Align ><`, `Align <>`, `Align Off` |
+| AlignTransition | `Alignt` | How Align spaces the values: Linear, Sinus, Slow, Fast (or 0 to 3), Next, Previous | `AlignTransition "Sinus"` |
 | Block / Unblock | `Blo` / `Unb` | Restate tracked values / drop repeats (tracking sequences) | `Block Cue 5` |
 | Cook | | Freeze recipe lines into fixed values | `Cook Cue 3`, `Cook Sequence 2` |
 | Stomp | `Stom` | Stop phasers, hold their value | `Stomp`, `Group 2 Stomp`, `Stomp Attribute "Pan"` |
@@ -104,7 +105,8 @@ Presets stay in their pool. By touch: **Move**, tap the first tile, **Thru**
 (or **+**), tap the last tile, then tap where they go.
 
 A tap on an empty tile with nothing typed does nothing in every pool. To
-fill one, press **Store** and tap it (or type `Store Macro 3`).
+fill one, press **Store** and tap it (or type `Store Macro 3`). **Edit** and a
+tap (or `Edit Macro 3`) makes an empty object there and opens its editor.
 
 ## Values and timing
 
@@ -126,8 +128,10 @@ fill one, press **Store** and tap it (or type `Store Macro 3`).
 
 | Typed | Meaning |
 |-------|---------|
-| `Down`, `Up` | Next / previous grid row |
-| `Grid 0 / 2` | Move the grid cursor |
+| `Down`, `Up` | Into the fixtures' cells (sub-fixtures) and back |
+| `Grid 0 / 2`, `Grid 0 / 2 / 1` | Move the grid cursor (column / row / layer) |
+| `Grid 0 Thru 3 / 1 Thru 2`, `Grid 0/1 Thru 3/2` | An area the next selection fills |
+| `GridStore` | Keep how the cells are arranged for every fixture of this type |
 | `Grid "New Line"`, `Grid "Append X"`, `Grid "None"` | How new fixtures are placed |
 | `Next Step`, `Prev Step`, `Step 3`, `Step All` | Programmer steps |
 | `Delete Step 2` | Remove a step |

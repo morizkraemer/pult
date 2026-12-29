@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // The Swipey keys (boards 16A/16B): a 3 × 3 block of keyword keys around
   // the held pool tile, plus the Label and Delete pop-ups they open.
   import { swipey, CELL } from '../lib/swipey.svelte';
@@ -13,7 +14,7 @@
     style="left:{o.x - W / 2}px;top:{o.y - H / 2}px;grid-template-columns:repeat(3,{CELL.w}px);grid-template-rows:repeat(3,{CELL.h}px);gap:{CELL.gap}px">
     {#each o.cells as c, i}
       {#if c}
-        <div class="tile c k" role="menuitem" aria-disabled={!c.enabled} class:hot={o.hot === i} class:off={!c.enabled} class:danger={c.danger}>{c.label}</div>
+        <div class="tile c k" role="menuitem" aria-disabled={!c.enabled} class:hot={o.hot === i} class:off={!c.enabled} class:danger={c.danger}>{#if c.icon}<Icon n={c.icon} size={18} />{/if}{c.label}</div>
       {:else if i !== 4}
         <div class="tile k off" aria-hidden="true"></div>
       {:else}
@@ -41,9 +42,9 @@
   .sw { position: fixed; z-index: 30; display: grid; padding: 3px; background: #171717; border: 1px solid #555;
     box-shadow: 0 8px 30px rgba(0, 0, 0, .7); pointer-events: none; touch-action: none; }
   .sw .tile { height: auto; }
-  .k { color: var(--bright); font-weight: 500; font-size: 12px; background: #1f1f1f; border-color: #363636; }
+  .k { color: var(--bright); font-weight: 500; font-size: 12px; gap: 3px; background: #1f1f1f; border-color: #363636; }
   .k.hot { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel-line); }
-  .k.off { color: #5a5a5a; background: #151515; border-color: #262626; }
+  .k.off { --acc: currentColor; color: #5a5a5a; background: #151515; border-color: #262626; }
   .k.danger:not(.off) { color: var(--prog); }
   .hub { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hub .n { color: #c9b25a; }

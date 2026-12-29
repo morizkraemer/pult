@@ -17,6 +17,7 @@
   import { focus } from '../lib/focus.svelte';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
@@ -177,7 +178,7 @@
     }
     tAt = now; tN = n;
     if (!r.raw) { dragging = true; clearTimeout(tTimer); tTimer = setTimeout(() => (dragging = false), 400); }
-    if (ui.resolution === 'fine') d /= 10;
+    d *= ui.encoderScale;
     tBase = n === 'H' ? (((tBase + d) % 1) + 1) % 1 : Math.max(0, Math.min(1, tBase + d));
     r.set(tBase);
   }
@@ -307,7 +308,7 @@
       <div class="flt">
         <input class="in" type="text" placeholder="Filter: name, number or Kelvin…" bind:value={filter} aria-label="Filter gels" />
         {#if size !== 'L'}
-          <button type="button" class="k" onclick={() => (picker.book = picker.book === 'pult' ? 'recent' : picker.book === 'recent' && imported.length ? 'imported' : 'pult')}>{picker.book === 'pult' ? 'Pult' : picker.book === 'recent' ? 'Recent' : 'Imported'} ▾</button>
+          <button type="button" class="k" onclick={() => (picker.book = picker.book === 'pult' ? 'recent' : picker.book === 'recent' && imported.length ? 'imported' : 'pult')}><span class="iw">{picker.book === 'pult' ? 'Pult' : picker.book === 'recent' ? 'Recent' : 'Imported'} <Icon n="down" /></span></button>
         {/if}
       </div>
     {/if}

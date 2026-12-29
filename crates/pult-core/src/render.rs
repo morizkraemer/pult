@@ -15,7 +15,7 @@
 use crate::attribute::Attribute;
 use crate::model::*;
 use crate::phaser;
-use crate::state::{EngineState, Playback};
+use crate::state::{EngineState, Playback, TakenKey, TakenPhaser};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -207,6 +207,117 @@ fn resolve_cached(
     resolve_inner(show, state, now, cache, true, true, None)
 }
 
+/// One LTP rank: highest priority, then the latest sent (MA3).
+type Rank = (Priority, u64);
+
+/// Latest takes precedence over the running sequences, per non-intensity
+/// key. Offer playbacks in ascending (priority, trigger order).
+#[derive(Default)]
+struct Ltp<'a> {
+    rank: BTreeMap<Key, Rank>,
+    /// Which sequence holds each key, static value or phaser: a sequence's
+    /// phaser only plays the keys it holds (one LTP for both).
+    holder: BTreeMap<Key, SequenceId>,
+    /// Values of sequences fading off (MA3 OffCue fade) with how much of
+    /// them is left: they crossfade from their own value to what the stage
+    /// shows without them.
+    releasing: Vec<(Key, Rank, f32, f32)>,
+    /// Those sequences: their phasers fade off with them, over whatever is
+    /// under them.
+    off: BTreeMap<SequenceId, (Priority, &'a Playback, f32)>,
+    /// Keys whose holder runs a phaser on them.
+    phased: BTreeSet<Key>,
+    /// Keys a sequence fading off still shows a static value on.
+    fading: BTreeSet<Key>,
+}
+
+impl<'a> Ltp<'a> {
+    /// How much of a phaser of `seq` may show on a non-intensity key.
+    fn share(&self, k: &Key, seq: SequenceId) -> f32 {
+        match self.off.get(&seq) {
+            Some((prio, pb, left)) => {
+                let over = self.rank.get(k).is_some_and(|r| *r > (*prio, pb.order(k)));
+                if over {
+                    0.0
+                } else {
+                    *left
+                }
+            }
+            None if self.holder.get(k).is_some_and(|h| *h != seq) => 0.0,
+            None => 1.0,
+        }
+    }
+
+    fn take(&mut self, k: &Key, rank: Rank, seq: SequenceId) -> bool {
+        let wins = self.rank.get(k).is_none_or(|r| rank >= *r);
+        if wins {
+            self.rank.insert(k.clone(), rank);
+            self.holder.insert(k.clone(), seq);
+        }
+        wins
+    }
+
+    /// A static value sequence `s` gives.
+    #[allow(clippy::too_many_arguments)]
+    fn value(
+        &mut self,
+        out: &mut FixtureValues,
+        k: Key,
+        v: f32,
+        id: SequenceId,
+        s: &Sequence,
+        pb: &Playback,
+        now: f64,
+    ) {
+        let rank = (s.priority, pb.order(&k));
+        if pb.release.is_some() {
+            // Turning off: blended back to what is underneath in `settle`.
+            self.releasing.push((k, rank, v, pb.release_level(now)));
+        } else if self.take(&k, rank, id) {
+            self.phased.remove(&k);
+            out.entry(k.0).or_default().insert(k.1, v);
+        }
+    }
+
+    /// The keys the phasers of a sequence's current cue run take part like
+    /// its static values (MA3: a phaser's values are just values).
+    fn phasers(&mut self, show: &Show, id: SequenceId, s: &Sequence, pb: &'a Playback, now: f64) {
+        if pb.release.is_some() {
+            self.off.insert(id, (s.priority, pb, pb.release_level(now)));
+            return;
+        }
+        for line in sequence_phaser_lines_now(show, s, pb) {
+            for k in phaser_keys(show, &line) {
+                if !k.1.is_intensity() && self.take(&k, (s.priority, pb.order(&k)), id) {
+                    self.phased.insert(k);
+                }
+            }
+        }
+    }
+
+    /// Lays the values of sequences fading off over what is under them.
+    fn settle(&mut self, show: &Show, out: &mut FixtureValues) {
+        self.releasing.sort_by_key(|(_, rank, _, _)| *rank);
+        for ((fid, attr), rank, v, left) in std::mem::take(&mut self.releasing) {
+            // A sequence above it already holds the key: nothing to fade.
+            if self
+                .rank
+                .get(&(fid, attr.clone()))
+                .is_some_and(|r| *r > rank)
+            {
+                continue;
+            }
+            let slot = out.entry(fid).or_default();
+            let base = match slot.get(&attr) {
+                Some(b) => *b,
+                None => show.unit(fid).map_or(v, |u| u.default(&attr)),
+            };
+            slot.insert(attr.clone(), base + (v - base) * left);
+            self.fading.insert((fid, attr));
+        }
+    }
+}
+
 /// `stage` false stops before Highlight, masters and programmer fades;
 /// `selected` gets the active selection's values at that point.
 fn resolve_inner(
@@ -227,19 +338,12 @@ fn resolve_inner(
     let mut playbacks: Vec<(&SequenceId, &Playback)> = state.playbacks.iter().collect();
     playbacks.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
     let mut owner: BTreeMap<(FixtureId, Attribute), Priority> = BTreeMap::new();
-    // LTP per attribute (MA3): highest priority, then the latest sent.
-    let mut ltp: BTreeMap<Key, (Priority, u64)> = BTreeMap::new();
-    // Which sequence holds each of those keys, static value or phaser: a
-    // sequence's phaser only plays the keys it holds (one LTP for both).
-    let mut holder: BTreeMap<Key, SequenceId> = BTreeMap::new();
+    let mut ltp = Ltp::default();
     let mut seq_phasers = Vec::new();
     let mut mib_prep: Vec<(Key, f32)> = Vec::new();
     // Each sequence's own intensity per key, so its phasers replace only
     // that sequence's share and still merge HTP with the others.
     let mut layers = IntensityLayers::new();
-    // Non-intensity values of sequences fading off (MA3 OffCue fade): they
-    // crossfade from their own value to what the stage shows without them.
-    let mut releasing: Vec<(Key, (Priority, u64), f32, f32)> = Vec::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
@@ -279,16 +383,8 @@ fn resolve_inner(
             } else if attr.is_intensity() {
                 slot.insert(attr, v * level);
             } else {
-                let rank = (seq.priority, pb.order(&(fid, attr.clone())));
                 let k = (fid, attr);
-                if pb.release.is_some() {
-                    // Turning off: blended back to what is underneath below.
-                    releasing.push((k, rank, v, pb.release_level(now)));
-                } else if ltp.get(&k).is_none_or(|r| rank >= *r) {
-                    ltp.insert(k.clone(), rank);
-                    holder.insert(k.clone(), *seq_id);
-                    slot.insert(k.1, v);
-                }
+                ltp.value(&mut out, k, v, *seq_id, seq, pb, now);
             }
         }
         let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
@@ -297,21 +393,31 @@ fn resolve_inner(
         }
         // The keys its current cue's phasers run take part in LTP like
         // its static values (MA3: a phaser's values are just values).
-        if pb.release.is_none() {
-            for line in sequence_phaser_lines_now(show, seq, pb) {
-                for k in phaser_keys(show, &line) {
-                    if k.1.is_intensity() {
-                        continue;
-                    }
-                    let rank = (seq.priority, pb.order(&k));
-                    if ltp.get(&k).is_none_or(|r| rank >= *r) {
-                        ltp.insert(k.clone(), rank);
-                        holder.insert(k, *seq_id);
-                    }
-                }
-            }
-        }
-        for (line, weight) in sequence_phaser_lines(show, seq, pb) {
+        ltp.phasers(show, *seq_id, seq, pb, now);
+        // First what its cue took over, letting go under its own phasers.
+        let share = seq.cues.get(pb.cue).and_then(|c| pb.manual_share(c));
+        let taken = pb.taken.iter().map(|e| {
+            let clock = PhaserClock {
+                seq: Some(e.seq),
+                t: t - e.lag,
+                start: Some(e.started),
+            };
+            let weight = LineWeight::Taken {
+                keys: &e.keys,
+                share,
+            };
+            (Cow::Borrowed(&e.line), clock, weight, level * e.level)
+        });
+        let lines = sequence_phaser_lines(show, seq, pb);
+        let lines = lines.into_iter().map(|(line, weight, start)| {
+            let clock = PhaserClock {
+                seq: Some(*seq_id),
+                t,
+                start: Some(start),
+            };
+            (line, clock, weight, level)
+        });
+        for (line, clock, weight, level) in taken.chain(lines) {
             let moves_intensity = || {
                 line.phaser(show)
                     .is_some_and(|p| phaser::attributes(p).iter().any(|a| a.is_intensity()))
@@ -319,47 +425,44 @@ fn resolve_inner(
             if dark && moves_intensity() {
                 continue;
             }
-            seq_phasers.push((*seq_id, seq.priority, line, weight, level, t, elapsed));
+            seq_phasers.push((*seq_id, seq.priority, line, clock, weight, level, elapsed));
         }
-    }
-
-    releasing.sort_by_key(|(_, rank, _, _)| *rank);
-    for ((fid, attr), rank, v, rl) in releasing {
-        // A sequence above it already holds the key: nothing to fade.
-        if ltp.get(&(fid, attr.clone())).is_some_and(|r| *r > rank) {
-            continue;
-        }
-        let slot = out.entry(fid).or_default();
-        let base = match slot.get(&attr) {
-            Some(b) => *b,
-            None => match show.unit(fid) {
-                Some(u) => u.default(&attr),
-                None => v,
-            },
-        };
-        slot.insert(attr, base + (v - base) * rl);
     }
 
     // Move in black prepares the next cue only on fixtures that are dark on
     // stage. A fixture dark in this sequence may be lit by another one, and
     // moving it there would be seen.
+    let mut prepared = BTreeSet::new();
     for ((fid, attr), v) in mib_prep {
         let dark = out
             .get(&fid)
             .and_then(|s| s.get(&Attribute::Dimmer))
             .is_none_or(|d| *d <= 0.0);
         if dark {
+            prepared.insert((fid, attr.clone()));
             out.entry(fid).or_default().insert(attr, v);
         }
     }
+    ltp.releasing.retain(|(k, ..)| !prepared.contains(k));
 
-    // 3: phasers from running sequences, then phasers that stopped and
-    // are fading out or finishing their cycle.
+    // 3: phasers from running sequences, then what sequences fading off
+    // still show over them (values and phasers), then phasers that stopped
+    // and are fading out or finishing their cycle.
     let mut phased = BTreeSet::new();
-    for (seq_id, prio, line, weight, level, t, elapsed) in seq_phasers {
+    let (leaving, running): (Vec<_>, Vec<_>) = seq_phasers
+        .into_iter()
+        .partition(|(seq_id, ..)| ltp.off.contains_key(seq_id));
+    let leaving = std::iter::once(None).chain(leaving.into_iter().map(Some));
+    for entry in running.into_iter().map(Some).chain(leaving) {
+        let Some((seq_id, prio, line, clock, weight, level, elapsed)) = entry else {
+            ltp.settle(show, &mut out);
+            continue;
+        };
         // Recipe MAtricks give the fanned delay the phaser ripples in by.
         let line = &*line.live(show);
-        let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
+        let w = |id: FixtureId, a: &Attribute, x: f32, rate: f64| {
+            weight.at(line, show, id, a, x, rate, elapsed)
+        };
         apply_phaser(
             show,
             state,
@@ -367,10 +470,9 @@ fn resolve_inner(
             line,
             &w,
             level,
-            t,
-            Some(t - elapsed as f64),
+            clock,
             None,
-            Merge::Htp(&mut layers, &mut phased, &holder, seq_id, prio),
+            Merge::Htp(&mut layers, &mut phased, &ltp, seq_id, prio),
         );
     }
     // Intensity a phaser moved: HTP again across the sequences at the
@@ -391,7 +493,7 @@ fn resolve_inner(
         let Some(p) = phaser_of(show, &e.line) else {
             continue;
         };
-        let w = |_: FixtureId, x: f32, rate: f64| match p.on_stop {
+        let w = |_: FixtureId, _: &Attribute, x: f32, rate: f64| match p.on_stop {
             OnStop::Snap => 0.0,
             OnStop::Fade => fade_out(gone, p.stop_fade),
             OnStop::Finish => finish(x, rate, gone),
@@ -403,10 +505,13 @@ fn resolve_inner(
             &e.line,
             &w,
             e.level,
-            now,
-            e.started,
+            PhaserClock {
+                seq: e.seq,
+                t: now,
+                start: e.started,
+            },
             None,
-            Merge::Fading(e.seq),
+            Merge::Fading,
         );
     }
 
@@ -456,10 +561,13 @@ fn resolve_inner(
             state,
             &mut out,
             line,
-            &|_, _, _| 1.0,
+            &|_, _, _, _| 1.0,
             1.0,
-            now,
-            since,
+            PhaserClock {
+                seq: None,
+                t: now,
+                start: since,
+            },
             hold,
             Merge::Stage,
         );
@@ -468,7 +576,7 @@ fn resolve_inner(
         // A phaser just applied ripples in by the programmer's per-fixture
         // fade and delay (Fade / Delay layers).
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
-        let w = |id: FixtureId, _: f32, _: f64| match since {
+        let w = |id: FixtureId, _: &Attribute, _: f32, _: f64| match since {
             None => 1.0,
             Some(t0) => {
                 let own = timing
@@ -490,8 +598,11 @@ fn resolve_inner(
             line,
             &w,
             1.0,
-            now,
-            since,
+            PhaserClock {
+                seq: None,
+                t: now,
+                start: since,
+            },
             hold,
             Merge::Stage,
         );
@@ -717,6 +828,21 @@ pub(crate) struct CueValue {
     pub line: usize,
 }
 
+impl CueValue {
+    /// (fade, delay) this value comes in with when `cue` starts. Assert
+    /// sends tracked values with the timing of the cue that stored them,
+    /// X-Assert and a normal Go with this cue's. `down` = intensity going
+    /// down, which takes the out timing (MA3 split fade).
+    fn timing_in(&self, cue: &Cue, down: bool) -> (f32, f32) {
+        match (self.own || cue.assert == Assert::Assert, down) {
+            (true, false) => self.timing,
+            (true, true) => self.out,
+            (false, false) => cue.in_timing(),
+            (false, true) => cue.out_timing(),
+        }
+    }
+}
+
 /// Values of a cue, own and tracked.
 pub(crate) type CueValues = BTreeMap<Key, CueValue>;
 
@@ -915,19 +1041,27 @@ pub(crate) fn phaser_keys(show: &Show, line: &CueLine) -> Vec<Key> {
     out
 }
 
-/// Where a cue starting on `seq` fades from (see `Playback::from_values`):
-/// the sequence's own output at `now` when it moves on from a running cue,
-/// plus the LTP values other sequences show for keys new to it. Intensity
-/// only ever comes from the sequence itself, as it merges HTP.
+/// What a cue starting on a sequence fades from: what the stage shows for
+/// it at that moment.
+#[derive(Debug, Default)]
+pub(crate) struct FadeSource {
+    /// See `Playback::from_values`.
+    pub values: BTreeMap<Key, f32>,
+    /// See `Playback::taken`.
+    pub taken: Vec<TakenPhaser>,
+}
+
+/// Where cue `cue` starting on `seq` fades from: the sequence's own output
+/// at `now` when it is on stage (running, or still fading off), plus what
+/// other sequences show for the keys it takes over. Intensity only ever
+/// comes from the sequence itself, as it merges HTP.
 pub(crate) fn fade_source(
     show: &Show,
     state: &EngineState,
-    seq_id: SequenceId,
-    from: Option<usize>,
+    seq: &Sequence,
     cue: usize,
     now: f64,
-) -> Option<BTreeMap<Key, f32>> {
-    let seq = show.sequence(seq_id)?;
+) -> FadeSource {
     let mut src = BTreeMap::new();
     // Resolved cues come from the engine's shared cache: resolving the
     // stage with an empty cache walked every running tracking sequence
@@ -939,73 +1073,61 @@ pub(crate) fn fade_source(
     // What the stage shows now: a colour, position, ... new to the
     // sequence fades from it on lit fixtures (MA3), from the fixture's
     // default if nothing holds it.
-    let lit_stage = {
-        let stage = resolve_inner(show, state, now, cache, true, false, None);
-        let lit: BTreeSet<FixtureId> = stage
-            .iter()
-            .filter(|(_, vals)| vals.iter().any(|(a, v)| a.is_intensity() && *v > 0.0))
-            .map(|(f, _)| f.main())
-            .collect();
-        (stage, lit)
-    };
-    let prio = |id: &SequenceId| show.sequence(*id).map(|s| s.priority).unwrap_or_default();
-    let mut others: Vec<(&SequenceId, &Playback)> = state
+    let stage = resolve_inner(show, state, now, cache, true, false, None);
+    let lit: BTreeSet<FixtureId> = stage
+        .iter()
+        .filter(|(_, vals)| vals.iter().any(|(a, v)| a.is_intensity() && *v > 0.0))
+        .map(|(f, _)| f.main())
+        .collect();
+    let mut playbacks: Vec<(&Sequence, &Playback)> = state
         .playbacks
         .iter()
-        .filter(|(id, p)| **id != seq_id && p.release_level(now) > 0.0)
+        .filter(|(_, p)| p.release_level(now) > 0.0)
+        .filter_map(|(id, p)| Some((show.sequence(*id)?, p)))
         .collect();
-    others.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
+    playbacks.sort_by_key(|(s, p)| (s.priority, p.trigger_order));
     let wanted = cache.cue(show, seq, cue);
-    // What the stage shows per key: the LTP winner among all sequences.
-    let mut stage: BTreeMap<Key, ((Priority, u64), f32)> = BTreeMap::new();
-    let mut offer = |k: Key, rank: (Priority, u64), v: f32| {
-        if stage.get(&k).is_none_or(|(r, _)| rank >= *r) {
-            stage.insert(k, (rank, v));
-        }
-    };
-    for (id, pb) in others {
-        let Some(s) = show.sequence(*id) else {
-            continue;
-        };
+    // The sequences' values without phasers, merged as on stage.
+    let mut ltp = Ltp::default();
+    let mut under = FixtureValues::new();
+    for (s, pb) in &playbacks {
+        let own = s.id == seq.id;
         for (k, v) in sequence_output(show, s, pb, pb.time(now), cache).0 {
-            if !k.1.is_intensity() && wanted.contains_key(&k) {
-                let rank = (s.priority, pb.order(&k));
-                offer(k, rank, v);
-            }
-        }
-    }
-    if let (Some(_), Some(pb)) = (from, state.playbacks.get(&seq_id)) {
-        for (k, v) in sequence_output(show, seq, pb, pb.time(now), cache).0 {
             if k.1.is_intensity() {
-                src.insert(k, v);
-            } else {
-                let rank = (seq.priority, pb.order(&k));
-                offer(k, rank, v);
+                if own {
+                    src.insert(k, v * pb.release_level(now));
+                }
+            } else if own || wanted.contains_key(&k) {
+                ltp.value(&mut under, k, v, s.id, s, pb, now);
             }
         }
-        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
-    } else if let Some(i) = from {
-        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
-        if i < seq.cues.len() {
-            src.extend(
-                cache
-                    .cue(show, seq, i)
-                    .iter()
-                    .map(|(k, c)| (k.clone(), c.v)),
-            );
+        ltp.phasers(show, s.id, s, pb, now);
+    }
+    ltp.settle(show, &mut under);
+    for (f, vals) in under {
+        src.extend(vals.into_iter().map(|(a, v)| ((f, a), v)));
+    }
+    let taken = taken_phasers(show, seq, cue, &wanted, &playbacks, &ltp, now, cache);
+    // The phaser keeps running on top while it lets go, so the value under
+    // it is the plain one, not where the phaser happens to be.
+    for k in taken.iter().flat_map(|e| e.keys.keys()) {
+        if !k.1.is_intensity() && wanted.contains_key(k) && !src.contains_key(k) {
+            if let Some(u) = show.unit(k.0) {
+                src.insert(k.clone(), u.default(&k.1));
+            }
         }
-    } else {
-        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
     }
     // Keys no sequence holds: fade from the stage value (programmer,
     // default) where the fixture is lit. On dark fixtures they still snap,
     // nobody sees that.
-    let (now_stage, lit) = lit_stage;
+    // Same where several sequences mix a phaser and a value.
     for k in wanted.keys() {
-        if k.1.is_intensity() || src.contains_key(k) || !lit.contains(&k.0.main()) {
+        if mixed(&ltp, k) {
+            src.remove(k);
+        } else if k.1.is_intensity() || src.contains_key(k) || !lit.contains(&k.0.main()) {
             continue;
         }
-        let v = now_stage
+        let v = stage
             .get(&k.0)
             .and_then(|vals| vals.get(&k.1))
             .copied()
@@ -1014,7 +1136,116 @@ pub(crate) fn fade_source(
             src.insert(k.clone(), v);
         }
     }
-    Some(src)
+    FadeSource { values: src, taken }
+}
+
+/// A sequence fading off shows a value over another's running phaser: where
+/// the stage is there is no single phaser to hold on to.
+fn mixed(ltp: &Ltp, k: &Key) -> bool {
+    ltp.fading.contains(k) && ltp.phased.contains(k)
+}
+
+/// The phasers on stage that cue `cue` of `seq` takes keys from: other
+/// sequences' (the keys they hold and the cue sets), and the sequence's own
+/// when it was fading off. Its own running phasers are not here: those stop
+/// by their On stop (see [`sequence_phaser_lines`]).
+#[allow(clippy::too_many_arguments)]
+fn taken_phasers(
+    show: &Show,
+    seq: &Sequence,
+    cue: usize,
+    wanted: &CueValues,
+    playbacks: &[(&Sequence, &Playback)],
+    ltp: &Ltp,
+    now: f64,
+    cache: &mut RenderCache,
+) -> Vec<TakenPhaser> {
+    let Some(c) = seq.cues.get(cue) else {
+        return vec![];
+    };
+    let mixed = |k: &Key| wanted.contains_key(k) && mixed(ltp, k);
+    // When each key the cue's phasers run arrives.
+    let mut phased: Option<BTreeMap<Key, (f32, f32)>> = None;
+    let mut out = Vec::new();
+    for (s, pb) in playbacks {
+        let own = s.id == seq.id;
+        let t = pb.time(now);
+        let elapsed = pb.cue_elapsed(s.cues.get(pb.cue), t);
+        let share = s.cues.get(pb.cue).and_then(|c| pb.manual_share(c));
+        let running = if own && pb.release.is_none() {
+            vec![]
+        } else {
+            sequence_phaser_lines(show, s, pb)
+        };
+        let level = if own { pb.release_level(now) } else { 1.0 };
+        let earlier = pb.taken.iter().map(|e| {
+            let weight = LineWeight::Taken {
+                keys: &e.keys,
+                share,
+            };
+            let line = Cow::Borrowed(&e.line);
+            (line, weight, e.started, e.seq, e.lag, e.level)
+        });
+        let lines = running
+            .into_iter()
+            .map(|(l, w, start)| (l, w, start, s.id, 0.0, 1.0));
+        for (line, weight, started, clock, lag, was) in earlier.chain(lines) {
+            let phased = phased.get_or_insert_with(|| phaser_timing(show, seq, cue, c));
+            let live = line.live(show);
+            let mut keys = BTreeMap::new();
+            for k in phaser_keys(show, &line) {
+                let down = k.1.is_intensity();
+                let timing = match (wanted.get(&k), phased.get(&k)) {
+                    (Some(v), _) => v.timing_in(c, false),
+                    (None, Some(t)) => *t,
+                    (None, None) if own && down => c.out_timing(),
+                    (None, None) if own => c.in_timing(),
+                    (None, None) => continue,
+                };
+                let shows = match down {
+                    true => own as u8 as f32,
+                    false if mixed(&k) => 0.0,
+                    false => ltp.share(&k, s.id),
+                };
+                let weight = shows * weight.at(&live, show, k.0, &k.1, 0.0, 0.0, elapsed);
+                if weight > 0.0 {
+                    keys.insert(k, TakenKey { weight, timing });
+                }
+            }
+            // Move in black puts a fixture that was dark in its place at once.
+            if let Some(from) = playbacks
+                .iter()
+                .find(|(s, p)| seq.mib && s.id == seq.id && p.release.is_none())
+                .map(|(_, p)| cache.cue(show, seq, p.cue))
+            {
+                keys.retain(|k, _| !lights_up(&from, wanted, k.0));
+            }
+            if !keys.is_empty() {
+                out.push(TakenPhaser {
+                    line: line.into_owned(),
+                    seq: clock,
+                    started,
+                    lag: now - t + lag,
+                    level: level * was,
+                    keys,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// (fade, delay) of every key the phasers of cue `idx` run.
+fn phaser_timing(show: &Show, seq: &Sequence, idx: usize, cue: &Cue) -> BTreeMap<Key, (f32, f32)> {
+    let mut out = BTreeMap::new();
+    for (line, _) in cue_phaser_lines(show, seq, idx) {
+        let live = line.live(show);
+        for k in phaser_keys(show, &line) {
+            let timing = live.timing_of(k.0, (cue.fade, cue.delay));
+            out.insert(k, timing);
+        }
+    }
+    out
 }
 
 /// The missing ends of a manual crossfade that just started on `seq`: the
@@ -1172,21 +1403,6 @@ fn sequence_output(
             Some(((elapsed - delay) / fade).min(1.0))
         }
     };
-    let default_timing = cue.in_timing();
-    let default_out = cue.out_timing();
-    // Assert sends tracked values with the timing of the cue that stored
-    // them, X-Assert and a normal Go with this cue's. `down` = intensity
-    // going down, which takes the out timing (MA3 split fade).
-    let timing_of = |c: &CueValue, down: bool| {
-        let stored = c.own || cue.assert == Assert::Assert;
-        match (stored, down) {
-            (true, false) => c.timing,
-            (true, true) => c.out,
-            (false, false) => default_timing,
-            (false, true) => default_out,
-        }
-    };
-
     // Fade from what was on stage when the cue started, if known.
     let keys: BTreeSet<&Key> = match &pb.from_values {
         Some(live) => to.keys().chain(live.keys()).collect(),
@@ -1202,13 +1418,13 @@ fn sequence_output(
         let intensity = key.1.is_intensity();
         let down = intensity && target.map(|c| c.v).unwrap_or(0.0) < source.unwrap_or(0.0);
         let timing = match target {
-            Some(c) => timing_of(c, down),
-            None if down => default_out,
-            None => default_timing,
+            Some(c) => c.timing_in(cue, down),
+            None if down => cue.out_timing(),
+            None => cue.in_timing(),
         };
         let p = progress(timing);
         let held_out =
-            target.is_none() && !intensity && progress(default_out).is_none_or(|p| p < 1.0);
+            target.is_none() && !intensity && progress(cue.out_timing()).is_none_or(|p| p < 1.0);
         let v = if intensity {
             let a = source.unwrap_or(0.0);
             let b = target.map(|c| c.v).unwrap_or(0.0);
@@ -1240,6 +1456,12 @@ fn sequence_output(
     (out, prep)
 }
 
+/// Dark in cue values `from`, lit in `to`.
+fn lights_up(from: &CueValues, to: &CueValues, f: FixtureId) -> bool {
+    let dim = |m: &CueValues| m.get(&(f, Attribute::Dimmer)).map_or(0.0, |c| c.v);
+    dim(from) <= 0.0 && dim(to) > 0.0
+}
+
 /// Move in black. While fading into a cue, fixtures that were dark in the
 /// previous cue jump straight to their new position/colour/beam (the MIB
 /// already put them there). Once a cue has finished, fixtures dark in it
@@ -1256,12 +1478,10 @@ fn move_in_black(
     prep: &mut BTreeMap<Key, f32>,
     cache: &mut RenderCache,
 ) {
-    let dim =
-        |m: &CueValues, f: FixtureId| m.get(&(f, Attribute::Dimmer)).map(|c| c.v).unwrap_or(0.0);
     let fixtures: BTreeSet<FixtureId> = to.keys().map(|(f, _)| *f).collect();
     if pb.from_cue.is_some() {
         for &f in &fixtures {
-            if dim(from, f) <= 0.0 && dim(to, f) > 0.0 {
+            if lights_up(from, to, f) {
                 for ((kf, a), CueValue { v, .. }) in to.range((f, Attribute::Dimmer)..) {
                     if *kf != f {
                         break;
@@ -1302,7 +1522,7 @@ fn move_in_black(
 
 /// How a sequence's phaser line shows during a cue change.
 #[derive(Debug, Clone, Copy)]
-enum LineWeight {
+enum LineWeight<'a> {
     /// Ran in the previous cue too: full.
     Full,
     /// New in this cue: fades in by each fixture's timing (`cue` is the
@@ -1313,19 +1533,30 @@ enum LineWeight {
     Out { fade: f32, delay: f32 },
     /// Set by a crossfade fader on a timeless cue.
     Fixed(f32),
+    /// Taken over by this cue (see [`TakenPhaser`]): lets go of each key as
+    /// the cue's value arrives there.
+    Taken {
+        keys: &'a BTreeMap<Key, TakenKey>,
+        share: Option<f32>,
+    },
 }
 
-impl LineWeight {
+impl LineWeight<'_> {
+    #[allow(clippy::too_many_arguments)]
     fn at(
         self,
         line: &CueLine,
         show: &Show,
         id: FixtureId,
+        attr: &Attribute,
         x: f32,
         rate: f64,
         elapsed: f32,
     ) -> f32 {
         match self {
+            LineWeight::Taken { keys, share } => keys
+                .get(&(id, attr.clone()))
+                .map_or(0.0, |k| k.weight_at(elapsed, share)),
             LineWeight::Full => 1.0,
             LineWeight::Fixed(w) => w,
             LineWeight::In { cue } => progress(elapsed, line.timing_of(id, cue)).unwrap_or(0.0),
@@ -1353,7 +1584,7 @@ fn phaser_of<'a>(show: &'a Show, line: &'a CueLine) -> Option<&'a Phaser> {
 
 /// Share of a (fade, delay) done `elapsed` seconds in; `None` before the
 /// delay is over.
-fn progress(elapsed: f32, (fade, delay): (f32, f32)) -> Option<f32> {
+pub(crate) fn progress(elapsed: f32, (fade, delay): (f32, f32)) -> Option<f32> {
     if elapsed < delay {
         None
     } else if fade <= 0.0 {
@@ -1493,11 +1724,12 @@ pub(crate) fn sequence_phaser_lines_now<'a>(
 /// Phaser lines of a running sequence with how they show: lines new in
 /// this cue fade in with the cue (per fixture), lines only in the previous
 /// cue stop as their phaser's On stop says.
+/// The third value is when each line started (engine seconds).
 fn sequence_phaser_lines<'a>(
     show: &Show,
     seq: &'a Sequence,
     pb: &Playback,
-) -> Vec<(Cow<'a, CueLine>, LineWeight)> {
+) -> Vec<(Cow<'a, CueLine>, LineWeight<'static>, f64)> {
     let Some(cue) = seq.cues.get(pb.cue) else {
         return vec![];
     };
@@ -1531,14 +1763,15 @@ fn sequence_phaser_lines<'a>(
         // with the cue, into that static value.
         if let Some((f, _)) = before {
             if let Some(gone) = taken_over(show, f, l) {
-                out.push((Cow::Owned(gone), out_weight));
+                let start = pb.from_starts.of(&gone, seq.id);
+                out.push((Cow::Owned(gone), out_weight, start));
             }
         }
-        out.push((l.clone(), w));
+        out.push((l.clone(), w, pb.starts.of(l, seq.id)));
     }
     for (l, _) in &from {
         if !to.iter().any(|(x, _)| same(x, l)) {
-            out.push((l.clone(), out_weight));
+            out.push((l.clone(), out_weight, pb.from_starts.of(l, seq.id)));
         }
     }
     out
@@ -1597,8 +1830,19 @@ pub(crate) fn phaser_speed(
 }
 
 /// How strongly a phaser line shows on one unit (0..1), given the unit,
-/// its cycle position now and the phaser's cycles per second.
-type Weigh<'a> = &'a dyn Fn(FixtureId, f32, f64) -> f32;
+/// the attribute, its cycle position now and the phaser's cycles per second.
+type Weigh<'a> = &'a dyn Fn(FixtureId, &Attribute, f32, f64) -> f32;
+
+/// What a phaser line's cycle runs by.
+#[derive(Debug, Clone, Copy)]
+struct PhaserClock {
+    /// Sequence whose speed and clock it runs on; `None` = the programmer's.
+    seq: Option<SequenceId>,
+    /// Engine seconds it sees now.
+    t: f64,
+    /// Engine seconds when it started (NShot and Sync off count from it).
+    start: Option<f64>,
+}
 
 /// Per intensity key, each running sequence's own share (priority, value).
 type IntensityLayers = BTreeMap<Key, BTreeMap<SequenceId, (Priority, f32)>>;
@@ -1608,17 +1852,17 @@ enum Merge<'a> {
     /// Programmer: on top of the stage value (overrides).
     Stage,
     /// A running sequence: moves its own share, HTP with the others.
-    /// The third field: which sequence holds each non-intensity key
+    /// The third field: how much of it shows on each non-intensity key
     /// (LTP); a phaser leaves keys another sequence holds alone.
     Htp(
         &'a mut IntensityLayers,
         &'a mut BTreeSet<Key>,
-        &'a BTreeMap<Key, SequenceId>,
+        &'a Ltp<'a>,
         SequenceId,
         Priority,
     ),
     /// A stopped sequence's phaser letting go: HTP over the stage.
-    Fading(Option<SequenceId>),
+    Fading,
 }
 
 /// Lays one phaser line over `out`. `weigh` blends each unit from the
@@ -1631,8 +1875,7 @@ fn apply_phaser(
     line: &CueLine,
     weigh: Weigh,
     level: f32,
-    t: f64,
-    start: Option<f64>,
+    PhaserClock { seq, t, start }: PhaserClock,
     hold: Option<usize>,
     mut merge: Merge,
 ) {
@@ -1642,11 +1885,6 @@ fn apply_phaser(
     if p.steps.is_empty() {
         return;
     }
-    let seq = match &merge {
-        Merge::Htp(_, _, _, seq, _) => Some(*seq),
-        Merge::Fading(seq) => *seq,
-        Merge::Stage => None,
-    };
     let speed = phaser_speed(show, state, p, seq);
     let key = crate::state::phaser_line_clock(line, seq).unwrap_or_default();
     let targets = show.line_targets(line);
@@ -1657,13 +1895,14 @@ fn apply_phaser(
     // own (MAtricks when it was applied), else the phaser's.
     for attr in &phaser::attributes(p) {
         let rate = phaser::attr_rate(p, attr, speed);
-        let cycles = match (p.sync, start) {
-            // Sync off: the cycle starts at step 1 when the line starts.
-            (false, Some(t0)) => (t - t0).max(0.0) * rate,
-            _ => state.phaser_cycles(&crate::state::phaser_clock_key(&key, p, attr), t, rate),
-        };
+        let clock = crate::state::phaser_clock_key(&key, p, attr);
         // NShot counts cycles from the line's start.
-        let shot = start.map(|t0| (t - t0).max(0.0) * rate);
+        let shot = start.map(|t0| state.phaser_cycles_since(&clock, t0, t, rate));
+        let cycles = match (p.sync, shot) {
+            // Sync off: the cycle starts at step 1 when the line starts.
+            (false, Some(c)) => c,
+            _ => state.phaser_cycles(&clock, t, rate),
+        };
         let range = phaser::phase_range(p, attr);
         let (units, count) = show.expand_slots(&targets, attr);
         for (id, k) in units {
@@ -1673,14 +1912,17 @@ fn apply_phaser(
                 continue;
             }
             // Held by another sequence (sent later or higher priority).
-            if let Merge::Htp(_, _, holder, seq, _) = &merge {
-                if !attr.is_intensity() && holder.get(&(id, attr.clone())).is_some_and(|h| h != seq)
-                {
-                    continue;
+            let share = match &merge {
+                Merge::Htp(_, _, ltp, seq, _) if !attr.is_intensity() => {
+                    ltp.share(&(id, attr.clone()), *seq)
                 }
+                _ => 1.0,
+            };
+            if share <= 0.0 {
+                continue;
             }
-            // MAtricks Speed layer: this fixture runs at its own BPM, on a
-            // clock of its own.
+            // MAtricks Speed layer: this fixture runs at its own BPM, so
+            // many times the cycles of the phaser itself.
             let own_bpm = line
                 .speed
                 .get(&id)
@@ -1690,15 +1932,15 @@ fn apply_phaser(
                 None => (rate, cycles, shot),
                 Some(bpm) => {
                     let r = phaser::rate_bpm(p, bpm, speed);
-                    let c = match (p.sync, start) {
-                        (false, Some(t0)) => (t - t0).max(0.0) * r,
-                        _ => state.phaser_cycles(
-                            &format!("{}/u{id}", crate::state::phaser_clock_key(&key, p, attr)),
-                            t,
-                            r,
-                        ),
-                    };
-                    (r, c, start.map(|t0| (t - t0).max(0.0) * r))
+                    let base = phaser::attr_rate(p, attr, 1.0);
+                    if base > 0.0 {
+                        let times = phaser::rate_bpm(p, bpm, 1.0) / base;
+                        (r, cycles * times, shot.map(|s| s * times))
+                    } else {
+                        let shot = start.map(|t0| (t - t0).max(0.0) * r);
+                        let own = shot.filter(|_| !p.sync);
+                        (r, own.unwrap_or(t * r), shot)
+                    }
                 }
             };
             let own = line.phase.get(&id).or_else(|| line.phase.get(&id.main()));
@@ -1747,7 +1989,7 @@ fn apply_phaser(
             if abs.is_none() && rel.is_none() {
                 continue;
             }
-            let weight = weigh(id, x, rate).clamp(0.0, 1.0);
+            let weight = weigh(id, attr, x, rate).clamp(0.0, 1.0) * share;
             if weight <= 0.0 {
                 continue;
             }
@@ -1760,7 +2002,7 @@ fn apply_phaser(
                     .and_then(|m| m.get(seq))
                     .map(|(_, v)| *v)
                     .unwrap_or_else(|| u.default(attr)),
-                Merge::Fading(_) if intensity => 0.0,
+                Merge::Fading if intensity => 0.0,
                 _ => stage,
             };
             let scale = if intensity { level } else { 1.0 };
@@ -1782,7 +2024,7 @@ fn apply_phaser(
                         .insert(*seq, (*prio, v));
                     phased.insert(k);
                 }
-                Merge::Fading(_) if intensity => {
+                Merge::Fading if intensity => {
                     slot.insert(attr.clone(), stage.max(v));
                 }
                 _ => {

@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+/// One fixture of [`Edit::PlaceFixtures`].
+#[derive(Debug, Clone, Deserialize)]
+pub struct FixturePlace {
+    pub fixture: FixtureId,
+    pub position: Option<[f32; 3]>,
+    #[serde(default)]
+    pub rotation: Option<[f32; 3]>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Edit {
@@ -46,6 +55,23 @@ pub enum Edit {
     },
     PutFixture {
         fixture: Fixture,
+    },
+    /// Position and rotation of fixtures on the stage (3D window, Patch),
+    /// `[{fixture, position, rotation}, …]`; null takes a value away.
+    PlaceFixtures {
+        places: Vec<FixturePlace>,
+    },
+    /// Adds or replaces a stage object (floor, riser, wall).
+    PutStageObject {
+        object: StageObject,
+    },
+    DeleteStageObjects {
+        ids: Vec<u32>,
+    },
+    /// Size and light of a fixture type in the 3D window.
+    SetFixtureLook {
+        fixture_type: FixtureTypeId,
+        look: FixtureLook,
     },
     /// Sets or clears (`patch: null`) a fixture's address.
     Patch {
@@ -88,6 +114,12 @@ pub enum Edit {
     /// follow at once.
     PutShape {
         shape: crate::shape::Shape,
+    },
+    /// MA3 Lock / Unlock on a pool object: presets (by id) and shapes.
+    Lock {
+        pool: Pool,
+        id: u32,
+        lock: bool,
     },
     /// Deletes a shape; phasers linked to it keep their values, unlinked.
     DeleteShape {
@@ -495,6 +527,27 @@ fn unknown(what: &'static str, id: impl ToString) -> EditError {
     EditError::Unknown(what, id.to_string())
 }
 
+/// MA3 Lock: refuses to touch a locked pool object (presets by id).
+pub(crate) fn unlocked(show: &Show, pool: Pool, id: u32, what: &str) -> Result<(), EditError> {
+    let name = match pool {
+        Pool::Shape => show
+            .shape(id)
+            .filter(|s| s.lock)
+            .map(|_| format!("Shape {id}")),
+        Pool::Preset => show
+            .preset(id)
+            .filter(|p| p.lock)
+            .map(|p| format!("Preset {}", p.address())),
+        _ => None,
+    };
+    match name {
+        Some(n) => Err(EditError::Invalid(format!(
+            "{n} is locked: Unlock {n} to {what} it"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// Moves fixture ids everywhere they are referenced. Refuses unknown
 /// sources, repeated ids and targets held by fixtures that are not moving.
 pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Result<(), EditError> {
@@ -526,7 +579,8 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
             )));
         }
     }
-    let re = |id: &mut FixtureId| renumbered(&m, id);
+    let r = Renumber::new(map);
+    let re = |id: &mut FixtureId| r.id(id);
     for f in &mut show.fixtures {
         re(&mut f.id);
     }
@@ -544,7 +598,103 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
             }
         }
     }
+    if let Some(layouts) = show.ui.get_mut("layouts") {
+        r.layouts(layouts);
+    }
     Ok(())
+}
+
+/// A fixture renumbering, for everything that holds fixture ids. An id that
+/// is taken over without moving itself belonged to a fixture deleted in the
+/// same edit: what is still kept for it goes, else it would end up on the
+/// fixture that gets the number.
+pub struct Renumber {
+    map: std::collections::BTreeMap<FixtureId, FixtureId>,
+    gone: std::collections::BTreeSet<FixtureId>,
+}
+
+impl Renumber {
+    pub fn new(map: &[(FixtureId, FixtureId)]) -> Renumber {
+        let map: std::collections::BTreeMap<_, _> = map.iter().copied().collect();
+        let gone = map
+            .values()
+            .filter(|to| !map.contains_key(to))
+            .copied()
+            .collect();
+        Renumber { map, gone }
+    }
+
+    pub fn id(&self, id: &mut FixtureId) {
+        renumbered(&self.map, id);
+    }
+
+    pub fn gone(&self, id: &FixtureId) -> bool {
+        self.gone.contains(&id.main())
+    }
+
+    /// A list of things that may name a fixture.
+    pub fn list<T>(&self, list: &mut Vec<T>, id: impl Fn(&mut T) -> Option<&mut FixtureId>) {
+        list.retain_mut(|x| match id(x) {
+            Some(f) if self.gone(f) => false,
+            Some(f) => {
+                self.id(f);
+                true
+            }
+            None => true,
+        });
+    }
+
+    /// A map with a fixture in its key.
+    pub fn keys<K: Ord, V>(
+        &self,
+        m: &mut std::collections::BTreeMap<K, V>,
+        id: impl Fn(&mut K) -> &mut FixtureId,
+    ) {
+        *m = std::mem::take(m)
+            .into_iter()
+            .filter_map(|(mut k, v)| {
+                let f = id(&mut k);
+                if self.gone(f) {
+                    return None;
+                }
+                self.id(f);
+                Some((k, v))
+            })
+            .collect();
+    }
+
+    /// False when the line has no fixture left.
+    pub fn line(&self, l: &mut CueLine) -> bool {
+        l.forget_fixtures(&|f| self.gone(f));
+        l.renumber(&|f| self.id(f));
+        !matches!(&l.target, Target::Fixtures(f) if f.is_empty())
+    }
+
+    /// Fixture elements of the Layout views (`show.ui.layouts`, see
+    /// ui/src/lib/layouts.ts): `fixture` is 301 or "301.3".
+    pub fn layouts(&self, layouts: &mut Value) {
+        let items = layouts
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l.get_mut("items")?.as_array_mut());
+        for items in items {
+            items.retain_mut(|it| {
+                let Some(v) = it.get_mut("fixture") else {
+                    return true;
+                };
+                let Ok(mut f) = serde_json::from_value::<FixtureId>(v.clone()) else {
+                    return true;
+                };
+                if self.gone(&f) {
+                    return false;
+                }
+                self.id(&mut f);
+                *v = json!(f);
+                true
+            });
+        }
+    }
 }
 
 /// After a fixture changed type or mode: references to cells it no longer
@@ -556,23 +706,7 @@ fn drop_missing_cells(show: &mut Show, fixture: FixtureId) {
         .map(|(_, m)| m.cells())
         .unwrap_or(0);
     let gone = |f: &FixtureId| f.main() == fixture && f.cell > cells;
-    for g in &mut show.groups {
-        g.fixtures.retain(|f| !gone(f));
-    }
-    for p in &mut show.presets {
-        p.forget_fixtures(&gone);
-    }
-    for s in &mut show.sequences {
-        for c in &mut s.cues {
-            for l in &mut c.lines {
-                if let Target::Fixtures(fs) = &mut l.target {
-                    fs.retain(|f| !gone(f));
-                }
-            }
-            c.lines
-                .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
-        }
-    }
+    show.forget_fixtures(&gone);
 }
 
 /// Moves one id by a fixture renumbering map; a cell moves with its
@@ -680,13 +814,19 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::SetOutput { output } => show.output = output,
 
         Edit::PutFixtureType { mut fixture_type } => {
-            // A re-imported type keeps the curves assigned to its modes.
+            // A re-imported type keeps the curves assigned to its modes and
+            // the arrangement of its cells.
             if let Some(old) = show.fixture_type(&fixture_type.id) {
+                fixture_type.look = fixture_type.look.or(old.look);
                 for m in &mut fixture_type.modes {
+                    let Some(o) = old.modes.iter().find(|o| o.name == m.name) else {
+                        continue;
+                    };
                     if m.dmx_curves.is_empty() {
-                        if let Some(o) = old.modes.iter().find(|o| o.name == m.name) {
-                            m.dmx_curves = o.dmx_curves.clone();
-                        }
+                        m.dmx_curves = o.dmx_curves.clone();
+                    }
+                    if m.cell_grid.is_empty() && o.cells() == m.cells() {
+                        m.cell_grid = o.cell_grid.clone();
                     }
                 }
             }
@@ -861,6 +1001,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     invert_pan: false,
                     invert_tilt: false,
                     reverse_cells: false,
+                    rotation: None,
                     dmx_curves: Default::default(),
                     defaults: Default::default(),
                     default_presets: Default::default(),
@@ -875,6 +1016,31 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             upsert(&mut show.fixtures, fixture, |f| f.id);
             show.fixtures.sort_by_key(|f| f.id);
             drop_missing_cells(show, id);
+        }
+        Edit::PlaceFixtures { places } => {
+            for p in places {
+                let f = show
+                    .fixtures
+                    .iter_mut()
+                    .find(|f| f.id == p.fixture)
+                    .ok_or_else(|| unknown("fixture", p.fixture))?;
+                f.position = p.position;
+                f.rotation = p.rotation.filter(|r| *r != [0.0; 3]);
+            }
+        }
+        Edit::PutStageObject { mut object } => {
+            for s in &mut object.size {
+                *s = s.clamp(0.01, 1000.0);
+            }
+            upsert(&mut show.stage, object, |o| o.id)
+        }
+        Edit::DeleteStageObjects { ids } => show.stage.retain(|o| !ids.contains(&o.id)),
+        Edit::SetFixtureLook { fixture_type, look } => {
+            show.fixture_types
+                .iter_mut()
+                .find(|t| t.id == fixture_type)
+                .ok_or_else(|| unknown("fixture type", &fixture_type))?
+                .look = Some(look);
         }
         Edit::Patch { fixture, patch } => {
             let f = show
@@ -891,23 +1057,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             // A deleted fixture takes its cells with it.
             let gone = |f: &FixtureId| ids.contains(&f.main());
             show.fixtures.retain(|f| !gone(&f.id));
-            for g in &mut show.groups {
-                g.fixtures.retain(|f| !gone(f));
-            }
-            for p in &mut show.presets {
-                p.forget_fixtures(&gone);
-            }
-            for s in &mut show.sequences {
-                for c in &mut s.cues {
-                    for l in &mut c.lines {
-                        if let Target::Fixtures(fs) = &mut l.target {
-                            fs.retain(|f| !gone(f));
-                        }
-                    }
-                    c.lines
-                        .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
-                }
-            }
+            show.forget_fixtures(&gone);
         }
 
         Edit::RenumberFixture { from, to } => renumber_fixtures(show, &[(from, to)])?,
@@ -929,9 +1079,13 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .retain(|e| e.assignment != Assignment::GroupMaster(id));
             remove(&mut show.groups, |g| g.id == id);
         }
-        Edit::PutPreset { preset } => upsert(&mut show.presets, preset, |p| p.id),
+        Edit::PutPreset { preset } => {
+            unlocked(show, Pool::Preset, preset.id, "change")?;
+            upsert(&mut show.presets, preset, |p| p.id)
+        }
         Edit::DeletePreset { id, force } => {
             show.preset(id).ok_or_else(|| unknown("preset", id))?;
+            unlocked(show, Pool::Preset, id, "delete")?;
             let is = |l: &CueLine| l.content == LineContent::Preset(id);
             check_users(format!("preset {id}"), line_users(show, is), force)?;
             // MA3: cues that used the preset keep its values as hard values
@@ -964,7 +1118,30 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 f.default_presets.retain(|_, m| !m.is_empty());
             }
         }
-        Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
+        Edit::PutShape { shape } => {
+            unlocked(show, Pool::Shape, shape.id, "change")?;
+            upsert(&mut show.shapes, shape, |s| s.id)
+        }
+        Edit::Lock { pool, id, lock } => {
+            let slot = match pool {
+                Pool::Preset => show
+                    .presets
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .map(|p| &mut p.lock),
+                Pool::Shape => show
+                    .shapes
+                    .iter_mut()
+                    .find(|s| s.id == id)
+                    .map(|s| &mut s.lock),
+                _ => {
+                    return Err(EditError::Invalid(
+                        "only presets and shapes can be locked".into(),
+                    ))
+                }
+            };
+            *slot.ok_or_else(|| unknown("pool item", id))? = lock;
+        }
         Edit::StoreDefault { values, presets } => {
             for (id, vals) in values {
                 let f = show
@@ -1018,9 +1195,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         }
         Edit::DeleteShape { id } => {
             show.shape(id).ok_or_else(|| unknown("shape", id))?;
+            unlocked(show, Pool::Shape, id, "delete")?;
             remove(&mut show.shapes, |s| s.id == id);
         }
         Edit::Rename { pool, id, name } => {
+            unlocked(show, pool, id, "rename")?;
             let slot = match pool {
                 Pool::Group => show
                     .groups
@@ -1605,6 +1784,9 @@ fn copy_pool_item(
     if obj.slot() == to {
         return Ok(());
     }
+    if moving {
+        unlocked(show, pool, from, "move")?;
+    }
     if !moving {
         place(show, obj, to, mode)?;
         return Ok(());
@@ -1844,6 +2026,11 @@ pub(crate) fn place(
         }
         PoolObject::Preset(src) => {
             let number = preset_number(to)?;
+            let taken = show.preset_at(src.kind.pool(), to).map(|p| p.id);
+            if let Some(id) = taken {
+                unlocked(show, Pool::Preset, id, "overwrite")?;
+            }
+            let src = Preset { lock: false, ..src }; // a copy starts unlocked
             if let Some(t) = show
                 .presets
                 .iter_mut()
@@ -1880,6 +2067,8 @@ pub(crate) fn place(
         }
         PoolObject::Shape(sh) => {
             // A shape is one curve: Merge has nothing to add, so it overwrites.
+            unlocked(show, Pool::Shape, to, "overwrite")?;
+            let sh = crate::shape::Shape { lock: false, ..sh }; // a copy starts unlocked
             if let Some(t) = show.shapes.iter_mut().find(|x| x.id == to) {
                 let name = keep_name(sh.name, &t.name);
                 *t = crate::shape::Shape { id: to, name, ..sh };

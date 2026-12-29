@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   // Edit Macro n: name and command lines, one per row, run top to bottom.
   import { waitSeconds, type MacroLine } from '../lib/macros';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
+  import Icon from './Icon.svelte';
 
   let { id }: { id: number } = $props();
   const stored = $derived(ui.macros.find((m) => m.id === id));
@@ -46,9 +48,9 @@
   };
 </script>
 
-<div class="pop" role="dialog" aria-label="Edit macro {id}">
+<div use:movable class="pop" role="dialog" aria-label="Edit macro {id}">
   <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
-    <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
   <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
   <div class="lines">
     {#each lines as l, i}
@@ -59,21 +61,21 @@
           <button type="button" class="btn sm ex" class:on={l.execute} aria-pressed={l.execute} aria-label="Execute line {i + 1}"
             title={l.execute ? 'Runs right away' : 'Only typed on the command line: finish it or press Please'} onclick={() => (l.execute = !l.execute)}>Execute</button>
         {:else}<span class="ex"></span>{/if}
-        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up">↑</button>
-        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down">↓</button>
-        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}">✕</button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up"><Icon n="arrowUp" /></button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down"><Icon n="arrowDown" /></button>
+        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}"><Icon n="close" /></button>
       </div>
     {:else}
       <div class="dim empty">No lines yet.</div>
     {/each}
   </div>
   <div class="acts">
-    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: '', execute: true }])}>Add line</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: '', execute: true }])}><span class="iw"><Icon n="plus" /> Add line</span></button>
     <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, { cmd: lastCommand, execute: true }])} title={lastCommand}>Add last command</button>
     <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: 'Wait 1', execute: true }])}>Add wait</button>
     <span style="flex:1"></span>
-    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again to delete' : 'Delete'}</button>
-    <button type="button" class="btn" onclick={run}>Run</button>
+    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{#if confirmDelete}Tap again to delete{:else}<span class="iw"><Icon n="trash" /> Delete</span>{/if}</button>
+    <button type="button" class="btn" onclick={run}><span class="iw"><Icon n="running" /> Run</span></button>
     <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
   </div>
   {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}
@@ -83,7 +85,7 @@
 <style>
   .pop { position: fixed; z-index: 21; left: 50%; top: 10%; transform: translateX(-50%); width: min(640px, 94vw); max-height: 82vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 80px; flex: none; color: #a8a8a8; }

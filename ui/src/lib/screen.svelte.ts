@@ -6,9 +6,10 @@ import { withLook } from './appearance';
 import { shiftMoves } from './commandline';
 import { copyPairs, multiMoves, netMoves } from './pools';
 import { engine } from './engine.svelte';
+import { readSaved, savedKey, windowScope, type Saved } from './saved';
 import {
-  firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
-  type Bars, type Grid, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
+  firstFreeView, fitScreen, placeResized, readScreen, readViews, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
+  type Area, type Bars, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
 } from './layout';
 
 const STORAGE_KEY = 'pult.screen';
@@ -44,6 +45,8 @@ export type Popup =
   | { kind: 'phaser' }
   /** MAtricks from the encoder bar (MA3 opens its MAtricks toolbar there). */
   | { kind: 'matricks' }
+  /** MAtricks editor of a pool object (Edit MAtricks n). */
+  | { kind: 'matricks-edit'; id: number }
   /** The Pages pool as a pop-up (MA3: tap the middle of the page selector). */
   | { kind: 'pages' }
   /** The Color picker from the encoder bar Picker key (Color feature group). */
@@ -67,8 +70,10 @@ export type Routed = {
   storeAsk?: unknown;
   copyAsk?: unknown;
   deleteAsk?: unknown;
-  presetSettings?: number;
+  poolSettings?: PoolSettings;
 };
+/** A preset (by id) or shape whose own settings are open. */
+export type PoolSettings = { pool: 'preset' | 'shape'; id: number };
 export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
@@ -111,7 +116,15 @@ class Screens {
   }
 
   readonly views: View[] = $derived(readViews(this.uiMap));
-  readonly screen: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
+  /** Size of the window area in px (ScreenGrid measures it). */
+  area = $state<Area | null>(null);
+  /** Where the window grid is on the page (set by ScreenGrid), measured when asked. */
+  areaBox: (() => DOMRect) | null = null;
+  /** This screen as the show has it. Its windows are on the grid they were last placed on. */
+  readonly stored: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
+  /** This screen as shown here: the same windows on this device's square cells.
+   *  Only placing a window writes that grid back, so showing or hiding a bar changes nothing in the show. */
+  readonly screen: ScreenState = $derived(fitScreen(this.stored, this.area));
   screenOf(n: number): ScreenState { return readScreen(this.uiMap, n, this.views); }
   get currentView(): View | undefined { const id = this.screen.view; return id == null ? undefined : this.views.find((v) => v.id === id); }
 
@@ -133,8 +146,9 @@ class Screens {
   saveScreen(s: ScreenState, n = this.number) { this.write(screenKey(n), s); }
   private saveViews(v: View[]) { this.write('views', v); }
 
+  /** `s` holds the windows on the shown grid when they are placed (layoutChange), else as stored. */
   private edit(f: (s: ScreenState) => Partial<ScreenState>, layoutChange = true) {
-    const s = this.screen;
+    const s = layoutChange ? this.screen : this.stored;
     this.saveScreen({ ...s, ...f(s), ...(layoutChange && s.view != null ? { changed: true } : {}) });
   }
 
@@ -151,6 +165,19 @@ class Screens {
   setWindowSettings(id: string, patch: WindowSettings) {
     this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, settings: { ...w.settings, ...patch } } : w)) }));
   }
+  /** Loads saved settings (lib/saved): the window becomes exactly that, nothing of its old settings stays. */
+  loadWindowSettings(id: string, settings: WindowSettings) {
+    this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, settings: { ...settings } } : w)) }));
+  }
+  /** Grows a window that is smaller than its settings now need, where there is room. */
+  growWindow(id: string, min: { w: number; h: number; cells?: number }) {
+    const s = this.screen, win = this.window(id);
+    if (!win || (win.w >= min.w && win.h >= min.h)) return;
+    this.moveWindow(id, placeResized(win, Math.max(win.w, min.w), Math.max(win.h, min.h), s.grid, s.windows.filter((w) => w.id !== id), { w: win.w, h: win.h }));
+  }
+  /** Saved settings of one scope, and writing them back. */
+  saved(scope: string): Saved[] { return readSaved(this.uiMap, scope); }
+  setSaved(scope: string, list: Saved[]) { this.write(savedKey(scope), list.length ? list : null); }
   deleteWindow(id: string) {
     this.edit((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
     this.popup = null;
@@ -159,14 +186,13 @@ class Screens {
 
   // ---------------------------------------------------------- display ----
 
-  setGrid(g: Grid) {
-    this.edit((s) => ({ grid: g, windows: scaleWindows(s.windows, s.grid, g) }), false);
-  }
+  /** Square cells across the screen; the rows follow. Undefined = Auto. */
+  setAcross(n?: number) { this.edit(() => ({ across: n }), false); }
   setBars(b: Partial<Bars>) { this.edit((s) => ({ bars: { ...s.bars, ...b } }), false); }
   setLocked(locked: boolean) { this.edit(() => ({ locked }), false); }
 
   clearScreen() {
-    this.saveScreen({ ...this.screen, windows: [], view: null, changed: false });
+    this.saveScreen({ ...this.stored, windows: [], view: null, changed: false });
     this.popup = null;
   }
 
@@ -175,8 +201,7 @@ class Screens {
   recall(id: number) {
     const v = this.views.find((x) => x.id === id);
     if (!v) throw new Error(`no view ${id}`);
-    const s = this.screen;
-    this.saveScreen({ ...s, windows: scaleWindows(v.windows, v.grid, s.grid), view: id, changed: false });
+    this.saveScreen({ ...this.stored, grid: v.grid, windows: v.windows, view: id, changed: false });
     this.popup = null;
     this.menu = null;
   }
@@ -196,8 +221,8 @@ class Screens {
   /** Stores this screen as view `id`; puts it on a view button when given (0-based). */
   store(id: number, name?: string, button?: number) {
     this.refuseLocked([id], 'store over');
-    this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.screen));
-    const s = this.screen;
+    this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.stored));
+    const s = this.stored;
     const buttons = [...s.buttons];
     if (button !== undefined) buttons[button] = id;
     this.saveScreen({ ...s, view: id, changed: false, buttons });
@@ -283,7 +308,7 @@ class Screens {
     return [];
   }
 
-  /** A Move renumbered layouts: Layout windows set to one follow, in every view and on every screen. */
+  /** A Move renumbered layouts: Layout windows set to one follow, in every view, on every screen and in saved settings. */
   followLayouts(m: Map<number, number>) {
     const fix = (ws: WindowSpec[]) => {
       let ch = false;
@@ -293,6 +318,9 @@ class Screens {
     const views = this.views.map((v) => { const w = fix(v.windows); return w ? { ...v, windows: w } : v; });
     if (views.some((v, i) => v !== this.views[i])) this.saveViews(views);
     for (const n of this.screenNumbers()) { const s = this.screenOf(n); const w = fix(s.windows); if (w) this.saveScreen({ ...s, windows: w }, n); }
+    const scope = windowScope('layout'), saved = this.saved(scope);
+    const moved = saved.map((x) => { const n = typeof x.settings.layout === 'number' ? m.get(x.settings.layout) : undefined; return n === undefined ? x : { ...x, settings: { ...x.settings, layout: n } }; });
+    if (moved.some((x, i) => x !== saved[i])) this.setSaved(scope, moved);
     const sel = this.selLayout != null ? m.get(this.selLayout) : undefined;
     if (sel !== undefined) this.selectLayout(sel);
   }
@@ -364,7 +392,8 @@ class Screens {
       case 'lock': return this.lockViews(a.ids, a.lock);
       case 'moveButton': case 'copyButton': return this.moveButton(a.from, a.to, a.op === 'copyButton');
       case 'edit':
-        if (!this.views.some((v) => v.id === a.id)) throw new Error(`no view ${a.id}`);
+        // MA3: Edit on an empty slot makes the view, with no windows; the screen stays as it is.
+        if (!this.views.some((v) => v.id === a.id)) this.saveViews(storeView(this.views, a.id, undefined, { ...this.stored, windows: [] }));
         this.popup = { kind: 'view', id: a.id };
         return;
     }

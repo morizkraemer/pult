@@ -2,8 +2,10 @@
 // field in Pult opens. A caller describes the value; Please hands the
 // parsed number (and a Thru end, when allowed) back to it.
 
+import { tick } from 'svelte';
 import { parseCalc, parseCalcSplit, type CalcKind } from './calcParse';
 import { focus, stepper } from './focus.svelte';
+import { addressEntry } from './patch';
 
 /** `image`: a wheel slot picture (gobo) drawn left of the label. */
 export type CalcKey = { label: string; sub?: string; image?: string; run: () => void };
@@ -32,6 +34,11 @@ export type CalcRequest = {
   /** Where it was opened, so the pop-up sits next to it. */
   anchor?: DOMRect;
   apply: (value: number, thru?: number) => void;
+  /** The value is text on number keys, not a number (a DMX address: 1.250 is
+   *  channel 250, not 1.25). Replaces `value` / `apply`; `text` is the start. */
+  typed?: { check: (text: string) => string | null; step: (text: string, n: number) => string; apply: (text: string) => void };
+  /** After Please: the next field of the form (data-advance). */
+  next?: () => void;
   /** Text to start with instead of the value (a split time "0/5"). */
   text?: string;
   /** MA3 split time in/out ("0/5", "2/", "/5"): when set, the / key shows
@@ -53,8 +60,20 @@ class Calc {
   close() { this.req = null; this.error = ''; }
   /** Parses `text` in the readout `ro` and applies it. Returns true when done. */
   submit(text: string, ro = 0): boolean {
+    const r = this.req, done = this.#take(text, ro);
+    if (done) r?.next?.();
+    return done;
+  }
+  #take(text: string, ro: number): boolean {
     const r = this.req;
     if (!r) return false;
+    if (r.typed) {
+      const t = text.trim(), wrong = r.typed.check(t);
+      if (wrong) { this.error = wrong; return false; }
+      this.close();
+      r.typed.apply(t);
+      return true;
+    }
     const R = r.readouts?.[ro];
     if (r.clear && !text.trim()) { this.close(); r.clear.run(); return true; }
     if (text.includes('/')) {
@@ -93,7 +112,7 @@ export const calc = new Calc();
 // <input type="number"> and inputs with inputmode decimal / numeric open the
 // calculator on tap or click instead of the on-screen keyboard. Keyboard
 // focus (Tab) still types straight in. data-calc="off" opts a field out;
-// data-calc-title / -kind / -unit describe it.
+// data-calc-title / -kind (time, address) / -unit describe it.
 
 export function isCalcInput(el: EventTarget | null): el is HTMLInputElement {
   if (!(el instanceof HTMLInputElement) || el.disabled || el.readOnly) return false;
@@ -116,6 +135,7 @@ const num = (s: string | null | undefined) => {
 };
 
 function setInput(el: HTMLInputElement, v: number | string) {
+  if (el.value === String(v)) return; // Please on an unchanged value changes nothing
   // Through the native setter so bind:value and onchange both see it.
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   set?.call(el, String(v));
@@ -141,6 +161,7 @@ export function focusInput(el: HTMLInputElement) {
     turn: (d) => {
       const n = steps(d);
       if (!n || !el.isConnected || el.disabled) return;
+      if (el.dataset.calcKind === 'address') return setInput(el, addressEntry.step(el.value, n));
       let v = (num(el.value) ?? num(el.placeholder) ?? 0) + n * by;
       if (lo !== undefined) v = Math.max(lo, v);
       if (hi !== undefined) v = Math.min(hi, v);
@@ -150,10 +171,34 @@ export function focusInput(el: HTMLInputElement) {
   });
 }
 
+/** The calculator for a DMX address (universe.address); empty = unpatched. */
+export function addressRequest(o: { title: string; context?: string; text: string; anchor?: DOMRect; apply: (text: string) => void; specials?: CalcKey[] }): CalcRequest {
+  return {
+    title: o.title, context: o.context, text: o.text, anchor: o.anchor, value: null, unit: 'universe.address', apply: () => {},
+    typed: { ...addressEntry, apply: o.apply },
+    specials: [...(o.specials ?? []), { label: 'Unpatched', run: () => o.apply('') }],
+  };
+}
+
+/** Please / Enter in a form marked data-advance goes on to its next field: the
+ *  calculator for a number, the caret for text, last the key marked data-advance-end. */
+export async function advance(from: HTMLInputElement) {
+  const form = from.closest('[data-advance]');
+  if (!form) return;
+  await tick(); // the next field may follow from this one (First FID from Count)
+  const all = [...form.querySelectorAll<HTMLElement>('input:not(:disabled), [data-advance-end]')];
+  const next = all[all.indexOf(from) + 1];
+  if (!next) return;
+  if (isCalcInput(next)) return openForInput(next);
+  next.focus();
+  if (next instanceof HTMLInputElement) next.select();
+}
+
 export function openForInput(el: HTMLInputElement) {
   const step = el.getAttribute('step');
   const stepN = num(step);
   focusInput(el);
+  if (el.dataset.calcKind === 'address') return calc.open({ ...addressRequest({ title: titleOf(el), text: el.value, anchor: el.getBoundingClientRect(), apply: (t) => setInput(el, t) }), next: () => void advance(el) });
   calc.open({
     title: titleOf(el),
     kind: el.dataset.calcKind === 'time' ? 'time' : 'number',
@@ -164,6 +209,7 @@ export function openForInput(el: HTMLInputElement) {
     integer: el.type === 'number' && step !== 'any' && (stepN === undefined || Number.isInteger(stepN)),
     anchor: el.getBoundingClientRect(),
     apply: (v) => setInput(el, v),
+    next: () => void advance(el),
     // data-calc-clear="<label>": the field may be emptied (Please with nothing typed, or the key).
     ...(el.dataset.calcClear ? (() => { const k = { label: el.dataset.calcClear, run: () => setInput(el, '') }; return { clear: k, specials: [k] }; })() : {}),
   });

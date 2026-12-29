@@ -5,7 +5,8 @@
 import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
-import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
+import { TRANSITIONS } from './matricks';
+import { NO_MATRICKS, toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { MAX_PAGE, visibleExecutor } from './executors';
 import { allSlots, readControllers } from './controllers';
 import { readLayouts } from './layouts';
@@ -14,12 +15,14 @@ export { shiftMoves, type CopyOption };
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 import { presetPhaser } from './phaser';
+import { staticContent } from './presetSteps';
+import { emptyShape } from './shapes';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks' | 'appearance';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto' | 'load'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'speed1' | 'rate1' | 'set' | 'lock' | 'unlock';
+  | 'release' | 'invert' | 'align' | 'aligntransition' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'speed1' | 'rate1' | 'set' | 'lock' | 'unlock';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -58,6 +61,8 @@ export interface Parsed {
   phase?: Timing & { reset?: boolean };
   /** `Align >`: the Align symbol typed after Align. */
   align?: string;
+  /** `AlignTransition "Sinus"`: the name, number, Next or Previous typed after it. */
+  transition?: string;
   /** `Stomp FeatureGroup "Position"`: only that feature group's attributes. */
   feature?: string;
   /** `Page +` / `Page -`: step from the current page. */
@@ -66,8 +71,8 @@ export interface Parsed {
   phaserStep?: { move: 'next' | 'prev' | 'all' } | { goto: number };
   /** MA3 `Master 3.1 At BPM 120`: the speed readout after At. */
   bpm?: number;
-  /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
-  grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
+  /** Selection grid lines (MA3): `Down`, `Up`, `GridStore`, `Grid 0 / 2`, `Grid 0 Thru 3 / 1`, `Grid "New Line"`. */
+  grid?: { down?: true; up?: true; store?: true; at?: GridArea; mode?: 'append_x' | 'new_line' | 'none' };
   /** MA3 `Set Cue 3 Property "Assert" "X-Assert"`: one property and its value. */
   property?: { name: string; value: string };
   /** MA3 Help: the words after it (a search). */
@@ -76,15 +81,41 @@ export interface Parsed {
   output?: boolean;
 }
 
+type GridCellNo = [number, number, number];
+/** A cell, or an area between two cells. */
+interface GridArea { x: number; y: number; z: number; to?: GridCellNo }
+
+/** MA3 `Grid 2/2/1`, `Grid 2/2 Thru 4/4` and `Grid 1 Thru 3 / 2` (each axis with its own Thru); axes left out are 0. */
+function gridArea(text: string): GridArea | null {
+  const cell = (t: string): GridCellNo | null => {
+    const n = t.trim().split(/\s*\/\s*|\s+/);
+    if (n.length > 3 || !n.every((v) => /^-?\d+$/.test(v))) return null;
+    return [Number(n[0]), Number(n[1] ?? 0), Number(n[2] ?? 0)];
+  };
+  const area = (a: GridCellNo, b: GridCellNo): GridArea => ({ x: a[0], y: a[1], z: a[2], ...(a.some((v, i) => v !== b[i]) ? { to: b } : {}) });
+  const thru = /\s+(?:thru|thr|th|t)\s+/i;
+  const whole = text.split(thru);
+  if (whole.length === 1) { const c = cell(text); return c && area(c, c); }
+  if (whole.length === 2) {
+    const [a, b] = [cell(whole[0]), cell(whole[1])];
+    if (a && b && whole.every((t) => t.trim().split(/\s*\/\s*|\s+/).length > 1)) return area(a, b);
+  }
+  const axes = text.split('/').map((t) => t.trim().split(thru));
+  if (axes.length > 3 || !axes.every((r) => r.length <= 2 && r.every((v) => /^-?\d+$/.test(v)))) return null;
+  const end = (k: 0 | 1) => [0, 1, 2].map((i) => Number(axes[i]?.[k] ?? axes[i]?.[0] ?? 0)) as GridCellNo;
+  return area(end(0), end(1));
+}
+
 /** The selection grid's own short lines, which are whole lines on their own. */
 function gridLine(text: string): Parsed['grid'] | null {
   const t = text.trim();
   if (/^down$/i.test(t)) return { down: true };
   // Only a bare "Up": "Up Cue 3" stays Update (MA3 short form).
   if (/^up$/i.test(t)) return { up: true };
-  let m = /^grid\s+(-?\d+)\s*\/\s*(-?\d+)$/i.exec(t);
-  if (m) return { x: parseInt(m[1]), y: parseInt(m[2]) };
-  m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
+  if (/^(gridstore|grids|gs)$/i.test(t)) return { store: true };
+  const at = /^grid\s/i.test(t) ? gridArea(t.slice(5)) : null;
+  if (at) return { at };
+  const m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
   if (m) { const w = m[1].toLowerCase().replace(' ', ''); return { mode: w === 'appendx' ? 'append_x' : w === 'newline' ? 'new_line' : 'none' }; }
   return null;
 }
@@ -145,10 +176,11 @@ add(['progtime', 'programmertime', 'ptime'], { verb: 'progtime' });
 add(['release', 'rel'], { verb: 'release' });
 add(['invert', 'inv'], { verb: 'invert' });
 add(['align', 'ali'], { verb: 'align' });
+add(['aligntransition', 'alignt'], { verb: 'aligntransition' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
-// MA3 Lock / Unlock (pool objects); Pult locks views so far.
+// MA3 Lock / Unlock (pool objects); Pult locks views, presets and shapes so far.
 add(['lock', 'loc'], { verb: 'lock' });
 add(['unlock', 'unl'], { verb: 'unlock' });
 add(['set'], { verb: 'set' });
@@ -280,6 +312,7 @@ export function parse(text: string): Parsed {
       if (p.verb || p.objects.length) throw new Error(`"${raw}" must come first`);
       p.verb = w.verb; i++;
       if (w.verb === 'align' && /^(\/|<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      if (w.verb === 'aligntransition' && toks[i] !== undefined) { p.transition = toks[i].replace(/^"/, '').toLowerCase(); i++; }
       continue;
     }
     if (w?.word === 'feature') {
@@ -528,6 +561,30 @@ function poolId(o: ObjRef): number {
   return id;
 }
 
+/** The edit that makes an empty object in a free slot (MA3: Edit on an empty tile). */
+function emptyObject(ctx: Context, kind: Exclude<PoolKind, 'preset'> | 'page', id: number): Command[] {
+  const edit = (op: string, f: Record<string, unknown>) => [{ cmd: 'edit', op, ...f } as Command];
+  switch (kind) {
+    case 'group': return edit('put_group', { group: { id, name: `Group ${id}`, fixtures: [] } });
+    // Tracking on, as for a sequence made by Store.
+    case 'sequence': return edit('put_sequence', { sequence: { id, name: `Sequence ${id}`, cues: [], tracking: true, wrap: true, off_fade: 0, auto_start: true, auto_stop: true } });
+    case 'shape': return edit('put_shape', { shape: emptyShape(id) });
+    case 'matricks': return edit('put_matricks', { matricks: { id, name: `MAtricks ${id}`, matricks: structuredClone(NO_MATRICKS) } });
+    case 'appearance': return edit('put_appearance', { appearance: { id, name: `Appearance ${id}` } });
+    case 'page': return edit('label_page', { page: id, name: '' });
+    default: return []; // views, macros and layouts: the screen makes them
+  }
+}
+
+/** An empty preset for a free address, in the Store settings' Preset Mode. */
+function emptyPreset(ctx: Context, address: string, id: number): Preset {
+  const [pool, number] = address.split('.').map(Number);
+  const kind = PRESET_POOLS.find((x) => x.pool === pool)?.kind;
+  if (!kind || !Number.isInteger(number) || number < 1) throw new Error(`no preset slot ${address}`);
+  const mode = ctx.storeDefaults?.presetMode;
+  return { id, name: `Preset ${address}`, kind, number, content: staticContent(), ...(mode && mode !== 'selective' ? { mode } : {}) };
+}
+
 // ------------------------------------------------------------------ plan ----
 
 export interface Context {
@@ -596,6 +653,10 @@ export interface Plan {
   appearance?: AppearanceAction;
   /** Delete Appearance: ui-map objects that used these lose them. */
   lookGone?: number[];
+  /** Edit on an empty slot: `commands` make the empty object, then its editor opens. */
+  created?: boolean;
+  /** Edit on a preset without a phaser: open its settings pop-up (preset id). */
+  editPreset?: number;
   /** Open this preset's phaser in the phaser editor (preset id). */
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
@@ -704,6 +765,24 @@ const PRESET_KINDS: PresetKind[] = ['dimmer', 'position', 'gobo', 'color', 'beam
  * Preset 3 is Preset 4.3. Without this a bare number was the engine's
  * internal id, so Store Preset 5 could make a second 4.5.
  */
+/** Ids of the stored presets an object names (`Preset 4.1 Thru 4.6`; `Thru 6` stays in the pool). */
+function presetsIn(o: ObjRef, ctx: Context): number[] {
+  const split = (t: string, pool: string) => (t.includes('.') ? t.split('.') : [pool, t]).map(Number);
+  const dyn = String(poolRef(1, ctx.presetKind)).split('.')[0];
+  const ids: number[] = [];
+  for (const s of o.spans) {
+    const [pool, a] = split(s.from, dyn), [to, b] = s.to ? split(s.to, String(pool)) : [pool, a];
+    if (to !== pool) throw new Error('give presets of one pool, such as Preset 4.1 Thru 4.6');
+    const hit = ctx.show.presets.filter((x) => {
+      const [k, n] = presetAddress(x).split('.').map(Number);
+      return k === pool && n >= Math.min(a, b) && n <= Math.max(a, b);
+    });
+    if (!hit.length) throw new Error(`no preset ${pool}.${a}`);
+    ids.push(...hit.map((x) => x.id));
+  }
+  return ids;
+}
+
 export function poolRef(ref: PresetRef, kind: PresetKind): PresetRef {
   if (typeof ref === 'string') return ref;
   const pool = PRESET_POOLS.find((p) => p.kind === kind)?.pool ?? 21;
@@ -1093,13 +1172,30 @@ export function plan(p: Parsed, ctx: Context): Plan {
     const g = p.grid;
     if (g.down) return { commands: [{ cmd: 'select_down' }] };
     if (g.up) return { commands: [{ cmd: 'select_up' }] };
-    return { commands: [{ cmd: 'set_grid_cursor', ...(g.x !== undefined ? { x: g.x, y: g.y } : {}), ...(g.mode ? { mode: g.mode } : {}) }] };
+    if (g.store) return { commands: [{ cmd: 'grid_store' }] };
+    return { commands: [{ cmd: 'set_grid_cursor', ...g.at, ...(g.mode ? { mode: g.mode } : {}) }] };
   }
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
-      if (first && isPool(first.kind) && POOLS[first.kind].screen && POOLS[first.kind].edit) return { commands: [], pool: { kind: first.kind, op: 'edit', id: poolId(first) } };
+      if (first?.kind === 'page') {
+        const page = pageOf(ctx, first, p.label);
+        if (ctx.show.pages?.some((x) => x.number === page) || ctx.show.executors.some((x) => x.page === page)) throw new Error(`Page ${page} has no editor yet`);
+        return { commands: emptyObject(ctx, 'page', page), created: true };
+      }
+      if (first && isPool(first.kind) && first.kind !== 'preset') {
+        const kind = first.kind, id = poolId(first), def = POOLS[kind];
+        // MA3: Edit on an empty slot makes the object, then opens its editor.
+        // Views, macros and layouts are the screen's: it makes them (ui.svelte.ts verbs).
+        const make = def.home === 'show' && !poolItems(kind, ctx.show)?.some((x) => x.id === id);
+        if (!def.edit && !make) throw new Error(`${def.word} ${id} has no editor yet`);
+        return {
+          commands: make ? emptyObject(ctx, kind, id) : [],
+          ...(make ? { created: true } : {}),
+          ...(kind === 'sequence' ? { selectSequence: id, editSequence: id } : def.edit ? { pool: { kind, op: 'edit' as const, id } } : {}),
+        };
+      }
       if (first?.kind === 'executor') {
         const e = findExecutor(ctx, first.spans[0].from);
         if (!e) throw new Error(`executor ${first.spans[0].from} is empty`);
@@ -1111,18 +1207,15 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
         return { commands: [], editCue: { sequence, number } };
       }
-      if (first?.kind === 'sequence') {
-        const id = single(first);
-        if (!ctx.show.sequences.some((s) => s.id === id)) throw new Error(`no sequence ${id}`);
-        return { commands: [], selectSequence: id, editSequence: id };
-      }
-      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Sequence <n>, Edit Preset <pool.n>, Edit Executor <n> or Edit Macro <n>');
+      if (first?.kind !== 'preset') throw new Error('Edit what? A cue, an executor or a pool object, such as Edit Cue 2 or Edit Macro 3');
       // MA3: phasers are stored in presets; Edit on one opens its phaser.
       const ref = poolRef(presetRef(first), ctx.presetKind);
       const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
-      if (!hit) throw new Error(`no preset ${ref}`);
-      if (!presetPhaser(hit)) throw new Error(`preset ${ref} holds no phaser; apply it, change values and Update to edit it`);
-      return { commands: [], editPhaser: hit.id };
+      if (!hit) {
+        const id = Math.max(0, ...ctx.show.presets.map((x) => x.id)) + 1;
+        return { commands: [{ cmd: 'edit', op: 'put_preset', preset: emptyPreset(ctx, String(ref), id) }], created: true, editPreset: id };
+      }
+      return { commands: [], ...(presetPhaser(hit) ? { editPhaser: hit.id } : { editPreset: hit.id }) };
     }
 
     case 'store': {
@@ -1574,6 +1667,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
       return { commands: [...sel, { cmd: 'set_matricks', matricks: { ...m, align } }] };
     }
 
+    case 'aligntransition': {
+      // MA3: a name ("Sinus") or its number from 0; Next / Previous, bare = Next.
+      if (first) throw new Error('AlignTransition takes "Linear", "Sinus", "Slow", "Fast", Next or Previous');
+      const m = toMatricks(ctx.matricks), ids = TRANSITIONS.map((t) => t.id), w = p.transition ?? 'next';
+      const by = w === 'next' ? 1 : w === 'previous' || w === 'prev' ? ids.length - 1 : 0;
+      const to = by ? ids[(ids.indexOf(m.align_transition) + by) % ids.length]
+        : TRANSITIONS.find((t, k) => t.id === w || t.sym.toLowerCase() === w || String(k) === w)?.id;
+      if (!to) throw new Error(`no align transition "${p.transition}": Linear, Sinus, Slow or Fast`);
+      return { commands: [{ cmd: 'set_matricks', matricks: { ...m, align_transition: to } }] };
+    }
+
     case 'stomp': {
       // MA3 Stomp: phasers stop, their attributes hold the static value.
       // Objects name the fixtures (else the selection); FeatureGroup or
@@ -1661,7 +1765,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'lock': case 'unlock': {
-      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n> (Pult locks views so far)`);
+      const locks = (pool: 'shape' | 'preset', ids: number[]) => ({ commands: ids.map((id) => ({ cmd: 'edit', op: 'lock', pool, id, lock: p.verb === 'lock' }) as Command) });
+      if (first?.kind === 'shape') return locks('shape', expand(first));
+      if (first?.kind === 'preset') return locks('preset', presetsIn(first, ctx));
+      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n>, Preset <n> or Shape <n> (Pult locks views, presets and shapes so far)`);
       return { commands: [], view: { op: 'lock', ids: expand(first), lock: p.verb === 'lock' } };
     }
 

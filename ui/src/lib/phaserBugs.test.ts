@@ -1,6 +1,6 @@
 // Bugs found in the phaser bug hunt of 8 Dec (docs/BUGS.md).
 import { describe, expect, it } from 'vitest';
-import { rotate } from './phaserForms';
+import { rotate } from './phaserSteps';
 import { circle, layerValue, motionEnd, setStarts, stepStarts, wave } from './phaser';
 
 describe('phaser bug hunt', () => {

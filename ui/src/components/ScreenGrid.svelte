@@ -1,7 +1,7 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
   import { keepScroll } from '../lib/uiMemory.svelte';
-  // The user-defined area of this screen: a dotted grid with windows on it.
+  // The user-defined area of this screen: a dotted grid of near-square cells with windows on it.
   // As on MA3: tap an empty cell to add a window (or drag to draw one), drag
   // a title bar to move, drag the corner to resize, double tap a title bar to
   // fill the free space, ≡ opens the window's settings. Windows never overlap.
@@ -12,14 +12,18 @@
   import { windowDef } from '../windows/registry';
   import { rights } from '../lib/rights.svelte';
   import WinCells from './WinCells.svelte';
+  import Icon from './Icon.svelte';
 
   const s = $derived(screens.screen);
   const g = $derived(s.grid);
   // A Playback-only screen cannot change its windows.
   const locked = $derived(s.locked || !rights.canProgram);
   let area: HTMLDivElement;
-  // Cell size in px, for windows that pick their layout by cells.
+  // As many cells across as the screen is set to; the rows follow from the height,
+  // so the cells are as square as a full area allows (lib/layout fitGrid).
   let AW = $state(0), AH = $state(0);
+  $effect.pre(() => { if (AW && AH) screens.area = { w: AW, h: AH }; });
+  $effect(() => { const box = () => area.getBoundingClientRect(); screens.areaBox = box; return () => { if (screens.areaBox === box) screens.areaBox = null; }; });
 
   type Drag =
     | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean; tile?: boolean }
@@ -79,7 +83,7 @@
     } else if (drag.kind === 'resize') {
       const id = drag.id;
       const w = s.windows.find((x) => x.id === id);
-      const min = (w && windowDef(w.type)?.min) || { w: 1, h: 1 };
+      const min = (w && (windowDef(w.type)?.minOf?.(w) ?? windowDef(w.type)?.min)) || { w: 1, h: 1 };
       ghost = { rect: placeResized(drag.start, drag.start.w + dx, drag.start.h + dy, g, others(drag.id), min), bad: false };
     } else {
       const p = cellAt(e);
@@ -123,28 +127,33 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area} bind:clientWidth={AW} bind:clientHeight={AH}
-  style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw}>
+<div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area}
+  style="--cols:{g.cols};--rows:{g.rows}" bind:clientWidth={AW} bind:clientHeight={AH} onpointerdown={startDraw}>
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
     {@const tile = def?.header === 'tile'}
-    {@const bar = !tile && w.settings?.titleBar !== false}
-    <section class="win gw" class:poolwin={tile} class:onerow={tile && w.h === 1} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
+    {@const side = !tile && !!def?.sideBar?.(w)}
+    {@const bar = !tile && !side && w.settings?.titleBar !== false}
+    <section class="win gw" class:poolwin={tile} class:side class:onerow={tile && w.h === 1} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
-            onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+            onclick={() => (screens.popup = { kind: 'settings', window: w.id })}><Icon n="menu" /></button>
           <b>{title}</b>
           {#if def?.bar}<span class="wbar"><def.bar win={w} /></span>{/if}
         </div>
+      {:else if side}
+        <!-- No room for a title bar: ≡ beside the body. Tap = settings, drag = move (as a pool's title). -->
+        <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w, true)}
+          onclick={(e) => { if (e.detail === 0) screens.popup = { kind: 'settings', window: w.id }; }}><Icon n="menu" /></button>
       {:else if !tile}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
-          onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+          onclick={() => (screens.popup = { kind: 'settings', window: w.id })}><Icon n="menu" /></button>
       {/if}
       <div class="wb" class:pool={tile} use:scrollbar data-keep={`${s.view ?? '-'}:${w.id}:${w.type}`} use:keepScroll={`${s.view ?? '-'}:${w.id}:${w.type}`} style="zoom:{zoom(w)}">
         {#if def}
-          <WinCells w={w.w} h={w.h} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
+          <WinCells w={w.w} h={w.h} cols={g.cols} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
             <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
           </WinCells>
         {:else}
@@ -174,20 +183,23 @@
     background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
     background-position: calc(-50% / (var(--cols) - 1)) calc(-50% / (var(--rows) - 1)); cursor: copy; }
   .area.locked { cursor: default; background-image: none; }
-  .gw { position: absolute; cursor: default; }
+  .gw { position: absolute; cursor: default; border-radius: 8px; overflow: hidden; }
   .gw.moving { opacity: .5; }
   /* A pool has no frame line; a line in the pool's colour runs along its top, from the title block. */
-  .gw.poolwin { border: 0; border-radius: 4px; overflow: hidden; background: #000; }
+  .gw.poolwin { border: 0; background: #000; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; }
   .wbar { flex: 1; min-width: 0; display: flex; cursor: default; }
   .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
+  .gw.side { flex-direction: row; }
+  .side .logo { height: auto; cursor: grab; touch-action: none; }
+  .side .wb { min-width: 0; }
   .logo:hover { color: var(--sel); }
   .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }
   .rz { position: absolute; right: 0; bottom: 0; width: var(--chip-h); height: var(--chip-h); cursor: nwse-resize; touch-action: none; z-index: 2;
     background: linear-gradient(135deg, transparent 78%, #4a4a4a 78%); }
-  .ghost { position: absolute; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
+  .ghost { position: absolute; border-radius: 8px; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
   .ghost.pending { z-index: 21; border-style: solid; background: rgba(227, 192, 77, .14); }
   .gsz { position: absolute; right: 6px; bottom: 4px; font-size: 12px; font-weight: 600; color: var(--sel); }
   .ghost.bad .gsz { color: var(--warn); }

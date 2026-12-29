@@ -132,6 +132,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 invert_pan: false,
                 invert_tilt: false,
                 reverse_cells: false,
+                rotation: None,
                 dmx_curves: Default::default(),
                 defaults: Default::default(),
                 default_presets: Default::default(),

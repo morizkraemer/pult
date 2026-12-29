@@ -10,6 +10,7 @@
   import { cycleBeats, layerValue, motionEnd, setStarts, stepStarts, timeline } from '../lib/phaser';
   import { SHORT } from '../lib/attributes';
   import type { Phaser } from '../lib/types';
+  import Icon from './Icon.svelte';
 
   let { small = false }: { small?: boolean } = $props();
   const p = $derived(pe.phaser);
@@ -111,7 +112,7 @@
         {/each}
       </svg>
       <button type="button" class="head" onclick={() => pe.toggleOn(r.a)} title="Tick: edits change {r.a}. Grey: {r.a} is left alone">
-        <span class="cb" class:on>{on ? '✓' : ''}</span><b>{SHORT[r.a] ?? r.a}</b><span class="dim">{r.rel ? 'Rel' : 'Abs'} · {r.rel ? `±${Math.round(r.hi * 100)} %` : '0 … 100 %'}</span>{#if r.out}<span class="okey"></span><span class="dim">Abs + Rel</span>{/if}
+        <span class="cb" class:on>{#if on}<Icon n="check" />{/if}</span><b>{SHORT[r.a] ?? r.a}</b><span class="dim">{r.rel ? 'Rel' : 'Abs'} · {r.rel ? `±${Math.round(r.hi * 100)} %` : '0 … 100 %'}</span>{#if r.out}<span class="okey"></span><span class="dim">Abs + Rel</span>{/if}
       </button>
     </div>
   {/each}

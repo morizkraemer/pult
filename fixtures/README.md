@@ -8,7 +8,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 
 | Fixture | File | Rev | Tested on hardware |
 |---|---|---|---|
-| Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 1 | no |
+| Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 3 | no |
 | Involight LED MH368ZW | `involight/Involight@LED_MH368ZW.gdtf` | 1 | no |
 | Cameo LED Mini Quad PAR Can 8 W (CLPSTMINIQ8W) | `cameo/Cameo@LED_Mini_Quad_PAR_Can_8W.gdtf` | 1 | no |
 | Generic LED Tube 1.5m RGB x2 (two tubes per housing) | `generic/Generic@LED_Tube_1.5m_RGB_x2.gdtf` | 1 | no |
@@ -16,6 +16,9 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Involight ProFX60 | `involight/Involight@ProFX60.gdtf` | 1 | no |
 | Generic mirror ball motor, 1 channel (128 = stop) | `generic/Generic@Mirror_Ball_Motor_1ch.gdtf` | 1 | no |
 | Eurolite LED PIX-16 QCL Bar (51930356, 16 x 4 W RGBW) | `eurolite/Eurolite@LED_PIX-16_QCL_Bar.gdtf` | 1 | no |
+| Eurolite LED TMH-W375 Matrix (51785931, 25 x 15 W RGBW) | `eurolite/Eurolite@LED_TMH-W375_Matrix.gdtf` | 1 | no |
+| Eliminator Lighting Stryker Max (6 x 40 W RGBW with LED ring) | `eliminator-lighting/Eliminator_Lighting@Stryker_Max.gdtf` | 1 | no |
+| Showtec Phantom 180 WashFX (40002, 180 W RGBL with 24-pixel ring) | `showtec/Showtec@Phantom_180_WashFX.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.

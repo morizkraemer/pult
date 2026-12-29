@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // The executor's display text, shared by every executor style (lib/execLabel):
   // design C: small row (name or state + level, › next) over the headline
   // (cue when live, else the name), or one row when short.
@@ -63,7 +64,7 @@
   {#if e?.fixed && !narrow}<span class="tag fx">FIX</span>{/if}
   {#if xg && !narrow}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
   {#if lv}<span class="m lv">{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
-  {#if next && live && L.line?.next && !narrow}<span class="m nx">› {L.line.next}{#if wide && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
+  {#if next && live && L.line?.next && !narrow}<span class="m nx"><Icon n="right" /> {L.line.next}{#if wide && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
   {#if kind}<span class="mkb">{@render mark()}</span>{/if}
 {/snippet}
 

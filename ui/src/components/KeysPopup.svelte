@@ -5,6 +5,7 @@
   // sections (objects, functions, modes) so they are found by place.
   import CmdKey from './CmdKey.svelte';
   import { keysPopup as kp, POPUP_PAGES, POPUP_PAD, LONG, type Section } from '../lib/keysPopup.svelte';
+  import Icon from './Icon.svelte';
 
   let vw = $state(1440), vh = $state(900);
   // L: full names; M: shorter keys; S (phone): Numbers / Keys / Options pages.
@@ -83,7 +84,7 @@
       </div>
       <span style="flex:1"></span>
       {#if kp.x !== null && size !== 'S'}<button type="button" class="b" title="Back above the command line" onclick={() => kp.dock()}>Dock</button>{/if}
-      <button type="button" class="b x" aria-label="Close" onclick={() => kp.close()}>✕</button>
+      <button type="button" class="b x" aria-label="Close" onclick={() => kp.close()}><Icon n="close" /></button>
     </div>
     <div class="body">
       {#if size === 'S'}

@@ -290,6 +290,11 @@ MA3, it is **cooked** when stored: the cue keeps the fixtures the group had
 then and, for a preset line, which attributes the preset gave. Preset
 *values* stay linked: edit a preset and every cue using it follows.
 
+A line's MAtricks count along the selection grid its group was stored with
+(columns, rows, layers), else along the group's order. The cue keeps that grid
+too; cues stored before 28 Dec 2026 keep playing in the group's order until you
+update them.
+
 Lines are layers: a later line wins over an earlier one for the attributes
 both set. That holds for phasers too: a static line after a phaser line (in
 the same cue, or in a later cue the phaser tracks into) takes over those
@@ -299,7 +304,8 @@ stops a tracked phaser too. Cue Only, Break and Tracking Shield keep phasers
 where they were, like values.
 
 When you change an ingredient so that a cooked line no longer matches its
-recipe (fixtures added to or removed from a group, attributes added to or
+recipe (fixtures added to or removed from a group, the group's selection grid
+changed under a line with MAtricks, attributes added to or
 removed from a preset, a fixture re-patched to another type), the screen that
 made the change asks **Update cues?**:
 

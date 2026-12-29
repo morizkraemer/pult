@@ -75,8 +75,27 @@ describe('selection', () => {
   it('Edit Preset opens a phaser preset in the editor', () => {
     const withPh = { ...show, presets: [...show.presets, { id: 12, name: 'Wave', kind: 'all' as const, number: 3, content: { id: 0, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }, { values: { Dimmer: 0 } }] } }] };
     expect(plan(parse('Edit Preset 21.3'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 12 });
-    expect(() => run('Edit Preset 4.4')).toThrow('holds no phaser');
-    expect(() => run('Edit Preset 4.9')).toThrow('no preset');
+    // Without a phaser: its settings.
+    expect(run('Edit Preset 4.4')).toEqual({ commands: [], editPreset: 4 });
+  });
+  it('Edit on an empty slot makes the empty object, then opens it (MA3)', () => {
+    const made = (t: string, o?: Partial<Context>) => { const p = run(t, o); expect(p.created).toBe(true); return p; };
+    // Empty whatever is selected.
+    expect(made('Edit Group 5', { selection: [1, 2] }).commands).toEqual([{ cmd: 'edit', op: 'put_group', group: { id: 5, name: 'Group 5', fixtures: [] } }]);
+    expect(() => run('Edit Group 1')).toThrow('no editor');
+    const p = made('Edit Preset 4.9');
+    expect(p.editPreset).toBe(10);
+    expect(p.commands[0]).toMatchObject({ op: 'put_preset', preset: { id: 10, kind: 'color', number: 9 } });
+    const s = made('Edit Sequence 3');
+    expect(s).toMatchObject({ editSequence: 3, selectSequence: 3 });
+    expect(s.commands[0]).toMatchObject({ op: 'put_sequence', sequence: { id: 3, cues: [] } });
+    expect(made('Edit MAtricks 2')).toMatchObject({ commands: [{ op: 'put_matricks' }], pool: { kind: 'matricks', op: 'edit', id: 2 } });
+    expect(made('Edit Shape 2')).toMatchObject({ commands: [{ op: 'put_shape' }], pool: { kind: 'shape', op: 'edit', id: 2 } });
+    expect(made('Edit Appearance 2')).toMatchObject({ commands: [{ op: 'put_appearance' }], pool: { kind: 'appearance', op: 'edit', id: 2 } });
+    expect(made('Edit Page 4').commands).toEqual([{ cmd: 'edit', op: 'label_page', page: 4, name: '' }]);
+    expect(() => run('Edit Page 2')).toThrow('no editor');
+    // The screen makes these.
+    expect(run('Edit Layout 2')).toEqual({ commands: [], pool: { kind: 'layout', op: 'edit', id: 2 } });
   });
   it('rejects unknown groups', () => {
     expect(() => run('Group 9')).toThrow('no group 9');
@@ -294,6 +313,11 @@ describe('views', () => {
     expect(plan(parse('Edit View 4'), ctx).pool).toEqual({ kind: 'view', op: 'edit', id: 4 });
     expect(() => plan(parse('Lock Group 1'), ctx)).toThrow(/views/);
   });
+  it('Lock / Unlock presets by address, also a range', () => {
+    expect(run('Lock Preset 4.4').commands).toEqual([{ cmd: 'edit', op: 'lock', pool: 'preset', id: 4, lock: true }]);
+    expect(run('Unlock Preset 1 Thru 5', { presetKind: 'beam' }).commands).toEqual([{ cmd: 'edit', op: 'lock', pool: 'preset', id: 9, lock: false }]);
+    expect(() => run('Lock Preset 4.99')).toThrow(/no preset/);
+  });
 });
 
 describe('cells and patch', () => {
@@ -456,6 +480,18 @@ describe('programming depth', () => {
     // MA3 `/` fan (Moriz's Align hunt, 9 Dec).
     expect(r('Align /', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
     expect(r('Align', { matricks: { ...m, align: 'off' } }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
+  });
+  it('AlignTransition by name, number, Next and Previous', () => {
+    const m = { ...NO_MATRICKS, align: 'rise' as const };
+    const to = (t: string, from: 'linear' | 'slow' | 'fast' = 'linear') => r(t, { matricks: { ...m, align_transition: from } }).commands;
+    expect(to('AlignTransition "Sinus"')).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align_transition: 'sinus' } }]);
+    expect(to('Alignt 3')[0]).toMatchObject({ matricks: { align: 'rise', align_transition: 'fast' } });
+    expect(to('AlignTransition Slow')[0]).toMatchObject({ matricks: { align_transition: 'slow' } });
+    expect(to('AlignTransition Next', 'fast')[0]).toMatchObject({ matricks: { align_transition: 'linear' } });
+    expect(to('AlignTransition Previous', 'slow')[0]).toMatchObject({ matricks: { align_transition: 'sinus' } });
+    expect(() => to('AlignTransition "Curvy"')).toThrow(/no align transition/);
+    // Align itself keeps the transition.
+    expect(r('Align <', { matricks: { ...m, align_transition: 'slow' } }).commands[0]).toMatchObject({ matricks: { align: 'rise', align_transition: 'slow' } });
   });
   it('If narrows a selection', () => {
     expect(r('Fixture 1 Thru 12 If Group 1').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);
@@ -656,9 +692,28 @@ describe('selection grid lines', () => {
   it('Down, Up, Grid cursor and mode', () => {
     expect(r('Down').commands).toEqual([{ cmd: 'select_down' }]);
     expect(r('up').commands).toEqual([{ cmd: 'select_up' }]);
-    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2 }]);
+    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2, z: 0 }]);
+    expect(r('Grid 1 2 3').commands).toEqual([{ cmd: 'set_grid_cursor', x: 1, y: 2, z: 3 }]);
+    expect(r('GridStore').commands).toEqual([{ cmd: 'grid_store' }]);
     expect(r('Grid "New Line"').commands).toEqual([{ cmd: 'set_grid_cursor', mode: 'new_line' }]);
     expect(r('Off Fixture 3').commands).toEqual([{ cmd: 'select', fixtures: [3], mode: 'remove' }]);
+  });
+});
+
+describe('selection grid areas', () => {
+  const at = (t: string) => plan(parse(t), ctx()).commands[0];
+  it('reads both MA3 forms', () => {
+    const want = { cmd: 'set_grid_cursor', x: 2, y: 2, z: 0, to: [4, 4, 0] };
+    expect(at('Grid 2/2 Thru 4/4')).toEqual(want);
+    expect(at('grid 2 thru 4 / 2 thru 4')).toEqual(want);
+    expect(at('Grid 1 Thru 3 / 2')).toEqual({ cmd: 'set_grid_cursor', x: 1, y: 2, z: 0, to: [3, 2, 0] });
+    expect(at('Grid 0 / 1 Thru 2')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 1, z: 0, to: [0, 2, 0] });
+    expect(at('Grid 0 Thru 3 / 1 Thru 2 / 1')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 1, z: 1, to: [3, 2, 1] });
+    expect(at('Grid 0 Thru 3')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 0, z: 0, to: [3, 0, 0] });
+  });
+  it('refuses what is no area', () => {
+    expect(() => at('Grid 1 / 2 / 3 / 4')).toThrow();
+    expect(() => at('Grid 1 Thru 2 Thru 3 / 1')).toThrow();
   });
 });
 

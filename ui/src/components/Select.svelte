@@ -4,6 +4,7 @@
   // Dropdown list (typing filters, wheel / encoder move the list cursor).
   import { untrack } from 'svelte';
   import Dropdown from './Dropdown.svelte';
+  import Icon from './Icon.svelte';
 
   let { value = $bindable(), options, onchange, placeholder = 'Choose…', title = '', label = '', autoOpen = false, onclose, class: cls = '' }: {
     value: V | undefined; options: { value: V; label: string; disabled?: boolean }[]; onchange?: (v: V) => void;
@@ -22,7 +23,7 @@
 </script>
 
 <button type="button" class="sdd {cls}" bind:this={btn} {title} aria-label={label || undefined} aria-haspopup="listbox" onclick={open}>
-  <span class="v">{#if cur}{cur.label}{:else}<span class="dim">{placeholder}</span>{/if}</span><span class="car">▾</span>
+  <span class="v">{#if cur}{cur.label}{:else}<span class="dim">{placeholder}</span>{/if}</span><span class="car"><Icon n="down" /></span>
 </button>
 {#if at}
   <Dropdown {at} title={label || title || 'Choose'} bind:filter {choices} numbers={false}

@@ -9,6 +9,7 @@
   import { formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
   import { stepper } from '../lib/focus.svelte';
   import GoboDisc from './GoboDisc.svelte';
+  import Icon from './Icon.svelte';
 
   const r = $derived(calc.req);
   let input = $state<HTMLInputElement | null>(null);
@@ -36,11 +37,15 @@
     return trim(R ? R.to(v) : v);
   }
 
+  // Opened on a tap's release, that tap's own click lands on the veil: only a press that began there closes.
+  let veilDown = false;
+
   // A new request: fresh text with the value selected, first tab.
   $effect(() => {
     const q = r;
     if (!q) return;
     untrack(() => {
+      veilDown = false;
       ro = 0; timeRo = 's'; more = false;
       tab = tabs[0]?.[0] ?? 'specials';
       text = q.text ?? shown(q.value);
@@ -95,6 +100,7 @@
     if (!r) return;
     const n = steps(d);
     if (!n) return;
+    if (r.typed) { text = r.typed.step(text, n); calc.error = ''; return; }
     const res = parseCalc(text, { kind: r.kind });
     const by = r.kind === 'time' ? 0.1 : 1;
     const now = res.ok ? res.value : 0;
@@ -142,14 +148,14 @@
 
 {#if r}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={() => calc.close()}></div>
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) calc.close(); }}></div>
   <div class="calc {size}" class:notabs={!tabs.length} bind:this={el} style="left:{pos.left}px;top:{pos.top}px" role="dialog" aria-label="Calculator: {r.title}">
     <div class="ct">
       {#if r.layer && size !== 'small'}<span class="dim">[{r.layer}]</span>{/if}
       <b>{size === 'small' ? r.title : `Edit ${r.title}`}</b>
       {#if range}<span class="dim m">{range}</span>{/if}
       {#if r.context && size === 'large'}<span class="dim m ctx">· {r.context}</span>{/if}
-      <button type="button" class="x" aria-label="Close" onclick={() => calc.close()}>✕</button>
+      <button type="button" class="x" aria-label="Close" onclick={() => calc.close()}><Icon n="close" /></button>
     </div>
     <div class="inrow">
       {#if r.kind === 'time' || (r.readouts?.length ?? 0) > 1}
@@ -176,7 +182,7 @@
         <div class="fk">
           <button type="button" class="k f" onclick={back}>Back</button><button type="button" class="k f" onclick={del}>Del</button>
           <button type="button" class="k f" onclick={() => caret(0)}>Home</button><button type="button" class="k f" onclick={() => caret(text.length)}>End</button>
-          <button type="button" class="k f" onclick={() => move(-1)} aria-label="Cursor left">‹</button><button type="button" class="k f" onclick={() => move(1)} aria-label="Cursor right">›</button>
+          <button type="button" class="k f" onclick={() => move(-1)} aria-label="Cursor left"><Icon n="left" /></button><button type="button" class="k f" onclick={() => move(1)} aria-label="Cursor right"><Icon n="right" /></button>
           <button type="button" class="k f" onclick={sign}>+/−</button><button type="button" class="k f" onclick={() => put('%')}>%</button>
           <button type="button" class="k f" onclick={() => put('=')}>=</button><button type="button" class="k f" onclick={() => { text = ''; caret(0); }}>Clear</button>
           <button type="button" class="k pl" onclick={please}>Please</button>

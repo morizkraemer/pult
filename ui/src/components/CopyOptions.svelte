@@ -8,6 +8,7 @@
   // an executor that holds something asks to swap the two.
   import { ui } from '../lib/ui.svelte';
   import type { CopyOption } from '../lib/commandline';
+  import Icon from './Icon.svelte';
 
   const ask = $derived(ui.copyAsk);
   const LABEL: Record<CopyOption, { l: string; n: string }> = {
@@ -28,7 +29,7 @@
   <div class="pop" role="dialog" aria-label="{ask.verb} options">
     <div class="ph">{ask.verb} options
       <span class="dim">{ask.target} is not empty</span>
-      <span style="flex:1"></span><button type="button" class="btn" onclick={() => ui.copyWith(null)} aria-label="Close">✕</button></div>
+      <span style="flex:1"></span><button type="button" class="btn" onclick={() => ui.copyWith(null)} aria-label="Close"><Icon n="close" /></button></div>
     <div class="modes" style="grid-template-columns:repeat({ask.options.length + 1},minmax(0,1fr))">
       {#each ask.options as o}
         <button type="button" class="tile" onclick={() => ui.copyWith(o)}><span class="l">{LABEL[o].l}</span><span class="n">{LABEL[o].n}</span></button>

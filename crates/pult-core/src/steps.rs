@@ -229,10 +229,16 @@ impl EngineState {
     }
 
     /// How many steps the selection's programmer phasers have (1 when
-    /// there are none): the "m" of the step bar's "n / m".
+    /// there are none): the "m" of the step bar's "n / m". With nothing
+    /// selected: any programmer phaser's (the phaser editor still edits it).
     pub fn phaser_step_count(&self, show: &Show) -> usize {
         let units = self.step_units(show);
-        self.phaser_lines(show, &units)
+        let lines = if units.is_empty() {
+            (0..self.programmer.lines.len()).collect()
+        } else {
+            self.phaser_lines(show, &units)
+        };
+        lines
             .into_iter()
             .filter_map(|i| self.programmer.lines[i].phaser(show))
             .map(|p| p.steps.len())
@@ -382,7 +388,7 @@ impl EngineState {
         if let Some(t) = self.programmer.phaser_started.get(old).copied() {
             self.programmer.phaser_started.insert(new.to_string(), t);
         }
-        let clocks: Vec<(String, (f64, f64))> = self
+        let clocks: Vec<(String, crate::state::ClockMark)> = self
             .phaser_clocks
             .iter()
             .filter_map(|(k, v)| {
@@ -609,7 +615,8 @@ impl EngineState {
             vals.extend(taken);
             !all
         });
-        for (id, a, v) in vals {
+        // Two presets on one key: the later call wins.
+        for (id, a, v) in vals.into_iter().rev() {
             self.programmer
                 .values
                 .entry(id)

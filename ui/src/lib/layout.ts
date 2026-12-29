@@ -1,8 +1,8 @@
 // Screens, windows and views, MA3-style. Pure data and geometry, no Svelte,
 // so it can be tested without a browser.
 //
-// A screen is one browser window with a number. It has a grid (cells stretch
-// with the window), the windows placed on it, its view buttons and its bars.
+// A screen is one browser window with a number. It has a grid of near-square cells
+// (a number of cells across; the rows follow from the height), the windows placed on it, its view buttons and its bars.
 // A view is a stored copy of one screen's windows, kept in the View pool.
 // Both live in the show's `ui` map through the engine's set_ui:
 //   ui.views       -> View[]
@@ -13,8 +13,8 @@ export interface Grid { cols: number; rows: number }
 
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
-  | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'decks'
-  | 'layout' | 'layouts' | 'matricks' | 'matricks-pool' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks' | 'color-picker' | 'button-executors' | 'help' | 'appearances';
+  | 'phaser-editor' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'decks'
+  | 'layout' | 'layouts' | 'matricks' | 'matricks-pool' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks' | 'color-picker' | 'button-executors' | 'help' | 'appearances' | 'stage-3d' | 'features' | 'align-bar';
 
 export type WindowSettings = Record<string, string | number | boolean>;
 
@@ -28,6 +28,8 @@ export type WindowSettings = Record<string, string | number | boolean>;
  */
 export function migrateWindow(w: WindowSpec): WindowSpec {
   if ((w.type as string) === 'cue-sheet') return { ...w, type: 'sequence-sheet', settings: { panels: 'all', ...w.settings } };
+  // Forms moved into the Shapes pool (28 Dec 2026).
+  if ((w.type as string) === 'phaser-forms') return { ...w, type: 'shapes' };
   if (w.type === 'sequence-sheet' && w.settings?.panels === undefined) return { ...w, settings: { ...w.settings, panels: 'list', tap: 'goto' } };
   return w;
 }
@@ -88,7 +90,10 @@ export interface Bars {
 }
 
 export interface ScreenState {
+  /** The grid `windows` are stored on; fitScreen turns both into the grid this device shows. */
   grid: Grid;
+  /** Square cells across the window area (Configure display > Grid); unset = Auto (autoAcross). */
+  across?: number;
   windows: WindowSpec[];
   /** View last recalled or stored here; null after Clear screen. */
   view: number | null;
@@ -114,6 +119,11 @@ export type ViewAction =
   | { op: 'edit'; id: number };
 
 export const DEFAULT_GRID: Grid = { cols: 20, rows: 11 };
+/** Auto grid: cells wide enough for a pool name, and at most this many across a big screen. */
+export const AUTO_CELL_PX = 60;
+export const AUTO_ACROSS = 27;
+/** Cells never get narrower than this many px, so a finger can hit them. */
+export const MIN_CELL_PX = 32;
 export const VIEW_BUTTONS = 10;
 export const MAX_GRID = 40;
 
@@ -210,22 +220,81 @@ export function placeResized(win: Rect, w: number, h: number, g: Grid, others: R
   return best;
 }
 
+/** The cell lines windows start or end on along one axis, with the grid's own two ends. */
+const edgesOf = (ws: Rect[], axis: 'x' | 'y', len: number): number[] =>
+  [...new Set([0, len, ...ws.flatMap((w) => (axis === 'x' ? [w.x, w.x + w.w] : [w.y, w.y + w.h]))])].sort((a, b) => a - b);
+
+/** Moves the lines onto `to` cells, in order and at least one cell apart. Null when there are too few cells. */
+function mapEdges(edges: number[], to: number): Map<number, number> | null {
+  const n = edges.length - 1;
+  if (n > to) return null;
+  const len = edges[n];
+  const out = edges.map((e) => Math.round((e * to) / len));
+  for (let i = 1; i <= n; i++) out[i] = Math.max(out[i], out[i - 1] + 1);
+  out[n] = to;
+  for (let i = n - 1; i >= 0; i--) out[i] = Math.min(out[i], out[i + 1] - 1);
+  return new Map(edges.map((e, i) => [e, out[i]]));
+}
+
 /**
- * Fits windows stored on one grid onto another: scales positions and sizes,
- * snaps to cells, and drops any window that would overlap after rounding
- * (it shrinks first; only a window with no room is dropped).
+ * Fits windows stored on one grid onto another: scales positions and sizes
+ * and snaps to cells. Windows that touch still touch, and none is lost while
+ * the new grid has a cell for every line they need (fitGrid sees to that).
+ * On a smaller grid they shrink, and only a window with no room is dropped.
  */
 export function scaleWindows(ws: WindowSpec[], from: Grid, to: Grid): WindowSpec[] {
   if (from.cols === to.cols && from.rows === to.rows) return ws.map((w) => ({ ...w }));
-  const sx = to.cols / from.cols, sy = to.rows / from.rows;
+  const mx = mapEdges(edgesOf(ws, 'x', from.cols), to.cols), my = mapEdges(edgesOf(ws, 'y', from.rows), to.rows);
+  const px = (v: number) => mx?.get(v) ?? Math.round((v * to.cols) / from.cols);
+  const py = (v: number) => my?.get(v) ?? Math.round((v * to.rows) / from.rows);
   const out: WindowSpec[] = [];
   for (const w of ws) {
-    const x0 = Math.round(w.x * sx), y0 = Math.round(w.y * sy);
-    const x1 = Math.round((w.x + w.w) * sx), y1 = Math.round((w.y + w.h) * sy);
-    const r = placeMoved({ x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }, to, out);
+    const x = px(w.x), y = py(w.y);
+    const r = placeMoved({ x, y, w: Math.max(1, px(w.x + w.w) - x), h: Math.max(1, py(w.y + w.h) - y) }, to, out);
     if (r) out.push({ ...w, ...r });
   }
   return out;
+}
+
+export interface Area { w: number; h: number }
+
+/** The most cells across an area can have (MIN_CELL_PX). */
+export const maxAcross = (area: Area) => Math.max(2, Math.min(MAX_GRID, Math.floor(area.w / MIN_CELL_PX)));
+
+/** Cells across an area while the screen has no number of its own. */
+export const autoAcross = (area: Area) => Math.max(2, Math.min(AUTO_ACROSS, Math.floor(area.w / AUTO_CELL_PX)));
+
+/** How far the cells of a grid in an area are from square: 0 = square, 0.05 = one side about 5 % longer. */
+export const offSquare = (g: Grid, area: Area) => Math.abs(Math.log((area.w / g.cols) / (area.h / g.rows)));
+
+/**
+ * The grid for an area: `across` columns and the rows that make its cells
+ * the most square. The grid fills the area, so cells stay a few percent off
+ * square (as in MA3) instead of leaving a black strip beside them. Auto may
+ * take up to two columns fewer when that is closer to square. `need` = cells
+ * the windows can't do without (then the cells get smaller instead).
+ */
+export function fitGrid(across: number | undefined, area: Area, need: Grid = { cols: 1, rows: 1 }): Grid {
+  const most = Math.max(need.cols, Math.min(across ?? autoAcross(area), maxAcross(area)));
+  const least = across === undefined ? Math.max(need.cols, 2, most - 2) : most;
+  let best: Grid | null = null;
+  for (let cols = most; cols >= least; cols--) {
+    const exact = area.h / (area.w / cols);
+    for (const rows of [Math.floor(exact), Math.ceil(exact)]) {
+      if (rows < Math.max(1, need.rows)) continue;
+      const g = { cols, rows };
+      if (!best || offSquare(g, area) < offSquare(best, area)) best = g;
+    }
+  }
+  return best ?? { cols: Math.max(most, Math.round(area.w / (area.h / need.rows))), rows: need.rows };
+}
+
+/** A stored screen as an area of this size shows it: square cells, the windows moved onto them. */
+export function fitScreen(s: ScreenState, area: Area | null): ScreenState {
+  if (!area || area.w < 1 || area.h < 1) return s;
+  const need = { cols: edgesOf(s.windows, 'x', s.grid.cols).length - 1, rows: edgesOf(s.windows, 'y', s.grid.rows).length - 1 };
+  const grid = fitGrid(s.across, area, need);
+  return { ...s, grid, windows: scaleWindows(s.windows, s.grid, grid) };
 }
 
 /** Removes overlaps and out-of-grid windows, keeping the first one placed. */
@@ -268,9 +337,9 @@ export const DEFAULT_VIEWS: View[] = [
   },
   {
     id: 3, name: 'Phaser', grid: DEFAULT_GRID, windows: [
-      // Board 19A: fixture sheet, Forms, 2D editor, groups, phaser presets.
+      // Board 19A: fixture sheet, Shapes, 2D editor, groups, phaser presets.
       { id: 'w1', type: 'fixture-sheet', x: 0, y: 0, w: 8, h: 5 },
-      { id: 'w2', type: 'phaser-forms', x: 0, y: 5, w: 8, h: 3 },
+      { id: 'w2', type: 'shapes', x: 0, y: 5, w: 8, h: 3 },
       { id: 'w3', type: 'phaser-editor', x: 8, y: 0, w: 12, h: 8, settings: { pool: false } },
       { id: 'w5', type: 'groups', x: 0, y: 8, w: 8, h: 3 },
       { id: 'w4', type: 'presets', x: 8, y: 8, w: 12, h: 3, settings: { pool: 'all' } },
@@ -368,6 +437,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
   while (buttons.length < VIEW_BUTTONS) buttons.push(null);
   return {
     grid,
+    ...(typeof s.across === 'number' ? { across: Math.max(2, Math.min(MAX_GRID, Math.round(s.across))) } : {}),
     windows: readWindows(s.windows, grid),
     view: typeof s.view === 'number' ? s.view : null,
     changed: s.changed === true,

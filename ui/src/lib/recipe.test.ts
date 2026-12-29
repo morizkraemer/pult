@@ -11,6 +11,13 @@ describe('recipe lines', () => {
     expect(lineFan(show, line({ delay: [0, 3] })).map((r) => r.delay)).toEqual([0, 1, 2, 3]);
     expect(lineFan(show, line({ wings: 2, delay: [0, 2] } as never)).map((r) => r.delay)).toEqual([0, 2, 2, 0]);
   });
+  it('counts along the grid the group was stored with, as cooked', () => {
+    const grid: [number, number][] = [[0, 0], [1, 0], [0, 1], [1, 1]];
+    const square = { groups: [{ id: 1, name: 'RGB', fixtures: [11, 12, 13, 14], grid }] } as unknown as Show;
+    const l = line({ delay: [0, 3] });
+    expect(lineFan(square, l).map((r) => r.delay)).toEqual([0, 3, 0, 3]);
+    expect(lineFan(square, { ...l, cooked: { from: { target: l.target }, fixtures: [11, 12, 13, 14] } }).map((r) => r.delay)).toEqual([0, 1, 2, 3]);
+  });
   it('own fixture timing wins', () => {
     expect(lineFan(show, line({ fade: [0, 3] }, { '14': { fade: 9 } })).map((r) => r.fade)).toEqual([0, 1, 2, 9]);
   });

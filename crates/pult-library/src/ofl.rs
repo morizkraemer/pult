@@ -8,7 +8,7 @@
 //! the mode first uses them. 24-bit channels keep their top two bytes. OFL says its format may change, so everything unknown degrades to
 //! a plain named attribute instead of failing.
 
-use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureType, Mode};
+use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureLook, FixtureType, Mode};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -129,6 +129,52 @@ pub fn convert_with_images(
         manufacturer: manufacturer.to_string(),
         name,
         modes,
+        look: look_of(fixture),
+    })
+}
+
+/// Size and light for the 3D window from OFL's `physical` block (mm, lm);
+/// `None` when it says nothing about them.
+fn look_of(fixture: &Map<String, Value>) -> Option<FixtureLook> {
+    let p = fixture.get("physical")?;
+    let num = |path: &str| p.pointer(path).and_then(Value::as_f64).map(|v| v as f32);
+    // OFL: width, height, depth.
+    let size = |i: usize| num(&format!("/dimensions/{i}")).filter(|v| *v > 0.0);
+    let body = match (size(0), size(2), size(1)) {
+        (Some(w), Some(d), Some(h)) => Some([w / 1000.0, d / 1000.0, h / 1000.0]),
+        _ => None,
+    };
+    let angle = |i: usize| num(&format!("/lens/degreesMinMax/{i}")).filter(|v| *v > 0.0);
+    let (lo, hi) = (angle(0), angle(1));
+    if body.is_none() && lo.is_none() {
+        return None;
+    }
+    // Zoom 0 is wide when the zoom channel says so, else narrow.
+    let wide_first = fixture
+        .get("availableChannels")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|c| c.values())
+        .filter_map(Value::as_object)
+        .flat_map(capabilities_of)
+        .find(|c| c.get("type").and_then(Value::as_str) == Some("Zoom"))
+        .and_then(|c| {
+            c.get("angleStart")
+                .and_then(Value::as_str)
+                .map(|a| a == "wide" || a == "100%")
+        })
+        .unwrap_or(false);
+    let zoom = match (lo, hi) {
+        (Some(a), Some(b)) if a != b => Some(if wide_first { [b, a] } else { [a, b] }),
+        _ => None,
+    };
+    let body = body.unwrap_or([0.25, 0.25, 0.25]);
+    Some(FixtureLook {
+        body,
+        lens: (body[0].min(body[1]) * 0.35).clamp(0.02, 0.15),
+        beam: lo.unwrap_or(25.0).clamp(0.5, 179.0),
+        zoom,
+        lumens: num("/bulb/lumens").filter(|l| *l > 0.0).unwrap_or(5000.0),
     })
 }
 
@@ -356,6 +402,7 @@ impl<'a> Converter<'a> {
             channels,
             virtual_dimmer: !has_dimmer && has_color,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         }
     }
 }
@@ -998,6 +1045,7 @@ mod tests {
             invert_pan: false,
             invert_tilt: false,
             reverse_cells: false,
+            rotation: None,
             dmx_curves: Default::default(),
             defaults: Default::default(),
             default_presets: Default::default(),

@@ -10,6 +10,7 @@
   import { help } from '../lib/help.svelte';
   import { ui } from '../lib/ui.svelte';
   import { scrollbar } from '../lib/scrollbar';
+  import Icon from './Icon.svelte';
 
   let { autofocus = false }: { autofocus?: boolean } = $props();
 
@@ -62,9 +63,9 @@
 
 <div class="help" bind:clientWidth={rawW} class:narrow>
   <div class="bar">
-    {#if narrow}<button type="button" class="tile c ic" class:sel={side} onclick={() => (side = !side)} aria-label="Topics and search">☰</button>{/if}
-    <button type="button" class="tile c ic" disabled={!help.back.length} onclick={() => help.goBack()} aria-label="Back">◀</button>
-    <button type="button" class="tile c ic" disabled={!help.fwd.length} onclick={() => help.goFwd()} aria-label="Forward">▶</button>
+    {#if narrow}<button type="button" class="tile c ic" class:sel={side} onclick={() => (side = !side)} aria-label="Topics and search"><Icon n="menu" /></button>{/if}
+    <button type="button" class="tile c ic" disabled={!help.back.length} onclick={() => help.goBack()} aria-label="Back"><Icon n="left" /></button>
+    <button type="button" class="tile c ic" disabled={!help.fwd.length} onclick={() => help.goFwd()} aria-label="Forward"><Icon n="right" /></button>
     <span class="crumb">{#if chapter.file !== 'README.md'}<button type="button" class="lnk" onclick={() => open('README.md')}>Manual</button>&nbsp;›&nbsp;{/if}{chapter.title}</span>
     <span style="flex:1"></span>
     <button type="button" class="tile c ic" disabled={help.zoom <= 0.8} onclick={() => (help.zoom = Math.round((help.zoom - 0.1) * 10) / 10)} aria-label="Smaller text">A−</button>

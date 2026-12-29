@@ -279,6 +279,7 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
                     Preset {
                         id: theirs.id,
                         number: theirs.number,
+                        lock: theirs.lock,
                         ..p.clone()
                     } == *theirs
                 })

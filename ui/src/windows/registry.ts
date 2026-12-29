@@ -5,6 +5,7 @@ import { screens } from '../lib/screen.svelte';
 import type { Component } from 'svelte';
 import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
 import { PRESET_POOLS, type Show } from '../lib/types';
+import { FEATURE_GROUPS } from '../lib/attributes';
 import FixtureSheet from '../components/FixtureSheet.svelte';
 import FixtureSheetBar from './FixtureSheetBar.svelte';
 import ExecutorConfig from '../components/ExecutorConfig.svelte';
@@ -13,16 +14,20 @@ import { execName } from '../lib/executors';
 import EncoderBar from '../components/EncoderBar.svelte';
 import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
+import FeaturesWindow from './FeaturesWindow.svelte';
 import SequenceSheet from './SequenceSheet.svelte';
 import SequenceSheetBar from './SequenceSheetBar.svelte';
 import TrackSheet from './TrackSheet.svelte';
 import Playbacks from './Playbacks.svelte';
+import AlignBarWindow from './AlignBarWindow.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
+import SmallKeysPicker from './SmallKeysPicker.svelte';
+import { KEYPAD_MIN } from '../lib/smallKeys';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
 import Decks from './DecksLazy.svelte';
+import Stage3d from './Stage3dLazy.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
-import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';
 import ShapeEditor from './ShapeEditor.svelte';
 import LayoutView from './LayoutView.svelte';
@@ -52,7 +57,9 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
   /** One short line under the setting. */
   hint?: string;
   /** A typed number (opens the calculator) instead of choices only; the choices are quick picks beside it. */
-  number?: { min: number; max: number } }
+  number?: { min: number; max: number };
+  /** A slider in percent (no choices). The pop-up then opens beside the window, so the change is seen. */
+  slider?: { min: number; max: number } }
 
 export interface WindowDef {
   type: WindowType;
@@ -63,6 +70,12 @@ export interface WindowDef {
   props?: (w: WindowSpec) => Record<string, unknown>;
   body: Component<any>;
   settings?: SettingDef[];
+  /** Smallest size to resize this window to, when its settings allow less than `min`. */
+  minOf?: (w: WindowSpec) => { w: number; h: number; cells?: number };
+  /** ≡ in a strip on the left instead of the title bar (windows too low for one). */
+  sideBar?: (w: WindowSpec) => boolean;
+  /** The window's own part of its settings pop-up, above the settings. */
+  panel?: Component<{ win: WindowSpec }>;
   title?: (w: WindowSpec, show: Show | null) => string;
   /** Controls in the title bar after the title (Playbacks: the page selector). */
   bar?: Component<any>;
@@ -79,7 +92,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e' };
+const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e', features: '#2f6350' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR): WindowDef =>
   ({ type, name, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
@@ -129,7 +142,10 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Selection Grid setting "MAtricks Transformation".
     settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
-      choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] }] },
+      choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] },
+      // MA3 Selection Grid setting "Align Bar".
+      { key: 'align', label: 'Align bar', default: true, hint: 'Hidden while the window is small.',
+        choices: () => [{ value: true, label: 'On' }, { value: false, label: 'Off' }] }] },
   // MA3 Sequence sheet: the cue list of one sequence and a Values panel with the
   // selected cue's Lines (recipes), Content (MA3 Content sheet) or cue settings. Sequence settings are a pop-up (Settings in the
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
@@ -168,6 +184,11 @@ export const WINDOWS: WindowDef[] = [
       const p = PRESET_POOLS.find((x) => x.kind === k);
       return p ? `Presets ${p.pool} ${p.name}` : 'Presets · dynamic';
     } },
+  // MA3 sMArt: the selection's channel sets (gobos, shutter, prism) from the fixture files.
+  { type: 'features', name: 'Features', min: POOL_MIN, header: 'tile', color: POOL_COLOR.features, body: FeaturesWindow,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    settings: [{ key: 'group', label: 'Shows', default: 'dynamic', hint: 'Follow: the feature group picked on the encoder bar.',
+      choices: () => [{ value: 'dynamic', label: 'Follow encoder bar' }, ...FEATURE_GROUPS.map((g) => ({ value: g.kind, label: g.name })), { value: 'all', label: 'All groups' }] }] },
   // The old Phasers pool (phasers are presets now): saved views show the All pool there.
   { type: 'phasers', name: 'Presets 21 All', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
@@ -176,7 +197,6 @@ export const WINDOWS: WindowDef[] = [
     settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
   { type: 'shapes', name: 'Shapes', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
   { type: 'shape-editor', name: 'Shape editor', min: { w: 3, h: 3 }, body: ShapeEditor },
-  { type: 'phaser-forms', name: 'Phaser forms', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
   pool('sequences', 'Sequences', 'sequences'),
   pool('views', 'Views', 'views'),
   // MA3 Layouts pool: tap = show that layout in this screen's Layout views.
@@ -236,7 +256,12 @@ export const WINDOWS: WindowDef[] = [
       return e && show ? `Executor ${e.page}.${e.slot} ${execName(show, e)}` : 'Executor config';
     } },
   { type: 'encoder-bar', name: 'Encoder bar', min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
-  { type: 'command-keys', name: 'Command keys', min: { w: 3, h: 4 }, body: CommandKeysWindow },
+  { type: 'align-bar', name: 'Align bar', min: { w: 4, h: 1, cells: 8 }, body: AlignBarWindow },
+  { type: 'command-keys', name: 'Command keys', min: KEYPAD_MIN, body: CommandKeysWindow, panel: SmallKeysPicker,
+    // With chosen keys the window may be a single cell; one row high has no title bar.
+    minOf: (w) => (w.settings?.mode === 'own' ? { w: 1, h: 1 } : KEYPAD_MIN),
+    sideBar: (w) => w.settings?.mode === 'own' && (w.h === 1 || w.settings?.titleBar === false),
+    props: (w) => ({ settings: w.settings ?? {} }) },
   { type: 'history', name: 'Command line history', min: { w: 2, h: 2 }, body: History },
   // MA3 Special Dialog > Color: HSB field, faders, gels, wheel slots. Also the
   // encoder bar Picker key (pop-up). Canvas "Pult: Color picker".
@@ -246,6 +271,26 @@ export const WINDOWS: WindowDef[] = [
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   // MA3 Help window (Add Window > More > Help): the user manual.
   { type: 'help', name: 'Help (manual)', min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
+  // MA3 3D Viewer: the rig live, Setup places fixtures and stage objects. `cam` = the window's own view.
+  { type: 'stage-3d', name: '3D', min: { w: 3, h: 2 }, body: Stage3d,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    // MA3 3D Viewer settings: tabs Rendering, Label and Misc.
+    settings: [
+      { key: 'beam', label: 'Beam', section: 'Rendering', default: 100, hint: 'Light in the haze.', slider: { min: 0, max: 200 }, choices: () => [] },
+      { key: 'spot', label: 'Spot', section: 'Rendering', default: 100, hint: 'Light on floors, walls and fixtures.', slider: { min: 0, max: 200 }, choices: () => [] },
+      { key: 'ambient', label: 'Ambient', section: 'Rendering', default: 30, hint: 'Room light. Setup always has it on.', slider: { min: 0, max: 100 }, choices: () => [] },
+      { key: 'fps', label: 'Pictures a second', section: 'Rendering', default: 0, hint: '30 is easier on a small computer.',
+        choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] },
+      { key: 'labels', label: 'Labels', section: 'Label', default: 'off', hint: 'Setup shows them all.',
+        choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
+      { key: 'label', label: 'Text', section: 'Label', default: 'id',
+        choices: () => [{ value: 'id', label: 'ID' }, { value: 'name', label: 'Name' }, { value: 'both', label: 'ID + name' }] },
+      { key: 'grid', label: 'Grid', section: 'Misc', default: false, hint: '1 m squares on the floor. Setup always shows it.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
+      { key: 'lines', label: 'Direction lines', section: 'Misc', default: 'off', hint: 'Where fixtures point, also at dimmer 0.',
+        choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
+      { key: 'preview', label: 'Follow Preview', section: 'Misc', default: false, hint: 'In Blind and Preview: show that, not the stage.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] }] },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
   { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,
@@ -263,7 +308,7 @@ const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles'
 const FIRST_INDEX: SettingDef = { key: 'firstIndex', label: 'First index', default: 1, number: { min: 1, max: 9999 },
   hint: 'The pool starts at this number. Search still finds every object.',
   choices: () => [{ value: 1, label: '1' }] };
-for (const d of WINDOWS) if (d.header === 'tile') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
+for (const d of WINDOWS) if (d.header === 'tile' && d.type !== 'features') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
 
 export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
 
@@ -280,29 +325,26 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 }
 
 // ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window),
-// except MA3's Data Pools and Pools are one Pools tab.
+// except: MA3's Data Pools and Pools are one Pools tab, and no Common tab
+// (it only repeated windows of the other tabs; Moriz, 28 Dec).
 // Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
-// `ma3`: MA3's name for it when ours differs (small label on the tile);
+// `ma3`: MA3's name for it when ours differs (the Filter field finds it too);
 // `pult`: no MA3 window like it. Windows left out stay only for saved views
-// (old Phasers pool; Button executors = Playbacks on a button surface now).
+// (old Phasers pool; Button executors = Playbacks on a button surface now;
+// Executor config = the Executor settings pop-up).
 export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
   /** Name in the All tab when the tab's label needs its tab to make sense. */ allLabel?: string }
 export interface PickSection { name?: string; items: PickEntry[] }
-export const PICK_TABS = ['Common', 'Pools', 'Presets', 'Tools', 'More', 'All'] as const;
+export const PICK_TABS = ['Pools', 'Presets', 'Tools', 'More', 'All'] as const;
 export type PickTab = (typeof PICK_TABS)[number];
 
 const SPECIAL = 'Special Dialog';
 export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
-  'Common': [{ items: [
-    { type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'phaser-editor' }, { type: 'layout', ma3: 'Layout Viewer' },
-    { type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'playbacks' },
-    { type: 'history' }, { type: 'command-keys', pult: true }, { type: 'encoder-bar' },
-  ] }],
   // MA3 splits Data Pools and Pools; one Pools tab here (Moriz, 14 Dec), A–Z.
-  'Pools': [{ items: [
+  'Pools': [{ name: 'Pools', items: [
     { type: 'appearances' }, { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' }, { type: 'views' },
   ] }, { name: 'Phasers', items: [
-    { type: 'shapes', pult: true }, { type: 'phaser-forms', pult: true },
+    { type: 'shapes', pult: true },
   ] }],
   'Presets': [{ items: [
     { type: 'presets', label: 'Dynamic', settings: { pool: 'dynamic' }, allLabel: 'Presets Dynamic' },
@@ -312,14 +354,13 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   ] }],
   'Tools': [
     { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
-    { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }] },
-    { name: 'Viewers and Editors', items: [{ type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
+    { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'features', ma3: 'sMArt' }] },
+    { name: 'Viewers and Editors', items: [{ type: 'stage-3d', ma3: '3D Viewer' }, { type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
       { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'phaser-editor' }, { type: 'shape-editor', pult: true }] },
   ],
   'More': [
-    { name: 'Bars', items: [{ type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
-    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true },
-      { type: 'executor-config', label: 'Executor settings', pult: true }] },
+    { name: 'Bars', items: [{ type: 'align-bar' }, { type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
+    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true }] },
     { name: 'Info and System', items: [{ type: 'history' }, { type: 'help', label: 'Help' }] },
   ],
 };
@@ -334,3 +375,11 @@ export const pickAll = (): PickEntry[] => {
   return [...seen.values()].sort((a, b) => pickLabel(a).localeCompare(pickLabel(b), undefined, { numeric: true }));
 };
 export const pickLabel = (e: PickEntry) => e.label ?? windowDef(e.type)?.name ?? e.type;
+
+/** How many columns each section gets: one each, spare ones to the section with the longest columns. */
+export function pickColumns(secs: PickSection[], cols: number): number[] {
+  const out = secs.map(() => 1);
+  const len = (i: number) => secs[i].items.length / out[i];
+  for (let n = secs.length; n < cols; n++) out[out.reduce((best, _, i) => (len(i) > len(best) ? i : best), 0)]++;
+  return out;
+}

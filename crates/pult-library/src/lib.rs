@@ -331,6 +331,58 @@ impl Library {
         serde_json::from_slice(&b).ok()
     }
 
+    /// Size and light of a type for the 3D window, for shows whose types were
+    /// imported before Pult kept them: from the built-in library, the local
+    /// entry or the original file saved next to it.
+    pub fn look(&self, id: &str) -> Option<pult_core::FixtureLook> {
+        let read = |ext: &str| std::fs::read(self.type_path(id, ext)).ok();
+        self.local(id)
+            .and_then(|e| e.fixture_type.look)
+            .or_else(|| pult::types().iter().find(|(e, _)| e.id == id)?.1.look)
+            .or_else(|| pult_gdtf::import(&read("src.gdtf")?).ok()?.look)
+            .or_else(|| ofl::convert(&read("src.json")?, "").ok()?.look)
+    }
+
+    /// The type with the best gobo pictures, for the copies in shows: a file
+    /// the user brought, else Pult's own newest, else the local entry.
+    pub fn pictures(&self, id: &str) -> Option<FixtureType> {
+        let local = self.local(id);
+        let own = pult::types().iter().find(|(e, _)| e.id == id);
+        let brought = local
+            .as_ref()
+            .filter(|e| e.source.kind != SourceKind::Pult)
+            .map(|e| &e.fixture_type);
+        let best = [
+            brought,
+            own.map(|(_, t)| t),
+            local.as_ref().map(|e| &e.fixture_type),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|t| t.has_pictures());
+        best.cloned()
+    }
+
+    /// The body of a type for the 3D window, from its GDTF file: the one saved
+    /// with the local entry, or Pult's own. `None` for types from elsewhere.
+    pub fn body(&self, id: &str, mode: &str) -> Option<pult_gdtf::model::Body> {
+        let read = |bytes: &[u8]| pult_gdtf::model::body(bytes, mode).ok();
+        let saved = || read(&std::fs::read(self.type_path(id, "src.gdtf")).ok()?);
+        let own = || {
+            let (entry, _) = pult::types().iter().find(|(e, _)| e.id == id)?;
+            read(pult::file(entry))
+        };
+        // A saved copy of Pult's own file may be an older revision, with plainer parts.
+        let from_pult = self
+            .local(id)
+            .is_some_and(|e| e.source.kind == SourceKind::Pult);
+        if from_pult {
+            own().or_else(saved)
+        } else {
+            saved().or_else(own)
+        }
+    }
+
     /// Saves a type (and its original file) into the local library.
     pub fn save(
         &self,
@@ -470,11 +522,17 @@ impl Library {
         if want(SourceKind::GdtfShare) {
             match self.share_list().await {
                 Ok(list) => {
-                    for it in latest_revisions(&list.list) {
+                    // The manufacturer's own files first.
+                    let mut found: Vec<_> = latest_revisions(&list.list)
+                        .into_iter()
+                        .filter(|it| matches(&format!("{} {}", it.manufacturer, it.fixture)))
+                        .collect();
+                    found.sort_by_key(|it| it.uploader != "Manuf.");
+                    for it in found {
                         if res.hits.len() >= MAX_HITS {
                             break;
                         }
-                        if matches(&format!("{} {}", it.manufacturer, it.fixture)) {
+                        {
                             let id = it.rid.to_string();
                             res.hits.push(Hit {
                                 source: SourceKind::GdtfShare,
@@ -1086,13 +1144,19 @@ mod tests {
             .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")
             .await
             .unwrap();
-        assert_eq!(e.source.revision.as_deref(), Some("1"));
+        let now = pult::entry("martin/rush-mh-1-profile-plus")
+            .unwrap()
+            .revision;
+        assert_eq!(e.source.revision, Some(now.to_string()));
         assert!(lib
             .dir()
             .join("types/martin/rush-mh-1-profile-plus.src.gdtf")
             .is_file());
         // Now the local copy stands for it; the Pult hit goes away until a new revision.
-        let r = lib.search("rush", &[]).await;
+        // Offline sources only: with a network, Open Fixture Library has other Rush fixtures.
+        let r = lib
+            .search("rush", &[SourceKind::Local, SourceKind::Pult])
+            .await;
         assert_eq!(r.hits.len(), 1, "{:?}", r.hits);
         assert_eq!(
             (r.hits[0].source, r.hits[0].origin),
