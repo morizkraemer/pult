@@ -315,7 +315,7 @@ fn renumber_and_delete_take_cells_along() {
     );
     let mut st = EngineState::default();
     st.select(vec![c(1)]);
-    st.renumber_fixtures(&[(fid(301), fid(401))]);
+    st.renumber_fixtures(&pult_core::edit::Renumber::new(&[(fid(301), fid(401))]));
     assert_eq!(st.programmer.selection, vec![FixtureId::cell(401, 1)]);
     apply_all(&mut show, vec![Edit::DeleteFixtures { ids: fids([401]) }]).unwrap();
     assert!(show.group(50).unwrap().fixtures.is_empty());

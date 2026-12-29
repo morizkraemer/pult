@@ -579,7 +579,8 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
             )));
         }
     }
-    let re = |id: &mut FixtureId| renumbered(&m, id);
+    let r = Renumber::new(map);
+    let re = |id: &mut FixtureId| r.id(id);
     for f in &mut show.fixtures {
         re(&mut f.id);
     }
@@ -597,7 +598,103 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
             }
         }
     }
+    if let Some(layouts) = show.ui.get_mut("layouts") {
+        r.layouts(layouts);
+    }
     Ok(())
+}
+
+/// A fixture renumbering, for everything that holds fixture ids. An id that
+/// is taken over without moving itself belonged to a fixture deleted in the
+/// same edit: what is still kept for it goes, else it would end up on the
+/// fixture that gets the number.
+pub struct Renumber {
+    map: std::collections::BTreeMap<FixtureId, FixtureId>,
+    gone: std::collections::BTreeSet<FixtureId>,
+}
+
+impl Renumber {
+    pub fn new(map: &[(FixtureId, FixtureId)]) -> Renumber {
+        let map: std::collections::BTreeMap<_, _> = map.iter().copied().collect();
+        let gone = map
+            .values()
+            .filter(|to| !map.contains_key(to))
+            .copied()
+            .collect();
+        Renumber { map, gone }
+    }
+
+    pub fn id(&self, id: &mut FixtureId) {
+        renumbered(&self.map, id);
+    }
+
+    pub fn gone(&self, id: &FixtureId) -> bool {
+        self.gone.contains(&id.main())
+    }
+
+    /// A list of things that may name a fixture.
+    pub fn list<T>(&self, list: &mut Vec<T>, id: impl Fn(&mut T) -> Option<&mut FixtureId>) {
+        list.retain_mut(|x| match id(x) {
+            Some(f) if self.gone(f) => false,
+            Some(f) => {
+                self.id(f);
+                true
+            }
+            None => true,
+        });
+    }
+
+    /// A map with a fixture in its key.
+    pub fn keys<K: Ord, V>(
+        &self,
+        m: &mut std::collections::BTreeMap<K, V>,
+        id: impl Fn(&mut K) -> &mut FixtureId,
+    ) {
+        *m = std::mem::take(m)
+            .into_iter()
+            .filter_map(|(mut k, v)| {
+                let f = id(&mut k);
+                if self.gone(f) {
+                    return None;
+                }
+                self.id(f);
+                Some((k, v))
+            })
+            .collect();
+    }
+
+    /// False when the line has no fixture left.
+    pub fn line(&self, l: &mut CueLine) -> bool {
+        l.forget_fixtures(&|f| self.gone(f));
+        l.renumber(&|f| self.id(f));
+        !matches!(&l.target, Target::Fixtures(f) if f.is_empty())
+    }
+
+    /// Fixture elements of the Layout views (`show.ui.layouts`, see
+    /// ui/src/lib/layouts.ts): `fixture` is 301 or "301.3".
+    fn layouts(&self, layouts: &mut Value) {
+        let items = layouts
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l.get_mut("items")?.as_array_mut());
+        for items in items {
+            items.retain_mut(|it| {
+                let Some(v) = it.get_mut("fixture") else {
+                    return true;
+                };
+                let Ok(mut f) = serde_json::from_value::<FixtureId>(v.clone()) else {
+                    return true;
+                };
+                if self.gone(&f) {
+                    return false;
+                }
+                self.id(&mut f);
+                *v = json!(f);
+                true
+            });
+        }
+    }
 }
 
 /// After a fixture changed type or mode: references to cells it no longer

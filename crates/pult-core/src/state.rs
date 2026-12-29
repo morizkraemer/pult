@@ -3,6 +3,7 @@
 //! state without changing it.
 
 use crate::attribute::{Attribute, PresetKind};
+use crate::edit::Renumber;
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -2375,40 +2376,46 @@ impl EngineState {
         }
     }
 
-    /// Follows a fixture renumbering (see `edit::renumber_fixtures`), so the
-    /// programmer keeps its selection and values.
-    pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {
-        let m: BTreeMap<FixtureId, FixtureId> = map.iter().copied().collect();
-        let re = |id: &mut FixtureId| crate::edit::renumbered(&m, id);
-        let p = &mut self.programmer;
-        p.selection.iter_mut().for_each(re);
-        for c in &mut p.grid {
-            re(&mut c.fixture);
-        }
-        for s in &mut p.sources {
-            if let SelectionSource::Fixture(f) = s {
-                re(f);
+    /// Follows a fixture renumbering (see `edit::renumber_fixtures`): the
+    /// programmer keeps its selection and values, running cues and phasers
+    /// carry on where they are.
+    pub fn renumber_fixtures(&mut self, r: &Renumber) {
+        fn source(s: &mut SelectionSource) -> Option<&mut FixtureId> {
+            match s {
+                SelectionSource::Fixture(f) => Some(f),
+                SelectionSource::Group(_) => None,
             }
         }
-        for values in [&mut p.values, &mut p.inactive_values] {
-            *values = std::mem::take(values)
-                .into_iter()
-                .map(|(mut id, v)| {
-                    re(&mut id);
-                    (id, v)
-                })
-                .collect();
+        let p = &mut self.programmer;
+        r.list(&mut p.selection, |f| Some(f));
+        r.list(&mut p.grid, |c| Some(&mut c.fixture));
+        r.list(&mut p.sources, source);
+        for (sources, grid, _) in &mut p.up {
+            r.list(sources, source);
+            r.list(grid, |c| Some(&mut c.fixture));
         }
-        for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
-            l.renumber(&re);
+        r.keys(&mut p.values, |f| f);
+        r.keys(&mut p.inactive_values, |f| f);
+        r.keys(&mut p.timing, |f| f);
+        p.lines.retain_mut(|l| r.line(l));
+        p.inactive_lines.retain_mut(|l| r.line(l));
+
+        r.keys(&mut self.transitions, |k| &mut k.0);
+        self.ending_phasers.retain_mut(|e| r.line(&mut e.line));
+        renumber_clocks(&mut self.phaser_clocks, r);
+        for pb in self.playbacks.values_mut() {
+            if let Some(m) = &mut pb.from_values {
+                r.keys(m, |k| &mut k.0);
+            }
+            r.keys(&mut pb.release_to, |k| &mut k.0);
+            r.keys(&mut pb.key_order, |k| &mut k.0);
+            renumber_clocks(&mut pb.starts.tracked, r);
+            renumber_clocks(&mut pb.from_starts.tracked, r);
+            pb.taken.retain_mut(|t| {
+                r.keys(&mut t.keys, |k| &mut k.0);
+                r.line(&mut t.line)
+            });
         }
-        p.timing = std::mem::take(&mut p.timing)
-            .into_iter()
-            .map(|(mut id, v)| {
-                re(&mut id);
-                (id, v)
-            })
-            .collect();
     }
 
     /// Refreshes the selection after the show changed (group edits, deleted
@@ -4511,6 +4518,28 @@ pub fn phaser_line_clock(l: &CueLine, seq: Option<SequenceId>) -> Option<String>
             format!("q{s}:{t}:{key}")
         }
     })
+}
+
+/// Clock keys name the fixtures of their line ([`phaser_line_clock`]):
+/// moves them along with a fixture renumbering.
+pub fn renumber_clocks<V>(m: &mut BTreeMap<String, V>, r: &Renumber) {
+    let moved = |key: &str| -> Option<String> {
+        let (seq, rest) = key.split_once(":f")?;
+        let (ids, phaser) = rest.split_once(':')?;
+        let ids = ids
+            .split(',')
+            .map(|x| {
+                let mut f: FixtureId = x.parse().ok()?;
+                r.id(&mut f);
+                Some(f.to_string())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(format!("{seq}:f{}:{phaser}", ids.join(",")))
+    };
+    *m = std::mem::take(m)
+        .into_iter()
+        .map(|(k, v)| (moved(&k).unwrap_or(k), v))
+        .collect();
 }
 
 pub fn phaser_key(l: &CueLine) -> Option<String> {
