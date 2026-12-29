@@ -293,7 +293,8 @@ The **Order** tile in the Function tab lists them **Unsorted** (as added) or
 
 Where only one entry can be on, the **Touch** tile sets what a touch does:
 **Opens menu**, or **Next entry**: each touch runs the entry after the lit one,
-in the list's order, and starts again after the last. Two fingers on the
+in the list's order, and starts again after the last. With Copy into, **Off** comes
+after the last entry, before the first (no segment is lit then). Two fingers on the
 element (or a right-click) then open the list. The stack becomes a row of
 segments, one per entry, with the active one lit. It is offered for Copy into,
 cues and sequences, where the element shows which entry is on.

@@ -81,6 +81,13 @@ describe('layout menu: a pick closes the list only when the entries replace each
     expect(nextEntry(l('a', 'b', 'c'))).toBeUndefined();
     expect(nextEntry(l('a'), 'b')).toBe('c');
     expect(nextEntry([])).toBeUndefined();
+    // Copy into menus: Off (no words) is the last step.
+    const off = (on?: string) => [...l(...(on ? [on] : [])), { words: '', on: !on }];
+    expect(nextEntry(off('b'))).toBe('c');
+    expect(nextEntry(off('c'))).toBe('');
+    expect(nextEntry(off())).toBe('a');
+    expect(nextEntry(off('b'), 'c')).toBe('');
+    expect(nextEntry(off('c'), '')).toBe('a');
   });
   it('cues, sequences, views, macros', () => {
     expect(stays('cue', ['1.1', '1.2'])).toBe(false);
