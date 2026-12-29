@@ -273,12 +273,14 @@ marked while nothing is lit.
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
 plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (lit tiles **Object**,
 **Tap**, **Into**, **Copy as** Merge / Overwrite, **On group**; each opens a
-list), **Look** (Shape Rectangle / Square / Round, Size S / M / L,
-appearance, appearance when lit, fill for drawings, and Show: Border, Colour edge, Function label,
+list), **Look** (Shape Rectangle / Square / Round, Size S / M / L (plus **Custom** once an element has its own size),
+appearance, appearance when lit, fill for drawings, **Border** None / Thin / Medium / Thick and its colour, and Show: Colour edge, Function label,
 ID, Value, Bar), **Text** (Show name, custom text, its position and size, which act on the custom text or, without one, on the name (custom text replaces the name). On boxes and tile elements a **Text** tile switches Inside / Outside: inside, Center / Top / Bottom / Left / Right place it in the element (no chip lit = the name's usual corner); outside, Above / Below / Left / Right put it beside the element. Fixtures and round elements keep Center = inside, the rest beside) and
 **Position** (place, size, rotation). The header shows the element's address
 (`Layout 1.5`); ✕ closes it. Drag moves
-elements, and the encoder bar moves, sizes and rotates them. A drag snaps as
+elements, and the encoder bar moves, sizes and rotates them. One picked element
+has white handles on its edges and corners: drag one to resize it, the opposite
+side stays put; **S / M / L** drops the dragged size again. A drag snaps as
 you go, so an element lands where you see it: its edges or centre line up with
 another element's edges or centre when they come close (a blue guide shows
 it), otherwise its left edge, centre or right edge (top, middle, bottom) goes
@@ -287,7 +289,11 @@ Arrange (Line, Grid) put every element's left and top edge on the same snap grid
 to place freely, or set **Snap** to Off in the window settings. Set **Align to
 elements** to Off there to drop the blue guides and snap to the grid only. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
-`Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
+`Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan). **Box** is
+drawn: drag it out on the plan. It starts as a frame, only a border you can see
+through; its name goes in the Text tab, and Fill makes it solid. A box sits
+behind what it holds, and a frame is picked by its border, so what is inside
+stays free. Outside Setup, taps and lassos go straight through it. Then **Arrange ▾**
 (Line, Grid, Circle, Align), **Duplicate** (copies of the picked elements, new numbers, placed right of them and picked so you can drag them on; fixtures have one spot per layout so they are skipped), **Remove**, **Layout ▾** (Rename, Grid of
 elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 

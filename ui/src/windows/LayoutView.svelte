@@ -39,7 +39,7 @@
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
   import type { IconName } from '../lib/icons';
-  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
+  import { arrange, arrangeItems, behindFirst, borderWidth, bounds, hollow, isDrawing, nearest, resize, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
     copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -62,7 +62,7 @@
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
   /** While dragging elements: their new spots, written on release. */
   let moving = $state<LayoutItem[] | null>(null);
-  const items = $derived(stored ? (moving ? place(stored, moving).items : stored.items) : []);
+  const items = $derived(stored ? behindFirst(moving ? place(stored, moving).items : stored.items) : []);
   let edit = $state(false);
   let renaming = $state<string | null>(null);
   let confirmDelete = $state(false);
@@ -617,6 +617,8 @@
   let maker = $state<{ start: GridRecipe; editing: boolean } | null>(null);
   /** Place "Where I tap": the recipe waiting for a tap on the plan. */
   let placing = $state<GridRecipe | null>(null);
+  /** + Add › Box: the next drag on the plan draws it (MA3 Setup: + then drag an empty area). */
+  let drawing = $state(false);
   const gridLists: PoolLists = (w) =>
     w.kind === 'preset' ? objList('preset').filter((o) => String(o.id).split('.')[0] === String(w.pool))
     : w.kind === 'cue' ? ((show?.sequences.find((q) => q.id === w.seq)?.cues ?? []).map((c) => ({ id: `${w.seq}.${c.number}`, name: c.name || '' })))
@@ -872,6 +874,8 @@
   let svg = $state<SVGSVGElement | null>(null);
   type Drag =
     | { kind: 'lasso'; pointer: number; x0: number; y0: number; x1: number; y1: number }
+    | { kind: 'box'; pointer: number; x0: number; y0: number; x1: number; y1: number }
+    | { kind: 'size'; pointer: number; hx: number; hy: number; x0: number; y0: number; start: LayoutItem }
     | { kind: 'item'; pointer: number; key: string; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
   /** Alignment guides while elements are dragged. */
@@ -886,14 +890,9 @@
   const itemOf = (k: string) => items.find((i) => itemKey(i) === k);
   /** The element nearest to plan point p whose box is within half a fingertip of it, or null. */
   function nearItem(p: { x: number; y: number }): { i: number } | null {
-    const reach = TOUCH_PX / 2 / (ppu || 50);
-    let best: { i: number; d: number } | null = null;
-    items.forEach((it, i) => {
-      const sz = sizeOf(it);
-      const d = Math.hypot(Math.max(0, Math.abs(p.x - it.x) - sz.w / 2), Math.max(0, Math.abs(p.y - it.y) - sz.h / 2));
-      if (d <= reach && (!best || d < best.d)) best = { i, d };
-    });
-    return best;
+    // Live, drawings do nothing: a tap or lasso goes through to what is on them.
+    const i = nearest(items, p, TOUCH_PX / 2 / (ppu || 50), !edit);
+    return i < 0 ? null : { i };
   }
   function down(e: PointerEvent, key?: string) {
     if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
@@ -903,6 +902,7 @@
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
     if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
+    if (drawing && edit) { const x = snapTo(p.x, e), y = snapTo(p.y, e); drawing = false; frozen = { ...box }; drag = { kind: 'box', pointer: e.pointerId, x0: x, y0: y, x1: x, y1: y }; return; }
     // A press near an element (within a fingertip, TOUCH_PX) counts as a press
     // on the nearest one: small or round elements were hard to hit on a touchscreen.
     let at: Element | null = e.currentTarget as Element | null;
@@ -917,9 +917,36 @@
     drag = { kind: 'item', pointer: e.pointerId, key, x0: p.x, y0: p.y, moved: false, start: group };
     frozen = { ...box };
   }
+  const snapTo = (v: number, e: PointerEvent) => (snapOff || e.altKey ? v : snap(v));
+  /** The eight resize handles of the one picked element: which edges each moves, and where it sits.
+   * Small elements keep the corner bottom right; squares and round ones the corners only. */
+  const handles = $derived.by(() => {
+    if (!edit || locked || !rights.canProgram || picked.length !== 1) return null;
+    const it = items.find((i) => itemKey(i) === picked[0]);
+    if (!it) return null;
+    const { w, h } = sizeOf(it), wide = w * ppu, high = h * ppu, corner = it.shape === 'round' || it.shape === 'square';
+    const all = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+    return { it, w, h, at: all.filter(([x, y]) => (x && y ? Math.min(wide, high) >= 40 || (x > 0 && y > 0) : !corner && (x ? high : wide) >= 90)) };
+  });
+  function sizeDown(e: PointerEvent, it: LayoutItem, hx: number, hy: number) {
+    if (e.button !== 0 || drag || !svg || pinch) return;
+    e.stopPropagation();
+    const p = pt(e);
+    one = startDrag(svg, e, { move, end: (_ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
+    drag = { kind: 'size', pointer: e.pointerId, hx, hy, x0: p.x, y0: p.y, start: it };
+    frozen = { ...box };
+  }
   function move(e: PointerEvent) {
     if (!drag) return;
     const p = pt(e);
+    if (drag.kind === 'box') { drag.x1 = snapTo(p.x, e); drag.y1 = snapTo(p.y, e); return; }
+    if (drag.kind === 'size') {
+      const k = itemKey(drag.start), free = snapOff || e.altKey;
+      if (!moving && Math.hypot(p.x - drag.x0, p.y - drag.y0) < 5 * unitPx()) return;
+      const s = resize(drag.start, drag.hx, drag.hy, p.x - drag.x0, p.y - drag.y0, free || !alignOn ? [] : items.filter((i) => itemKey(i) !== k), free ? 0 : snapStep, 8 * unitPx());
+      guides = s.guides; moving = [s.item];
+      return;
+    }
     if (drag.kind === 'lasso') { drag.x1 = p.x; drag.y1 = p.y; return; }
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
     // Dead zone in screen pixels (in plan units it grew huge when zoomed in, and the element leapt when it let go).
@@ -970,6 +997,21 @@
     drag = null;
     frozen = null;
     if (!d) return;
+    if (d.kind === 'size') {
+      if (moving && stored) saveOne(place(stored, moving));
+      moving = null; guides = [];
+      return;
+    }
+    if (d.kind === 'box') {
+      if (!stored) return;
+      // A tap instead of a drag puts a box of the usual size there.
+      const tap = Math.abs(d.x1 - d.x0) < 0.25 || Math.abs(d.y1 - d.y0) < 0.25;
+      const w = tap ? 3 : r2(Math.abs(d.x1 - d.x0)), h = tap ? 2 : r2(Math.abs(d.y1 - d.y0));
+      const e = nextElem(stored);
+      saveOne({ ...stored, items: [...stored.items, { e, x: tap ? d.x0 : (d.x0 + d.x1) / 2, y: tap ? d.y0 : (d.y0 + d.y1) / 2, w, h, border: '#8f8f8f', borderW: 0.08, textIn: false, textPos: 'above' }] });
+      picked = [`e${e}`]; edTab = 'look'; msg = '';
+      return;
+    }
     if (d.kind === 'lasso') {
       if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 0.3) {
         if (assignAt({ x: d.x0, y: d.y0 })) return;
@@ -979,7 +1021,8 @@
       if (edit) {
         // Setup lasso picks elements (MA3 Lasso Filter: All / Fixtures / Others), rows top to bottom.
         const [lx, hx] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)], [ly, hy] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
-        const inside = items.filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy)
+        // A see-through box only when all of it is lassoed, so its contents can be picked without it.
+        const inside = items.filter((i) => { const { w, h } = hollow(i) ? sizeOf(i) : { w: 0, h: 0 }; return i.x - w / 2 >= lx && i.x + w / 2 <= hx && i.y - h / 2 >= ly && i.y + h / 2 <= hy; })
           .filter((i) => lassoFilter === 'all' || (lassoFilter === 'fixtures') === isFixture(i))
           .sort((a, b) => a.y - b.y || a.x - b.x).map(itemKey);
         picked = [...picked, ...inside.filter((k) => !pickedSet.has(k))];
@@ -1019,7 +1062,7 @@
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
   function cancel() { drag = null; moving = null; frozen = null; guides = []; }
-  const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
+  const lassoRect = $derived(drag?.kind === 'lasso' || drag?.kind === 'box' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
   /** Custom text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
    * A fixture's text sits below by default. Center = the text replaces the name inside. */
   /** What Text › Position / Size act on: the custom text, else (pool elements) the name while Show name is on. */
@@ -1054,6 +1097,12 @@
   const one1 = $derived(pickedItems[0]);
   const allSame = <T,>(f: (i: LayoutItem) => T) => { const v = pickedItems.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
   const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border' | 'edge' | 'action', i: LayoutItem) => i.show?.[k] ?? (i.shape === 'round' && !isFixture(i) ? false :k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
+  // Border: thickness and colour (MA3 Border Size / Border Color).
+  const LINES: [string, number][] = [['Thin', 0.03], ['Medium', 0.08], ['Thick', 0.16]];
+  const LINE_COLS = ['', '#8f8f8f', '#f2f2f2', '#4d8fd1', '#9a6fd0', '#e08a3c', '#d0504a'];
+  const lineCol = (i: LayoutItem) => i.border ?? '#3a3a3a';
+  /** Has a border of its own (else the element keeps its usual thin one). */
+  const ownLine = (i: LayoutItem) => flag('border', i) && (i.border !== undefined || i.borderW !== undefined);
   const SWATCHES = ['', '#1d2a33', '#2a2433', '#332a1d', '#1d3324', '#3a1f1f', '#2b2b2b'];
   const kinds = $derived([...new Set(pickedItems.map(kindOf))]);
 </script>
@@ -1073,6 +1122,11 @@
   <!-- A name that shrinks, then wraps to two lines, before it is cut (Moriz 13 Dec). y = the last line's baseline (down: the first's). -->
   {@const f = fitName(text, w, size)}
   <text {x} y={down ? y : y - (f.lines.length - 1) * f.size * 1.1} class={cls} {fill} text-anchor={anchor} style="font-size:{f.size}px">{#each f.lines as l, i (i)}<tspan {x} dy={i ? f.size * 1.1 : 0}>{l}</tspan>{/each}</text>
+{/snippet}
+<!-- The element's border, inside its edge. A lit element keeps its thickness and takes the state's colour. -->
+{#snippet line(i: LayoutItem, sz: { w: number; h: number }, col?: string, dash = false)}
+  {@const lw = Math.min(borderWidth(i), sz.w, sz.h)}
+  <rect class="ln" x={-sz.w / 2 + lw / 2} y={-sz.h / 2 + lw / 2} width={sz.w - lw} height={sz.h - lw} rx="0.04" fill="none" stroke={col ?? lineCol(i)} stroke-width={lw} stroke-dasharray={dash ? '0.12 0.08' : 'none'} />
 {/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
@@ -1095,7 +1149,7 @@
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} title="Remove the picked elements" aria-label="Remove" onclick={removePicked}><Icon n="trash" size={18} /></button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}><span class="iw">Layout <Icon n="down" /></span></button>
-      <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
+      <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; drawing = false; msg = ''; }}>Done</button>
     </div>
     {#if menu === 'add'}
       <div class="bar sub">
@@ -1103,7 +1157,7 @@
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
           <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}><span class="iw">{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></span></button>
         {/each}
-        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
+        <button type="button" class="tile c tool" title="Box or frame: drag it out on the plan" onclick={() => { menu = null; picked = []; drawing = true; msg = 'Drag out the box on the plan'; }}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}><span class="iw"><Icon n="text" /> Text</span></button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
@@ -1177,13 +1231,16 @@
       {#each items as raw (itemKey(raw))}
         {@const it = face(raw)}
         {@const k = itemKey(it)}
-        {@const sz = sizeOf(it)}
+        {@const full = sizeOf(it)}
+        <!-- A border of its own takes its room from the tile, so it never covers the ID, name or colour edge. -->
+        {@const inset = it.obj && it.shape !== 'round' && ownLine(it) ? Math.min(borderWidth(it), full.w / 4, full.h / 4) : 0}
+        {@const sz = { w: full.w - 2 * inset, h: full.h - 2 * inset }}
         {@const pk = edit && pickedSet.has(k)}
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         <!-- The whole box takes taps, not only the drawn shape (circles left the corners dead). -->
-        <rect class="hit" x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} />
+        <rect class="hit" x={-full.w / 2} y={-full.h / 2} width={full.w} height={full.h} />
         {#if isFixture(it)}
           {@const v = snapState?.fixtures?.[it.fixture]}
           {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
@@ -1194,10 +1251,10 @@
           {@const s = Math.min(sz.w, sz.h)}
           <g opacity={known.has(it.fixture) ? 1 : 0.35}>
             {#if round}
-              <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : lineCol(it)} stroke-width={Math.max(sel ? 0.07 : 0, borderWidth(it, 0.04))} />
               <circle r="0.4" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
             {:else}
-              <rect x={-sz.w / 2 + 0.02} y={-sz.h / 2 + 0.02} width={sz.w - 0.04} height={sz.h - 0.04} rx="0.12" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              <rect x={-sz.w / 2 + 0.02} y={-sz.h / 2 + 0.02} width={sz.w - 0.04} height={sz.h - 0.04} rx="0.12" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : lineCol(it)} stroke-width={Math.max(sel ? 0.07 : 0, borderWidth(it, 0.04))} />
               {@const cells = cellsOf(it.fixture)}
               {#if cells.length}
                 <!-- Cells (multi-instance) as segments along the element. -->
@@ -1251,6 +1308,7 @@
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
             {@const lk = litLook(it, on, elk)}
             {#if lk}<LookSvg look={lk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
+            {#if ownLine(it)}<circle {r} fill="none" stroke={on ? '#f2f2f2' : lineCol(it)} stroke-width={Math.max(on ? 0.08 : 0, borderWidth(it))} />{/if}
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p && presetPhaser(p)}
               {@const ic = fxIcon(p)}
@@ -1287,6 +1345,7 @@
               stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
             {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
               <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill="none" stroke={cur ? '#7fb383' : nxt ? '#7fb383' : 'none'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />{/if}
+            {#if ownLine(it) && !nxt}{@render line(it, full, cur ? '#7fb383' : undefined)}{/if}
             {#if col && flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
@@ -1314,9 +1373,10 @@
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'} stroke={!rel && !pb && flag('border', it) ? '#3a3a3a' : 'none'} stroke-width="0.03" />
           {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
           {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />{/if}
-          {#if flag('edge', it)}{@const ei = rel || pb ? 0.07 : 0}<rect x={-sz.w / 2 + ei} y={-sz.h / 2 + ei} width="0.12" height={sz.h - 2 * ei} fill={POOL_COL[o.kind]} />{/if}
+          {#if flag('edge', it)}{@const ei = !ownLine(it) && (rel || pb) ? 0.07 : 0}<rect x={-sz.w / 2 + ei} y={-sz.h / 2 + ei} width="0.12" height={sz.h - 2 * ei} fill={POOL_COL[o.kind]} />{/if}
           <!-- Active outline last, inside the tile, so the colour edge and a look never cover it. -->
-          {#if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
+          {#if ownLine(it)}{@render line(it, full, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, rel === 'some')}
+          {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
@@ -1338,9 +1398,9 @@
           {/if}
         {:else}
           <!-- Drawing (MA3 empty element): box with colour and text. -->
-          {@const bord = flag('border', it)}
-          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} pointer-events="all" stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
+          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} />
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
+          {#if flag('border', it)}{@render line(it, sz)}{/if}
           {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}{@const pl = placeIn(it.textPos ?? 'center', it.text ?? '', sz.w, sz.h, 0.32 * (it.textSize ?? 1))}{@render nm(it.text ?? '', sz.w - 0.3, 0.32 * (it.textSize ?? 1), pl.x, pl.y, 'ctext', undefined, pl.anchor)}{/if}
         {/if}
         {#if outPos(it)}
@@ -1348,15 +1408,29 @@
           {@const fs = 0.28 * (it.textSize ?? 1)}
           {@const below0 = it.shape === 'round' && it.obj && flag('name', it) ? 0.32 : 0}
           <text class="ctext" style="font-size:{fs}px"
-            x={op === 'left' ? -sz.w / 2 - 0.12 : op === 'right' ? sz.w / 2 + 0.12 : 0}
-            y={op === 'above' ? -sz.h / 2 - 0.12 : op === 'below' ? sz.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
+            x={op === 'left' ? -full.w / 2 - 0.12 : op === 'right' ? full.w / 2 + 0.12 : 0}
+            y={op === 'above' ? -full.h / 2 - (pk ? 0.28 : 0.12) : op === 'below' ? full.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
             text-anchor={op === 'left' ? 'end' : op === 'right' ? 'start' : 'middle'}>{label(it)}</text>
         {/if}
-        {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
-          <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
+        {#if pk}<rect class="pick" x={-full.w / 2 - 0.08} y={-full.h / 2 - 0.08} width={full.w + 0.16} height={full.h + 0.16} />
+          <text x={-full.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
         </g>
       {/each}
       {#each guides as g, gi (gi)}{#if g.axis === 'x'}<line class="guide" x1={g.at} x2={g.at} y1={g.a} y2={g.b} />{:else}<line class="guide" y1={g.at} y2={g.at} x1={g.a} x2={g.b} />{/if}{/each}
+      {#if handles && !lassoRect}
+        {@const u = 1 / (ppu || 50)}
+        <!-- Resize handles: drag an edge or corner, the opposite side stays put. -->
+        <g transform="translate({handles.it.x} {handles.it.y}) rotate({handles.it.rot ?? 0})">
+          {#each handles.at as [hx, hy] (`${hx} ${hy}`)}
+            {@const cx = hx * (handles.w / 2 + 0.08)}{@const cy = hy * (handles.h / 2 + 0.08)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <g class="szh" style="cursor:{hx && hy ? (hx === hy ? 'nwse' : 'nesw') : hx ? 'ew' : 'ns'}-resize" onpointerdown={(e) => sizeDown(e, handles!.it, hx, hy)}>
+              <rect class="hit" x={cx + (hx * 8 - 15) * u} y={cy + (hy * 8 - 15) * u} width={30 * u} height={30 * u} />
+              <rect x={cx - 5 * u} y={cy - 5 * u} width={10 * u} height={10 * u} fill="#f2f2f2" stroke="#000" stroke-width={u} />
+            </g>
+          {/each}
+        </g>
+      {/if}
       {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
     {#if edit && !(editor && one1)}
@@ -1410,6 +1484,11 @@
                 {#each [['s', 'S'], ['m', 'M'], ['l', 'L']] as [t, l] (t)}
                   {@render chip(l, pickedItems.every((i) => (i.tile ?? 'm') === t && i.w === undefined && i.h === undefined), () => change((i) => ({ ...i, tile: t === 'm' ? undefined : t as 's', w: undefined, h: undefined })))}
                 {/each}
+                <!-- A dragged size is the 4th choice; S / M / L drops it again (Moriz 29 Dec). -->
+                {#if pickedItems.some((i) => i.w !== undefined || i.h !== undefined)}
+                  {@const cs = allSame((i) => `${r2(sizeOf(i).w)} × ${r2(sizeOf(i).h)}`)}
+                  {@render chip(cs ? `Custom ${cs}` : 'Custom', pickedItems.every((i) => i.w !== undefined || i.h !== undefined), () => {}, 'Its own size: drag the handles')}
+                {/if}
               </div>
             {/if}
             {#if pickedItems.every((i) => !isFixture(i))}
@@ -1430,9 +1509,21 @@
               {/each}
             </div>
             {/if}
+            <div class="sec">Border</div>
+            <div class="chips">
+              {@render chip('None', pickedItems.every((i) => !flag('border', i)), () => change((i) => ({ ...i, show: { ...i.show, border: false } })))}
+              {#each LINES as [l, v] (l)}
+                {@render chip(l, pickedItems.every((i) => flag('border', i) && borderWidth(i) === v), () => change((i) => ({ ...i, borderW: v, show: { ...i.show, border: true } })))}
+              {/each}
+            </div>
+            <div class="chips">
+              {#each LINE_COLS as c (c)}
+                <button type="button" class="sw line" class:on={pickedItems.every((i) => flag('border', i)) && allSame((i) => i.border ?? '') === c} style="border-color:{c || '#3a3a3a'}" aria-label={c ? `Border ${c}` : 'Border default'} title={c ? '' : 'Default'} onclick={() => change((i) => ({ ...i, border: c || undefined, show: { ...i.show, border: true } }))}></button>
+              {/each}
+            </div>
             <div class="sec">Show</div>
             <div class="chips">
-              {#each [['border', 'Border'], ['edge', 'Colour edge'], ['action', 'Function'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar']] as [f, l] (f)}
+              {#each [['edge', 'Colour edge'], ['action', 'Function'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar']] as [f, l] (f)}
                 {#if (f !== 'edge' && f !== 'action') || pickedItems.every((i) => i.obj && i.shape !== 'round')}
                   {@const on = pickedItems.every((i) => flag(f as 'name', i))}
                   {@render chip(l, on, () => change((i) => ({ ...i, show: { ...i.show, [f]: !on } })))}
@@ -1541,6 +1632,9 @@
   .el { cursor: pointer; }
   /* pointer-events: fill, not all: "all" also hits the (unpainted) 1-unit default stroke. */
   .hit { fill: none; stroke: none; pointer-events: fill; cursor: pointer; }
+  /* Drawings live, and see-through boxes always: presses go to what is on them (Setup finds the box by its line). */
+  .thru, .thru :global(*) { pointer-events: none; }
+  .ln { pointer-events: none; }
   .lbl { font-size: 0.34px; font-family: var(--mono); paint-order: stroke; stroke: #000; stroke-width: 0.06px; pointer-events: none; }
   .val { font-size: 0.22px; font-family: var(--mono); fill: #cfcfcf; paint-order: stroke; stroke: #000; stroke-width: 0.05px; pointer-events: none; }
   .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
@@ -1600,6 +1694,7 @@
   /* Text over an appearance: a dark rim keeps names readable. */
   .lkd :global(text) { paint-order: stroke; stroke: rgba(0, 0, 0, .85); stroke-width: .035px; stroke-linejoin: round; }
   .sw { width: 34px; height: 34px; border: 1px solid #3a3a3a; border-radius: 3px; color: #777; }
+  .sw.line { background: #0b0b0b; border-width: 4px; }
   .sw.on { outline: 2px solid var(--sel); outline-offset: -2px; }
   .txt { height: 36px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
 </style>

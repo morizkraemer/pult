@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { cueRef, duplicate, fitName, fromStage, objWords, type LayoutItem } from './layouts';
+import { behindFirst, hollow, nearest, resize, cueRef, duplicate, fitName, fromStage, objWords, type LayoutItem } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -161,5 +161,37 @@ describe('From stage (3D)', () => {
     expect(r.map((i) => i.fixture)).toEqual([1, 2, 3]);
     expect(r[1].x - r[0].x).toBeGreaterThanOrEqual(1.5);
     expect(r[2].y).toBeLessThan(r[0].y);
+  });
+});
+
+describe('boxes and resizing', () => {
+  const box: LayoutItem = { e: 1, x: 5, y: 5, w: 6, h: 4 };
+  const g: LayoutItem = { e: 2, obj: { kind: 'group', id: 1 }, x: 5, y: 5 };
+  it('a box goes behind what it holds, a small label stays in front', () => {
+    const label: LayoutItem = { e: 3, x: 5, y: 5, w: 0.5, h: 0.5, color: '#000' };
+    expect(behindFirst([g, label, box]).map((i) => i.e)).toEqual([1, 2, 3]);
+  });
+  it('a see-through box is pressed by its line only; live not at all', () => {
+    expect(hollow(box)).toBe(true);
+    expect(hollow({ ...box, color: '#111' })).toBe(false);
+    expect(nearest([box], { x: 5, y: 5 }, 0.4)).toBe(-1);
+    expect(nearest([box], { x: 2.1, y: 5 }, 0.4)).toBe(0);
+    expect(nearest([box], { x: 2.1, y: 5 }, 0.4, true)).toBe(-1);
+    expect(nearest([box, g], { x: 5, y: 5 }, 0.4)).toBe(1);
+    expect(nearest([{ ...box, rot: 90 }], { x: 5, y: 8 }, 0.4)).toBe(0);
+  });
+  it('resize keeps the opposite side and lands on the grid', () => {
+    const { item } = resize(box, 1, 1, 1.1, -0.9, [], 0.5, 0.1);
+    expect(item).toMatchObject({ x: 5.5, y: 4.5, w: 7, h: 3 });
+    expect(resize(box, -1, 0, 100, 0, [], 0.5, 0.1).item.w).toBe(0.25);
+  });
+  it('resize meets another edge, and keeps squares square', () => {
+    const s = resize(box, 1, 0, 1.2, 0, [{ e: 9, x: 10.3, y: 5, w: 2, h: 1 }], 0.5, 0.2);
+    expect(s.item.x + s.item.w! / 2).toBeCloseTo(9.3);
+    expect(s.guides).toHaveLength(1);
+    expect(resize({ e: 4, x: 0, y: 0, shape: 'square', w: 2 }, 1, 1, 1, 0.2, [], 0.5, 0.1).item).toMatchObject({ w: 3, h: 3, x: 0.5, y: 0.5 });
+  });
+  it('a turned element grows along its own side', () => {
+    expect(resize({ ...box, rot: 90 }, 1, 0, 0, 2, [], 0.5, 0.1).item).toMatchObject({ x: 5, y: 6, w: 8, h: 4 });
   });
 });
