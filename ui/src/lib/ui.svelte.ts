@@ -1,6 +1,7 @@
 // Screen-side state: the command line, the selected executor.
 // None of this is in the engine; a reload starts fresh and the show keeps going.
 
+import { layoutHistory } from './layoutHistory.svelte';
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens, type PoolSettings } from './screen.svelte';
@@ -350,7 +351,7 @@ class Ui {
     }
   }
 
-  private saveLayouts(next: Layout[]) { return engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null }); }
+  private saveLayouts(next: Layout[]) { layoutHistory.track(readLayouts(engine.show?.ui), next); return engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null }); }
 
   private async editMacro(id: number) {
     if (!this.macros.some((m) => m.id === id)) await this.putMacro({ id, name: `Macro ${id}`, lines: [] });
@@ -461,7 +462,10 @@ class Ui {
         return on && a.look ? { ...rest, appearance: a.look } : rest;
       }) };
     });
-    if (JSON.stringify(next) !== JSON.stringify(ls)) await engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
+    if (JSON.stringify(next) === JSON.stringify(ls)) return;
+    // Looks of deleted appearances coming off is no step of the layout editor's Undo.
+    if (gone?.length) await engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
+    else await this.saveLayouts(next);
   }
 
   // ------------------------------------------------------------ macros ----

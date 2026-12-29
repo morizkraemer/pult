@@ -307,7 +307,9 @@ list), **Look** (Shape Rectangle / Square / Round, Size S / M / L (plus **Custom
 appearance, appearance when lit, fill for drawings, **Border** None / Thin / Medium / Thick and its colour, and Show: Colour edge, Function label,
 ID, Value, Bar), **Text** (Show name, custom text, its position and size, which act on the custom text or, without one, on the name (custom text replaces the name). On boxes and tile elements a **Text** tile switches Inside / Outside: inside, Center / Top / Bottom / Left / Right place it in the element (no chip lit = the name's usual corner); outside, Above / Below / Left / Right put it beside the element. Fixtures and round elements keep Center = inside, the rest beside) and
 **Position** (place, size, rotation). The header shows the element's address
-(`Layout 1.5`); ✕ closes it. Drag moves
+(`Layout 1.5`); ✕ closes it. The **Undo** and **Redo** keys (Pult addition) in the Setup
+row step through the changes made to this layout on this screen, until the page reloads; **Oops**
+leaves layouts alone. Drag moves
 elements, and the encoder bar moves, sizes and rotates them. One picked element
 has white handles on its edges and corners: drag one to resize it, the opposite
 side stays put; **S / M / L** drops the dragged size again. A drag snaps as
@@ -318,8 +320,7 @@ onto the grid. Several picked elements move as one block. Grid of elements and
 Arrange (Line, Grid) put every element's left and top edge on the same snap grid.
 Squares are 1, 1.5 and 2 units (S / M / L), so both their edges fit the ½ grid. For
 elements placed off the grid earlier, pick them and tap Arrange > **Snap to grid**: each one
-goes to its nearest grid spot. The key then reads **Undo snap** until you change something
-else (Oops does not cover Layout edits). Hold Alt (Option)
+goes to its nearest grid spot. Hold Alt (Option)
 to place freely, or set **Snap** to Off in the window settings. Set **Align to
 elements** to Off there to drop the blue guides and snap to the grid only. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type

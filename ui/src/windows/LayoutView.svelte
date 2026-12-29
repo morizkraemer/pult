@@ -34,6 +34,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
+  import { layoutHistory } from '../lib/layoutHistory.svelte';
   import { canLight, menuMarks, menuOrder, menuSortable, menuStays, menuSteps, nextEntry, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
@@ -234,7 +235,8 @@
   // selection grid, 'linear' makes the lasso one row.
   const selMode = $derived(settings.selection === 'linear' ? 'linear' : '2d');
 
-  function save(ls: Layout[]) {
+  function save(ls: Layout[], track = true) {
+    if (track) layoutHistory.track(layouts, ls);
     local = ls;
     engine.send({ cmd: 'set_ui', key: 'layouts', value: ls.length ? ls : null })
       // The engine has it; if its copy never matches (another screen wrote
@@ -243,6 +245,13 @@
       .catch((e) => { msg = e.message; if (local === ls) local = null; });
   }
   const saveOne = (l: Layout) => save(layouts.some((x) => x.id === l.id) ? layouts.map((x) => (x.id === l.id ? l : x)) : [...layouts, l]);
+  function undoRedo(way: 'undo' | 'redo') {
+    const l = stored && layoutHistory[way](stored);
+    if (!l) return;
+    msg = '';
+    save(layouts.map((x) => (x.id === l.id ? l : x)), false);
+    refit();
+  }
   const choose = (n: number) => { if (typeof settings.layout === 'number') screens.setWindowSettings(id, { layout: n }); else screens.selectLayout(n); confirmDelete = false; renaming = null; picked = []; };
 
   function newLayout() {
@@ -343,15 +352,11 @@
   /** The picked elements each go to their nearest grid spot (for ones placed off the grid earlier). */
   function gridSel() {
     if (!stored || !picked.length) return;
-    if (snapped) { saveOne({ ...stored, items: snapped.was }); unsnap = null; return; }
-    const was = stored.items, next = place(stored, pickedItems.map((i) => onGrid(i, snapOff ? undefined : snapStep)));
-    saveOne(next);
-    unsnap = { layout: stored.id, was, now: JSON.stringify(next.items) };
+    const was = pickedItems, now = was.map((i) => onGrid(i, snapOff ? undefined : snapStep));
+    if (now.every((i, k) => i.x === was[k].x && i.y === was[k].y)) { msg = 'Already on the grid'; return; }
+    saveOne(place(stored, now));
     refit();
   }
-  /** Oops does not cover Layout edits, so the key itself takes the last snap back until something else changes. */
-  let unsnap = $state.raw<{ layout: number; was: LayoutItem[]; now: string } | null>(null);
-  const snapped = $derived(unsnap && stored?.id === unsnap.layout && JSON.stringify(stored.items) === unsnap.now ? unsnap : null);
   function align(a: Align) {
     const list = pickedItems;
     if (list.length < 2) { msg = 'Pick two or more elements to align'; return; }
@@ -1264,6 +1269,8 @@
         <button type="button" class="tile c tool" title="The picked elements become one element; a tap opens the list" onclick={combinePicked}>Make menu</button>
       {/if}
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} title="Remove the picked elements" aria-label="Remove" onclick={removePicked}><Icon n="trash" size={18} /></button>
+      <button type="button" class="tile c tool" disabled={!layoutHistory.canUndo(stored.id)} title="Undo the last change to this layout" aria-label="Undo" onclick={() => undoRedo('undo')}><Icon n="undo" size={18} /></button>
+      <button type="button" class="tile c tool" disabled={!layoutHistory.canRedo(stored.id)} title="Redo" aria-label="Redo" onclick={() => undoRedo('redo')}><Icon n="redo" size={18} /></button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}><span class="iw">Layout <Icon n="down" /></span></button>
       <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; drawing = false; msg = ''; }}>Done</button>
@@ -1291,7 +1298,7 @@
         {#each ALIGN_KEYS as [a, l, icon] (a)}
           <button type="button" class="tile c tool" disabled={picked.length < 2} title={l} aria-label={l} onclick={() => align(a)}><Icon n={icon} size={18} /></button>
         {/each}
-        <button type="button" class="tile c tool" disabled={!picked.length} title={snapped ? 'Put the elements back where they were' : 'Each picked element goes to its nearest spot on the snap grid'} onclick={gridSel}>{snapped ? 'Undo snap' : 'Snap to grid'}</button>
+        <button type="button" class="tile c tool" disabled={!picked.length} title="Each picked element goes to its nearest spot on the snap grid" onclick={gridSel}>Snap to grid</button>
       </div>
     {:else if menu === 'layout'}
       <div class="bar sub">
