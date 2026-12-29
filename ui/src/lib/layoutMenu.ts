@@ -8,7 +8,7 @@ import { ROW_COLOURS } from './matricks';
 import type { StoredMatricks } from './matricksState.svelte';
 import { presetPhaser } from './phaser';
 import { presetAttributes } from './presetSteps';
-import { NO_AXIS, NO_MATRICKS, presetAddress, type Show } from './types';
+import { NO_AXIS, NO_MATRICKS, PRESET_POOLS, presetAddress, type Show } from './types';
 
 type Mx = StoredMatricks['matricks'];
 /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
@@ -62,6 +62,27 @@ export function menuMarks(it: LayoutItem, show: Show, pool: StoredMatricks[]): M
     const mine = shared.filter((k) => s.includes(k));
     return [id, { names: mine.map(title), colors: mine.map((k) => ROW_COLOURS[shared.indexOf(k) % ROW_COLOURS.length]) }];
   }));
+}
+
+/** An entry's categories, without what is only its own (a group, a free sequence, "replaces everything"). */
+const cats = (it: LayoutItem, id: number | string, show: Show, pool: StoredMatricks[]) =>
+  [...(slots(it, id, show, pool) ?? [])].filter((k) => k !== 'all' && k !== 'moving' && k !== `group ${id}` && k !== `sequence ${id}`);
+
+/** The menu has more than one category, so sorting by it means something. */
+export const menuSortable = (it: LayoutItem, show: Show, pool: StoredMatricks[]) =>
+  new Set((it.menu ?? []).map((id) => cats(it, id, show, pool).sort().join('+'))).size > 1;
+
+/** The menu's objects in the order the list shows them. By category: presets in pool order
+ * (Dimmer, Position ...), the rest as they first come up; entries with several categories
+ * after those with one, entries with none last. Inside a category the own order stays. */
+export function menuOrder(it: LayoutItem, show: Show, pool: StoredMatricks[]): (number | string)[] {
+  const ids = it.menu ?? [];
+  if (it.menuSort !== 'category') return ids;
+  const all = ids.map((id) => ({ id, c: cats(it, id, show, pool) }));
+  const order: string[] = it.obj!.kind === 'preset' ? PRESET_POOLS.map((p) => p.kind) : [...new Set(all.flatMap((x) => x.c))];
+  const key = (c: string[]) => [c.length || Infinity, ...c.map((k) => order.indexOf(k)).sort((a, b) => a - b)];
+  const cmp = (a: number[], b: number[]) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
+  return all.map((x) => ({ id: x.id, k: key(x.c) })).sort((a, b) => cmp(a.k, b.k)).map((x) => x.id);
 }
 
 /** True: two entries of this menu can be on together, so a pick leaves the list open. */

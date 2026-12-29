@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuMarks, menuStays } from './layoutMenu';
+import { menuMarks, menuOrder, menuSortable, menuStays } from './layoutMenu';
 import type { ElemAction, ElemObjKind, LayoutItem } from './layouts';
 import type { StoredMatricks } from './matricksState.svelte';
 import { NO_MATRICKS, type Show } from './types';
@@ -8,7 +8,7 @@ const preset = (id: number, kind: string, values: Record<string, number>, to?: R
   ({ id, number: id, name: '', kind, content: { id: 0, name: '', steps: [{ values }, ...(to ? [{ values: to }] : [])], bpm: 60, timing: 2 } });
 const show = {
   presets: [preset(1, 'color', { ColorR: 1 }), preset(2, 'color', { ColorWheel: 0.2 }), preset(3, 'dimmer', { Dimmer: 1 }),
-    preset(4, 'dimmer', { Dimmer: 0 }, { Dimmer: 1 }), preset(5, 'color', { ColorR: 0 }, { ColorR: 1 })],
+    preset(4, 'dimmer', { Dimmer: 0 }, { Dimmer: 1 }), preset(5, 'color', { ColorR: 0 }, { ColorR: 1 }), preset(6, 'all', { Dimmer: 1, ColorR: 1 })],
   sequences: [{ id: 1, exclusive_group: 1 }, { id: 2, exclusive_group: 1 }, { id: 3 }],
 } as unknown as Show;
 const mx = (id: number, x: object): StoredMatricks => ({ id, name: '', matricks: { ...NO_MATRICKS, x: { ...NO_MATRICKS.x, ...x } } });
@@ -46,6 +46,18 @@ describe('layout menu: a pick closes the list only when the entries replace each
     expect(sec('matricks', [1, 2, 3], 'into')).toEqual(['Fade', 'Fade', '']);
     expect(sec('group', [1, 2], 'into')).toEqual(['', '']);
     expect(sec('sequence', [1, 2, 3], 'toggle')).toEqual(['Exclusive group 1', 'Exclusive group 1', '']);
+  });
+  it('order by category: own order inside each, several categories later, empty last', () => {
+    const of = (kind: ElemObjKind, menu: (number | string)[], more: Partial<LayoutItem> = {}): LayoutItem =>
+      ({ e: 1, x: 0, y: 0, obj: { kind, id: menu[0] }, menu, action: 'into', into: '20', ...more });
+    const by = { menuSort: 'category' as const };
+    const menu = ['21.6', '4.2', '1.4', '4.1', '1.3'];
+    expect(menuOrder(of('preset', menu), show, pool)).toEqual(menu);
+    expect(menuOrder(of('preset', menu, by), show, pool)).toEqual(['1.4', '1.3', '4.2', '4.1', '21.6']);
+    expect(menuOrder(of('matricks', [4, 1, 3, 2], by), show, pool)).toEqual([1, 2, 3, 4]);
+    expect(menuSortable(of('preset', menu), show, pool)).toBe(true);
+    expect(menuSortable(of('preset', ['4.1', '4.2']), show, pool)).toBe(false);
+    expect(menuSortable(of('group', [1, 2]), show, pool)).toBe(false);
   });
   it('cues, sequences, views, macros', () => {
     expect(stays('cue', ['1.1', '1.2'])).toBe(false);

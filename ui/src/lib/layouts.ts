@@ -60,6 +60,8 @@ export interface LayoutItem {
   menu?: (number | string)[];
   /** How a menu element's list opens (Goto lists too): rows (default) or tiles like a pool. */
   menuShow?: 'tiles';
+  /** Order of the menu's list: as `menu` has it (missing) or sorted by category (Dimmer, Color, Fade ...). */
+  menuSort?: 'category';
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }

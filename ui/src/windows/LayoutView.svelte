@@ -34,7 +34,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { menuMarks, menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
+  import { menuMarks, menuOrder, menuSortable, menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
@@ -435,6 +435,8 @@
   const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
     choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
+  const menuSortSpec = (): PickSpec => ({ title: 'Menu order', numbers: false, choices: [{ words: 'none', no: '', name: 'Unsorted', note: 'as added', on: pickedItems.every((i) => !i.menuSort) }, { words: 'category', no: '', name: 'By category', note: 'Dimmer, Color ...', on: pickedItems.every((i) => i.menuSort === 'category') }],
+    onpick: (w) => w && change((i) => ({ ...i, menuSort: w === 'category' ? 'category' : undefined })) });
   const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
     onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
@@ -449,6 +451,11 @@
       const m = allSame((i) => i.menuShow ?? 'list');
       out.push({ k: 'Menu', dd: menuShowSpec, v: m === undefined ? '–' : m === 'tiles' ? 'Tiles' : 'List',
         tap: () => change((i) => ({ ...i, menuShow: m === 'tiles' ? undefined : 'tiles' })) });
+      if (show && pickedItems.some((i) => menuSortable(i, show, mxPool))) {
+        const s = allSame((i) => i.menuSort ?? 'none');
+        out.push({ k: 'Order', dd: menuSortSpec, v: s === undefined ? '–' : s === 'category' ? 'By category' : 'Unsorted',
+          tap: () => change((i) => ({ ...i, menuSort: s === 'category' ? undefined : 'category' })) });
+      }
     }
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
@@ -784,7 +791,7 @@
     // A mixed menu shows what replaces what: entries with the same mark are one at a time.
     // Several marks show no words: they would squeeze the name out of the row.
     const marks = show ? menuMarks(it, show, mxPool) : null;
-    const choices = it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), edge: marks?.get(x)?.colors, note: marks?.get(x)?.names.length === 1 ? marks.get(x)!.names[0] : undefined }));
+    const choices = (show ? menuOrder(it, show, mxPool) : it.menu!).map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), edge: marks?.get(x)?.colors, note: marks?.get(x)?.names.length === 1 ? marks.get(x)!.names[0] : undefined }));
     return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices,
       none: off, noneLabel: 'Off', noneOn: off && !lit.length,
       // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.
