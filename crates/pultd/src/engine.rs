@@ -2593,7 +2593,7 @@ mod tests {
             r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.4}"#,
         )
         .unwrap();
-        let before = e.frame().universes[&1].clone();
+        let before = e.frame().universes[&1];
         for map in ["[[1,201]]", "[[1,2],[2,1]]"] {
             cmd(
                 &mut e,
