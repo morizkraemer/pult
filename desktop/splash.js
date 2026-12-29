@@ -40,7 +40,7 @@ function renderTouch(t) {
     out.push(el('div', 'note', `macOS doesn't let Pult use the touchscreens. Switch Pult on under ${page}. If it is on already, remove it with − and add it again.`),
       row('Open System Settings', `Privacy & Security > ${page}`, '', t.blocked));
   } else if (t.on) {
-    for (const s of t.screens) out.push(row(s.name, `On display ${s.display}`, ''));
+    for (const s of t.screens) out.push(row(s.display, `Touch controller ${s.name}`, ''));
     if (t.screens.length) out.push(row('Pair touchscreens…', 'Touch each display in turn, when touches land on the wrong one', '', 'pair'));
     else out.push(el('div', 'empty', t.ready ? 'No touchscreen connected' : 'Starting…'));
   }
@@ -56,6 +56,7 @@ function render() {
   const t = s.touch, onTouch = pick && touchPage && !!t;
   $('pick').hidden = !pick || onTouch;
   $('touch').hidden = !onTouch;
+  $('foot').hidden = onTouch;
   $('totouch').hidden = !t;
   if (t) {
     $('totouch').className = 'ghost' + (t.on && t.blocked ? ' warn' : '');

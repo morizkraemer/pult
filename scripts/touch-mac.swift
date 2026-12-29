@@ -382,6 +382,13 @@ if !printOnly, !CGPreflightPostEventAccess() {
     exit(1)
 }
 
+/// The piece of hardware, however many times macOS hands it over.
+func registryID(_ device: IOHIDDevice) -> UInt64 {
+    var id: UInt64 = 0
+    IORegistryEntryGetRegistryEntryID(IOHIDDeviceGetService(device), &id)
+    return id
+}
+
 // Every touchscreen: standard digitizers, and the ones that don't say so.
 let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
 IOHIDManagerSetDeviceMatchingMultiple(manager, [
@@ -390,6 +397,9 @@ IOHIDManagerSetDeviceMatchingMultiple(manager, [
     [kIOHIDVendorIDKey: 0x0712, kIOHIDProductIDKey: 0x0010],
 ] as CFArray)
 IOHIDManagerRegisterDeviceMatchingCallback(manager, { _, _, _, device in
+    // One that fits two of the descriptions above comes twice: keep the first.
+    let id = registryID(device)
+    guard !screens.keys.contains(where: { registryID($0) == id }) else { return }
     let t = Touchscreen(device)
     guard t.wanted else { return }
     screens[device] = t

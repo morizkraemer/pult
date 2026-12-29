@@ -39,7 +39,8 @@
   .startbtn:disabled { background: var(--tile); border-color: var(--tile-line); color: #555; cursor: default; }
   .go { height: 40px; padding: 0 16px; border-radius: 3px; border: 1px solid var(--sel); background: var(--sel); color: #000; font: inherit; font-size: 13px; font-weight: 600; }
   .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
-  #touch { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+  #touch { width: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; margin-bottom: 12px; overflow-y: auto; }
+  #touch > * { flex: none; }
   #touch h1 { font-size: 14px; font-weight: 600; color: var(--bright); margin: 0 0 4px; text-align: center; }
   #touch .row .tag { font-size: 12px; }
   .ghost.warn { color: var(--warn); }
