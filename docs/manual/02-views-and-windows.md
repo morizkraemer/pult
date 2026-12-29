@@ -400,7 +400,7 @@ Yellow = selected, red = programmer values, green = running.
 
 An appearance is a look for a tile: a background colour and a symbol. Make
 them in the *Appearances* pool (Add window › Pools). Press **Store** and tap an empty slot, or
-type `Appearance 3`, to open the editor: Name, Image (193 built-in symbols in
+type `Appearance 3`, to open the editor: Name, Image (189 built-in symbols in
 groups: fixtures, beams, attributes, effects, atmosphere and general icons,
 with group tabs and **Find**),
 Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image

@@ -29,14 +29,6 @@ const facets = () => {
   }
   return `<path d="${d}"/>`;
 };
-/** n mirrored ramps side by side: up, down, up ... */
-const wings = (n: number) => {
-  const w = (22 - (n - 1) * 0.8) / n;
-  return range(n).map((i) => {
-    const x = 1 + i * (w + 0.8), a = x.toFixed(2), b = (x + w).toFixed(2);
-    return i % 2 ? `<path d="M${a} 4v16H${b}z" opacity=".5"/>` : `<path d="M${a} 20H${b}V4z"/>`;
-  }).join('');
-};
 /** Six fixtures as bars, with a wider gap after every `set` bars; `copy` ones in half tone. */
 const bars = (heights: number[], copy: (i: number) => boolean, set: number) => {
   const gaps = 6 / set - 1, w = (22 - (5 - gaps) * 0.6 - gaps * 2) / 6;
@@ -113,17 +105,13 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
   { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
   { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
-  // MAtricks wings: ramps like a fan over the fixtures, the mirrored wings in half tone.
-  { group: 'Effects', key: 'wings2', name: 'Wings 2', svg: wings(2) },
-  { group: 'Effects', key: 'wings3', name: 'Wings 3', svg: wings(3) },
-  { group: 'Effects', key: 'wings4', name: 'Wings 4', svg: wings(4) },
+  // MAtricks wings: a ramp like a fan over the fixtures, the mirrored wing in half tone.
+  { group: 'Effects', key: 'wings', name: 'Wings', svg: S('<path d="M1 20h10.6V4z"/><path d="M12.4 4v16H23z" opacity=".5"/>') },
   { group: 'Effects', key: 'wingsin', name: 'Wings in', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
   { group: 'Effects', key: 'wingsout', name: 'Wings out', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
   // MAtricks blocks and groups: one bar per fixture, the fixtures that repeat a value in half tone.
-  { group: 'Effects', key: 'block2', name: 'Block 2', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
-  { group: 'Effects', key: 'block3', name: 'Block 3', svg: bars([8, 8, 8, 16, 16, 16], (i) => i % 3 > 0, 3) },
-  { group: 'Effects', key: 'group2', name: 'Group 2', svg: bars([8, 16, 8, 16, 8, 16], (i) => i >= 2, 2) },
-  { group: 'Effects', key: 'group3', name: 'Group 3', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
+  { group: 'Effects', key: 'blocks', name: 'Blocks', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
+  { group: 'Effects', key: 'groups', name: 'Groups', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
   // MAtricks times: a row per fixture. Fades start together and get longer, delays start later and later.
   { group: 'Effects', key: 'fadespread', name: 'Fade', svg: S('<path d="M1 8.5 9 3.5v5zM1 14.5l14-5v5zM1 20.5l22-5v5z"/>') },
   { group: 'Effects', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
