@@ -43,4 +43,4 @@
 
 <Dropdown {at} title={spec.title} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true} tiles={!!spec.tiles}
   none={!!spec.none && !filter.trim()} noneLabel={spec.noneLabel} noneOn={spec.noneOn} {actions}
-  onpick={(w) => { spec.onpick(w); if (!spec.multi) onclose(); }} {onclose} />
+  onpick={(w) => { const stay = spec.multi; spec.onpick(w); if (!stay) onclose(); }} {onclose} />

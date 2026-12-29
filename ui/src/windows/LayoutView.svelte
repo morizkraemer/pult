@@ -34,7 +34,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { NO_AXIS, NO_MATRICKS } from '../lib/types';
+  import { menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
@@ -714,30 +714,21 @@
     return holdsVals(fa.shared, fb.shared) && holdsMap(fa.types, fb.types) && holdsMap(fa.fixtures, fb.fixtures)
       && (!presetPhaser(a) || movingPart(a) === movingPart(b));
   };
-  /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
-  const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
-  const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k === 'align_transition' ? 'align' : k);
-  const mxPlain = (k: string) => (MX_LAYERS.includes(k) || k === 'step' ? null : (NO_AXIS as unknown as Record<string, unknown>)[k] ?? null);
   const mxVal = (m: StoredMatricks['matricks'], ax: 'x' | 'y' | 'z', k: string) => JSON.stringify((m[ax] as unknown as Record<string, unknown>)[k] ?? mxPlain(k));
-  /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
-  const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify(mxPlain(k))).map(([k, v]) => ({ ax, k, v })));
   /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
   const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
-    const top = ['shuffle_mode', 'invert_style', 'transform', 'align', 'align_transition'] as const;
-    const tv = (m: StoredMatricks['matricks'], k: string) => JSON.stringify((m as unknown as Record<string, unknown>)[k] ?? (NO_MATRICKS as unknown as Record<string, unknown>)[k]);
     if (!s || !d) return false;
-    const topSet = top.filter((k) => tv(s.matricks, k) !== tv(NO_MATRICKS, k));
-    if (mxSet(s.matricks).length === 0 && topSet.length === 0) return false;
-    const fams = new Set([...mxSet(s.matricks).map(({ k }) => mxFam(k)), ...topSet.map(mxFam)]);
+    const fams = mxFams(s.matricks);
+    if (!fams.size) return false;
     const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
-    if (mode === 'overwrite') return top.every((k) => tv(s.matricks, k) === tv(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
+    if (mode === 'overwrite') return MX_TOP.every((k) => mxTop(s.matricks, k) === mxTop(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
     return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k))
-      && top.filter((k) => fams.has(mxFam(k))).every((k) => tv(s.matricks, k) === tv(d.matricks, k));
+      && MX_TOP.filter((k) => fams.has(mxFam(k))).every((k) => mxTop(s.matricks, k) === mxTop(d.matricks, k));
   };
   /** Copy into (pult-core into.rs): the engine merges the element's object into the
    * target, or takes it out when the target holds it already, and updates the cues that use it. */
-  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string, mode?: 'overwrite') {
+  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string, mode?: 'overwrite' | 'out') {
     const ids = kind === 'preset' ? [presetOf(src)?.id, presetOf(dst)?.id] : [Number(src), Number(dst)];
     if (ids.some((x) => x === undefined)) { msg = `No ${kind} ${ids[0] === undefined ? src : dst}`; return; }
     const name = kind === 'matricks' ? 'MAtricks' : kind[0].toUpperCase() + kind.slice(1);
@@ -767,9 +758,10 @@
   /** What a menu element shows: the lit object, else its own text (the first object's name without one). */
   function face(i: LayoutItem): LayoutItem {
     if (!i.obj || (i.menu?.length ?? 0) < 2) return i;
-    const id = i.menu!.find((x) => litOf(withId(i, x)));
-    // Lit: the active object's name (the element's own text gives way); none lit: the element's text.
-    return id === undefined ? { ...i, obj: { ...i.obj, id: i.menu![0] } } : { ...i, obj: { ...i.obj, id }, text: undefined };
+    const lit = i.menu!.filter((x) => litOf(withId(i, x)));
+    // Lit: the active objects' names (the element's own text gives way); none lit: the element's text.
+    if (!lit.length) return { ...i, obj: { ...i.obj, id: i.menu![0] } };
+    return { ...i, obj: { ...i.obj, id: lit[0] }, text: lit.length > 1 ? lit.map((x) => objName({ kind: i.obj!.kind, id: x }) || String(x)).join(' + ') : undefined };
   }
   /** A preset's picture (as on its pool tile), for lists of presets. */
   const picOf = (kind: ElemObjKind, id: number | string) => { if (kind !== 'preset' || !show) return undefined; const p = presetOf(String(id)); return p ? presetPicture(show, p) : undefined; };
@@ -785,13 +777,20 @@
         onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
     }
     const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
-    // Copy into menus start with Off: it taps the lit entry again, which Into takes back out of the target
+    // Copy into menus start with Off: it takes every lit entry back out of the target
     // (a MAtricks setting back to plain, a preset or group removed).
-    const lit = it.menu!.find((x) => litOf(withId(it, x)));
+    const lit = it.menu!.filter((x) => litOf(withId(it, x)));
     const off = it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
     return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
-      none: off, noneLabel: 'Off', noneOn: off && lit === undefined,
-      onpick: (w) => { if (w === null) { if (off && lit !== undefined) press(withId(it, lit)); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+      none: off, noneLabel: 'Off', noneOn: off && !lit.length,
+      // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.
+      multi: !ui.line.trim() && !!show && menuStays(it, show, mxPool),
+      onpick: (w) => { if (w === null) { if (off) void takeOut(it, lit); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+  }
+  /** Menu Off: one after the other, because each edit builds on the last. */
+  async function takeOut(it: LayoutItem, ids: (number | string)[]) {
+    const k = it.obj!.kind;
+    if (k === 'preset' || k === 'group' || k === 'matricks') for (const x of ids) await copyInto(k, String(x), it.into!, 'out');
   }
   /** Setup: the picked elements of one kind become one menu element (the first keeps its place, look and action). */
   function combinePicked() {
