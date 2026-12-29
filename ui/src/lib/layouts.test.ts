@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { behindFirst, hollow, nearest, resize, cueRef, duplicate, fitName, fromStage, objWords, type LayoutItem } from './layouts';
+import { behindFirst, hollow, nearest, onGrid, resize, sizeOf, cueRef, duplicate, fitName, fromStage, objWords, type LayoutItem } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -102,6 +102,9 @@ describe('fitName', () => {
     expect(fitName('RGB', 2, 0.3)).toEqual({ lines: ['RGB'], size: 0.3 });
     expect(fitName('Dimmers1234', 1.7, 0.3).lines).toEqual(['Dimmers1234']);
     expect(fitName('Dimmer wave fast', 1.7, 0.3).lines).toEqual(['Dimmer wave', 'fast']);
+    // A small square: shrink before breaking a word.
+    expect(fitName('Magic', 0.7, 0.3).lines).toEqual(['Magic']);
+    expect(fitName('Red + Half', 0.7, 0.3).lines).toEqual(['Red +', 'Half']);
     const l = fitName('A very long name that never fits here', 1.7, 0.3).lines;
     expect(l).toHaveLength(2);
     expect(l[1].endsWith('…')).toBe(true);
@@ -193,5 +196,18 @@ describe('boxes and resizing', () => {
   });
   it('a turned element grows along its own side', () => {
     expect(resize({ ...box, rot: 90 }, 1, 0, 0, 2, [], 0.5, 0.1).item).toMatchObject({ x: 5, y: 6, w: 8, h: 4 });
+  });
+});
+
+describe('grid fit', () => {
+  const sq = (tile: 's' | 'm' | 'l', x: number, y: number) => ({ e: 1, obj: { kind: 'group' as const, id: 1 }, shape: 'square' as const, tile, x, y });
+  it('squares of every size fit the default snap grid', () => {
+    for (const t of ['s', 'm', 'l'] as const) { const { w, h } = sizeOf(sq(t, 0, 0)); expect(w).toBe(h); expect(w % 0.5).toBe(0); }
+  });
+  it('onGrid puts both edges on the grid, and leaves an element there alone', () => {
+    const a = onGrid(sq('l', 1.13, 2.4));
+    expect(a).toMatchObject({ x: 1, y: 2.5 });
+    expect(onGrid(a)).toEqual(a);
+    expect(onGrid(sq('s', 0.7, 0.7), 1)).toMatchObject({ x: 0.5, y: 0.5 });
   });
 });

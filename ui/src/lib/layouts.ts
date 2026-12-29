@@ -85,7 +85,7 @@ export function sizeOf(i: LayoutItem): { w: number; h: number } {
   const k = TILE_SCALE[i.tile ?? 'm'];
   if (i.shape === 'round') return { w: i.w ?? k, h: i.h ?? k };
   // A square keeps one side: its width.
-  if (i.shape === 'square' && i.fixture === undefined) { const s = i.w ?? 1.5 * k; return { w: s, h: s }; }
+  if (i.shape === 'square' && i.fixture === undefined) { const s = i.w ?? SQUARE[i.tile ?? 'm']; return { w: s, h: s }; }
   if (i.obj?.kind === 'cue') return { w: i.w ?? 2 * k, h: i.h ?? 1.25 * k };
   const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
   return { w: i.w ?? d * k, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) * k };
@@ -93,6 +93,9 @@ export function sizeOf(i: LayoutItem): { w: number; h: number } {
 
 /** Tile sizes S / M / L as a factor of the element's default size. */
 export const TILE_SCALE = { s: 0.75, m: 1, l: 1.5 } as const;
+
+/** Sides of S / M / L squares: whole half-units, so both edges sit on the default snap grid. */
+const SQUARE = { s: 1, m: 1.5, l: 2 } as const;
 
 /** Snap step in plan units (one fixture is about one unit wide). */
 export const SNAP = 0.5;
@@ -161,6 +164,12 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
     const s = sizeOf(i);
     return { ...i, x: l0 + (k % cols) * px + s.w / 2, y: t0 + Math.floor(k / cols) * py + s.h / 2 };
   });
+}
+
+/** The element with its left and top edge on the nearest grid point. */
+export function onGrid(i: LayoutItem, step = SNAP): LayoutItem {
+  const { w, h } = sizeOf(i), at = (v: number, d: number) => Math.round((Math.round((v - d / 2) / step + 1e-6) * step + d / 2) * 10000) / 10000;
+  return { ...i, x: at(i.x, w), y: at(i.y, h) };
 }
 
 /** Fixtures as they hang in the 3D window, seen from above (upstage on top), around the middle of where they are now.
@@ -321,7 +330,8 @@ export const containsBox = (a: { x: number; y: number; w: number; h: number }, b
 
 /**
  * A name on an element of width `w` at font `size` (plan units): one line if it
- * fits, else a slightly smaller font, else two lines (word wrap), and only then
+ * fits, else a slightly smaller font, else two lines (word wrap), else both
+ * smaller still, and only then
  * cut with "…". Width estimate: 0.56 em per character.
  */
 export function fitName(s: string, w: number, size: number): { lines: string[]; size: number } {
@@ -329,6 +339,12 @@ export function fitName(s: string, w: number, size: number): { lines: string[]; 
   if (s.length <= per(size)) return { lines: [s], size };
   const small = size * 0.85;
   if (s.length <= per(small)) return { lines: [s], size: small };
+  // Before a word is broken or cut, a font down to 0.65 may still fit it (small tiles).
+  for (const k of [0.85, 0.75, 0.65]) {
+    const m = per(size * k), at = s.trim().lastIndexOf(' ', m);
+    if (s.length <= m) return { lines: [s], size: size * k };
+    if (at > 0 && s.trim().length - at - 1 <= m) return { lines: [s.trim().slice(0, at).trim(), s.trim().slice(at + 1)], size: size * k };
+  }
   const n = per(small), lines: string[] = [];
   let rest = s.trim();
   while (rest && lines.length < 2) {

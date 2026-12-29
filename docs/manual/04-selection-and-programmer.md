@@ -267,7 +267,8 @@ and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#b
 element. A tap opens a list of them, with the active one lit, and a pick runs
 the element's action (Default, Copy into, Load...) on that object. The element
 shows the active object's name, or its own text (Text tab) while none is
-active, and has a small corner wedge. To make one, pick
+active. Two lines under its bottom edge, like a stack of tiles, mark it as a
+menu. To make one, pick
 the elements in Setup and tap **Make menu**. **Split menu** turns it back into
 one element per object. In the editor, the **Object** tile lists the menu's
 objects, and its list adds or removes them. A sequence element with the
@@ -293,7 +294,8 @@ The **Order** tile in the Function tab lists them **Unsorted** (as added) or
 Where only one entry can be on, the **Touch** tile sets what a touch does:
 **Opens menu**, or **Next entry**: each touch runs the entry after the lit one,
 in the list's order, and starts again after the last. Two fingers on the
-element (or a right-click) then open the list. It is offered for Copy into,
+element (or a right-click) then open the list. The stack becomes a row of
+segments, one per entry, with the active one lit. It is offered for Copy into,
 cues and sequences, where the element shows which entry is on.
 
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
@@ -311,7 +313,11 @@ you go, so an element lands where you see it: its edges or centre line up with
 another element's edges or centre when they come close (a blue guide shows
 it), otherwise its left edge, centre or right edge (top, middle, bottom) goes
 onto the grid. Several picked elements move as one block. Grid of elements and
-Arrange (Line, Grid) put every element's left and top edge on the same snap grid. Hold Alt (Option)
+Arrange (Line, Grid) put every element's left and top edge on the same snap grid.
+Squares are 1, 1.5 and 2 units (S / M / L), so both their edges fit the ½ grid. For
+elements placed off the grid earlier, pick them and tap Arrange > **Snap to grid**: each one
+goes to its nearest grid spot. The key then reads **Undo snap** until you change something
+else (Oops does not cover Layout edits). Hold Alt (Option)
 to place freely, or set **Snap** to Off in the window settings. Set **Align to
 elements** to Off there to drop the blue guides and snap to the grid only. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type

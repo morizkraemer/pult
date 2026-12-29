@@ -39,7 +39,7 @@
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
   import type { IconName } from '../lib/icons';
-  import { arrange, arrangeItems, behindFirst, borderWidth, bounds, hollow, isDrawing, nearest, resize, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
+  import { arrange, arrangeItems, behindFirst, borderWidth, bounds, hollow, isDrawing, nearest, resize, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, onGrid, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
     copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -338,6 +338,18 @@
     refit();
   }
   type Align = 'left' | 'hcentre' | 'right' | 'top' | 'vcentre' | 'bottom' | 'spreadx' | 'spready';
+  /** The picked elements each go to their nearest grid spot (for ones placed off the grid earlier). */
+  function gridSel() {
+    if (!stored || !picked.length) return;
+    if (snapped) { saveOne({ ...stored, items: snapped.was }); unsnap = null; return; }
+    const was = stored.items, next = place(stored, pickedItems.map((i) => onGrid(i, snapOff ? undefined : snapStep)));
+    saveOne(next);
+    unsnap = { layout: stored.id, was, now: JSON.stringify(next.items) };
+    refit();
+  }
+  /** Oops does not cover Layout edits, so the key itself takes the last snap back until something else changes. */
+  let unsnap = $state.raw<{ layout: number; was: LayoutItem[]; now: string } | null>(null);
+  const snapped = $derived(unsnap && stored?.id === unsnap.layout && JSON.stringify(stored.items) === unsnap.now ? unsnap : null);
   function align(a: Align) {
     const list = pickedItems;
     if (list.length < 2) { msg = 'Pick two or more elements to align'; return; }
@@ -825,26 +837,30 @@
       onpick: (w) => { if (w === null) { if (off) void takeOut(it, lit); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
   }
   /** Touch = Next entry on this element (a waiting Store / Delete ... needs the list to say which one). */
-  const stepsOnTouch = (it: LayoutItem | undefined): it is LayoutItem => !!it && !edit && it.menuTouch === 'next' && !!show && menuSteps(it, show, mxPool) && !ui.line.trim();
+  const stepsOnTouch = (it: LayoutItem | undefined): it is LayoutItem => !!it && !edit && isStep(it) && !ui.line.trim();
+  const isStep = (it: LayoutItem) => it.menuTouch === 'next' && !!show && menuSteps(it, show, mxPool);
+  /** The entries a touch goes through: the menu's objects that exist and can be lit, or the cues. */
+  function stepList(it: LayoutItem) {
+    const all = menuSpecOf(it).choices;
+    return it.menu && it.action !== 'goto' ? all.filter((c) => canLight(it, c.words, show!, mxPool) && objName({ kind: it.obj!.kind, id: it.obj!.kind === 'preset' || it.obj!.kind === 'cue' ? c.words : Number(c.words) })) : all;
+  }
   let sent: { key: string; words: string; at: number } | null = null;
   function stepMenu(key: string) {
     const it = itemOf(key);
     if (!it || !show) return;
-    const spec = menuSpecOf(it);
-    const list = it.menu && it.action !== 'goto' ? spec.choices.filter((c) => canLight(it, c.words, show, mxPool) && objName({ kind: it.obj!.kind, id: it.obj!.kind === 'preset' || it.obj!.kind === 'cue' ? c.words : Number(c.words) })) : spec.choices;
-    const w = nextEntry(list, sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined);
+    const w = nextEntry(stepList(it), sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined);
     if (w === undefined) return;
     sent = { key, words: w, at: performance.now() };
-    spec.onpick(w);
+    menuSpecOf(it).onpick(w);
   }
   const openMenu = (key: string, at: Element) => { if (itemOf(key)) menuAt = { key, at: at.getBoundingClientRect() }; };
-  /** MOCK-UP ONLY: which look menu elements get (?menulook=a..d). */
-  const mock = new URLSearchParams(location.search).get('menulook') ?? '';
-  type Mark = { n: number; at: number; step: boolean; next: string; what: string };
+  /** What a menu element shows at its bottom edge: a stack (a touch opens the list), or one segment per entry (a touch steps). */
+  type Mark = { n: number; at: number; step: boolean };
   function markOf(i: LayoutItem): Mark | null {
-    if (!mock || !show || !isMenu(i)) return null;
-    const c = menuSpecOf(i).choices, w = nextEntry(c);
-    return { n: c.length, at: c.findIndex((x) => x.on), step: i.menuTouch === 'next' && menuSteps(i, show, mxPool), next: c.find((x) => x.words === w)?.name ?? '', what: i.obj!.kind === 'matricks' ? 'MAtricks' : `${i.obj!.kind}s` };
+    if (!show || !isMenu(i)) return null;
+    if (!isStep(i)) return { n: 0, at: -1, step: false };
+    const c = stepList(i);
+    return { n: c.length, at: c.findIndex((x) => x.on), step: c.length > 1 };
   }
   /** Menu Off: one after the other, because each edit builds on the last. */
   async function takeOut(it: LayoutItem, ids: (number | string)[]) {
@@ -1160,6 +1176,10 @@
   /** The name moved outside: not drawn inside too. */
   const nameOut = (i: LayoutItem) => !!outPos(i) && !i.text;
   /** Name font size inside: follows Text › Size. */
+  /** Room a menu's mark takes at the bottom edge: progress bars sit above it. */
+  const markH = (m: Mark | null) => (m ? (m.step ? 0.16 : 0.14) : 0);
+  /** Font size (0.2 at most) that fits `s` into `w`; `em` = the width of a character. */
+  const shrink = (s: string, em: number, w: number) => Math.min(0.2, w / (Math.max(1, s.length) * em));
   const nameSize = (i: LayoutItem, base: number) => (outPos(i) ? base : base * (i.textSize ?? 1));
   const fit = (s: string | undefined, w: number, size: number) => { const max = Math.max(3, Math.floor(w / (size * 0.6))); return !s ? '' : s.length > max ? s.slice(0, max - 1) + '…' : s; };
   // Element editor helpers (multi-edit: a field that differs shows "–").
@@ -1196,6 +1216,20 @@
 {#snippet line(i: LayoutItem, sz: { w: number; h: number }, col?: string, dash = false)}
   {@const lw = Math.min(borderWidth(i), sz.w, sz.h)}
   <rect class="ln" x={-sz.w / 2 + lw / 2} y={-sz.h / 2 + lw / 2} width={sz.w - lw} height={sz.h - lw} rx="0.04" fill="none" stroke={col ?? lineCol(i)} stroke-width={lw} stroke-dasharray={dash ? '0.12 0.08' : 'none'} />
+{/snippet}
+<!-- A menu's mark lies over the bottom edge of the full-size tile, so nothing inside moves (Moriz 29 Dec).
+     `lit` = the state's colour, `on` = on an appearance (needs a dark ground). -->
+{#snippet menuMark(m: Mark, sz: { w: number; h: number }, lit: string | undefined, on: boolean)}
+  {#if !m.step}
+    {@const c = lit ?? '#7a7a7a'}
+    <rect x={-sz.w / 2} y={sz.h / 2 - 0.13} width={sz.w} height="0.145" fill="#0b0b0b" />
+    {#each [[0.14, 0.045], [0.08, 0.03], [0.03, 0.03]] as [y, h], q (q)}<rect x={-sz.w / 2} y={sz.h / 2 - y} width={sz.w} height={h} fill={c} opacity={q ? 0.75 : 1} />{/each}
+  {:else}
+    {@const w = sz.w - 0.3}{@const gap = 0.05}{@const sw = (w - gap * (m.n - 1)) / m.n}{@const y = sz.h / 2 - 0.14}
+    {#if on}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.21} width={sz.w - 0.14} height="0.14" fill="#000b" />{/if}
+    {#if sw >= 0.08}{#each Array(m.n) as _, q (q)}<rect x={-w / 2 + q * (sw + gap)} {y} width={sw} height="0.05" fill={q === m.at ? lit ?? '#e6e6e6' : '#5c5c5c'} />{/each}
+    {:else}<rect x={-w / 2} {y} width={w} height="0.05" fill="#5c5c5c" />{#if m.at >= 0}<rect x={-w / 2 + (w - 0.16) * m.at / (m.n - 1)} {y} width="0.16" height="0.05" fill={lit ?? '#e6e6e6'} />{/if}{/if}
+  {/if}
 {/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
@@ -1243,6 +1277,7 @@
         {#each ALIGN_KEYS as [a, l, icon] (a)}
           <button type="button" class="tile c tool" disabled={picked.length < 2} title={l} aria-label={l} onclick={() => align(a)}><Icon n={icon} size={18} /></button>
         {/each}
+        <button type="button" class="tile c tool" disabled={!picked.length} title={snapped ? 'Put the elements back where they were' : 'Each picked element goes to its nearest spot on the snap grid'} onclick={gridSel}>{snapped ? 'Undo snap' : 'Snap to grid'}</button>
       </div>
     {:else if menu === 'layout'}
       <div class="bar sub">
@@ -1303,13 +1338,11 @@
         {@const full = sizeOf(it)}
         <!-- A border of its own takes its room from the tile, so it never covers the ID, name or colour edge. -->
         {@const inset = it.obj && it.shape !== 'round' && ownLine(it) ? Math.min(borderWidth(it), full.w / 4, full.h / 4) : 0}
-        {@const stk = (mock === 'f' || mock === 'g') && markOf(raw)?.step === false ? 0.18 : 0}
-        {@const stx = mock === 'f' ? stk : 0}
-        {@const sz = { w: full.w - 2 * inset - stx, h: full.h - 2 * inset - stk }}
+        {@const sz = { w: full.w - 2 * inset, h: full.h - 2 * inset }}
         {@const pk = edit && pickedSet.has(k)}
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x - stx / 2} {it.y - stk / 2}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         <!-- The whole box takes taps, not only the drawn shape (circles left the corners dead). -->
         <rect class="hit" x={-full.w / 2} y={-full.h / 2} width={full.w} height={full.h} />
         {#if isFixture(it)}
@@ -1410,6 +1443,7 @@
           {@const cur = ld != null ? ld === q.cue : pb?.cue_number === q.cue}
           {@const nxt = !cur && pb?.next_cue_number === q.cue}
           {@const col = cueColor(q.c?.lines)}
+          {@const cmk = markOf(raw)}
           {@const lk = litLook(it, cur, elk)}
           <g opacity={q.c ? 1 : 0.35}>
             <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill={cur ? '#1d3324' : '#1c1c1c'}
@@ -1424,7 +1458,8 @@
               {#if !nameOut(it)}{@const cn = inText(it) || q.c?.name || '(no cue)'}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, cn, sz.w, sz.h, nameSize(it, 0.3)) : null}
                 {@render nm(cn, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, pl ? pl.y : sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
             {/if}
-            {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
+            {#if cmk}{@render menuMark(cmk, sz, cur ? '#7fb383' : undefined, false)}{/if}
+            {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1 - markH(cmk)} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
         {:else if it.obj}
           {@const o = it.obj}
@@ -1441,14 +1476,9 @@
           {@const actText = intoG ? `→ G ${intoG.id}` : prInto ? `→ P ${it.into}` : o.kind === 'matricks' && it.action === 'into' && it.into ? `→ MX ${it.into}` : ACTION_LABEL[it.action ?? 'default'] ?? ''}
           {@const aw = 0.22 + (flag('id', it) ? (SHORT[o.kind].length + String(o.id).length + 1) * 0.12 + 0.12 : 0) + actText.length * 0.11 + 0.1 <= sz.w}
           {@const mk = markOf(raw)}
-          {@const mr = mk ? (mock === 'c' ? 0.36 : 0) : 0}
-          {@const nr = mk ? (mock === 'c' ? 0.36 : mock === 'e' ? (mk.step ? 0 : 0.34) : mock === 'b' ? (mk.step ? 0.14 + 0.12 * `${mk.at + 1}/${mk.n}`.length : 0.34) : 0) : 0}
-          {#if stk}
-            {#each [1, 0.5] as q (q)}<rect x={-sz.w / 2 + stx * q + 0.02} y={-sz.h / 2 + stk * q - 0.02} width={sz.w - 0.04} height={sz.h} rx="0.06" fill="#2a2a2a" stroke={rel === 'all' ? '#b8962f' : '#777'} stroke-width="0.04" />{/each}
-          {/if}
-          {#if mk && mock === 'a' && !mk.step}
-            {#each [0.2, 0.1] as o2 (o2)}<rect x={-sz.w / 2 + o2} y={-sz.h / 2 + o2} width={sz.w} height={sz.h} rx="0.06" fill="#161616" stroke={rel === 'all' ? '#8a7530' : '#555'} stroke-width="0.035" />{/each}
-          {/if}
+          <!-- Small tiles: the ID and function label shrink to fit, and step aside where the name needs their line. -->
+          {@const nf = o.kind !== 'sequence' && flag('name', it) && !nameOut(it) && !inPos(it) ? fitName(name, sz.w - 0.3, nameSize(it, 0.3)) : null}
+          {@const nTop = nf ? sz.h - 0.2 - (nf.lines.length - 1) * nf.size * 1.1 - nf.size * 0.75 : Infinity}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'} stroke={!rel && !pb && flag('border', it) ? '#3a3a3a' : 'none'} stroke-width="0.03" />
           {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
@@ -1458,56 +1488,23 @@
           {#if ownLine(it)}{@render line(it, full, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, rel === 'some')}
           {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
-          <!-- Stack drawn over the full-size tile: name, icon and text stay where they are without a menu. -->
-          {#if mk && mock === 'h' && !mk.step}
-            {@const c = rel === 'all' ? '#e3c04d' : '#8a8a8a'}
-            <rect x={-sz.w / 2} y={sz.h / 2 - 0.13} width={sz.w} height="0.14" fill="#0b0b0b" />
-            {#if !rel}<rect x={-sz.w / 2} y={sz.h / 2 - 0.16} width={sz.w} height="0.03" fill="#6a6a6a" />{:else}<rect x={-sz.w / 2} y={sz.h / 2 - 0.17} width={sz.w} height="0.045" fill={c} />{/if}
-            {#each [0.095, 0.035] as q (q)}<rect x={-sz.w / 2} y={sz.h / 2 - q} width={sz.w} height="0.035" fill={c} opacity="0.75" />{/each}
-          {/if}
+          {#if mk}{@render menuMark(mk, sz, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, !!lk)}{/if}
           {#if showText}
-            {#if mk && mock === 'd'}{#if lk}<rect x={-sz.w / 2 + 0.07} y={-sz.h / 2 + 0.07} width={sz.w - 0.14} height="0.28" fill="#000b" />{/if}<text x={-sz.w / 2 + 0.14} y={-sz.h / 2 + 0.28} class="oid" style="font-family:inherit;fill:#b5b5b5">{fit(mk.step ? `next ${mk.next}` : `${mk.n} ${mk.what}`, sz.w - (mk.step ? 0.3 : 0.62), 0.2)}</text>
-              {#if !mk.step}<path d="M {sz.w / 2 - 0.36} {-sz.h / 2 + 0.17} l 0.09 0.09 l 0.09 -0.09" fill="none" stroke="#b5b5b5" stroke-width="0.04" />{/if}
-            {:else if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
+            {@const idText = `${SHORT[o.kind]} ${o.id}`}
+            {#if flag('id', it) && nTop >= 0.26}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid" style="font-size:{shrink(idText, 0.6, sz.w - 0.32)}px">{idText}</text>{/if}
             {#if o.kind === 'sequence'}
               {@const ip = inPos(it)}{@const pl = ip && !nameOut(it) ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}
               {#if !nameOut(it)}<text x={pl ? pl.x : -sz.w / 2 + 0.22} y={pl ? pl.y : -sz.h / 2 + 0.56} text-anchor={pl ? pl.anchor : 'start'} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
               {#if sz.h >= 1.2}<text x={pl && ip !== 'below' ? pl.x : -sz.w / 2 + 0.22} y={pl && ip !== 'below' ? pl.y + 0.3 : -sz.h / 2 + 0.56 + (pl ? 0 : 0.34)} text-anchor={pl && ip !== 'below' ? pl.anchor : 'start'} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${cueNum(pb.cue_number)} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4 && !pl}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${cueNum(pb.next_cue_number)} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
-              {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
-              {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
+              {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1 - markH(mk)} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1 - markH(mk)} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
+              {#if (it.action ?? 'default') !== 'default' && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3 - nr, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
-              {#if mk}
-                {@const on = rel === 'all' ? '#e3c04d' : lk ? '#e6e6e6' : '#9a9a9a'}
-                <!-- On an appearance the mark gets a dark ground, or it drowns in the colour. -->
-                {#if lk}
-                  {#if 'aefgh'.includes(mock) && mk.step}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.22} width={sz.w - 0.14} height="0.15" fill="#000b" />
-                  {:else if mock === 'b' && mk.step}{@const bw = 0.12 + 0.12 * `${mk.at + 1}/${mk.n}`.length}<rect x={sz.w / 2 - 0.07 - bw} y={sz.h / 2 - 0.4} width={bw} height="0.33" fill="#000b" />
-                  {:else if mock === 'b' || mock === 'e'}<rect x={sz.w / 2 - 0.45} y={sz.h / 2 - 0.45} width="0.38" height="0.38" fill="#000b" />
-                  {:else if mock === 'c'}<rect x={sz.w / 2 - 0.36} y={-sz.h / 2 + 0.07} width="0.29" height={sz.h - 0.14} fill="#000b" />{/if}
-                {/if}
-                {#if 'aefgh'.includes(mock) && mk.step}
-                  {@const x0 = -sz.w / 2 + 0.22}{@const tw = sz.w - 0.36}{@const gap = 0.05}{@const sw = (tw - gap * (mk.n - 1)) / mk.n}
-                  {#if sw >= 0.12}{#each Array(mk.n) as _, q (q)}<rect x={x0 + q * (sw + gap)} y={sz.h / 2 - 0.14} width={sw} height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
-                  {:else}<rect x={x0} y={sz.h / 2 - 0.14} width={tw} height="0.05" fill="#5c5c5c" />{#if mk.at >= 0}{@const th = 0.16}<rect x={x0 + (tw - th) * mk.at / (mk.n - 1)} y={sz.h / 2 - 0.14} width={th} height="0.05" fill="#e3c04d" />{/if}{/if}
-                {:else if mock === 'b' || mock === 'e'}
-                  {#if mk.step}<text x={sz.w / 2 - 0.13} y={sz.h / 2 - 0.2} text-anchor="end" class="oid" fill={on} style="font-size:0.2px">{mk.at >= 0 ? mk.at + 1 : '–'}/{mk.n}</text>
-                  {:else}<path d="M {sz.w / 2 - 0.36} {sz.h / 2 - 0.33} l 0.11 0.11 l 0.11 -0.11" fill="none" stroke={on} stroke-width="0.05" />{/if}
-                {:else if mock === 'c'}
-                  {@const rx = sz.w / 2 - 0.36}
-                  <line x1={rx} x2={rx} y1={-sz.h / 2 + 0.08} y2={sz.h / 2 - 0.08} stroke={rel === 'all' ? '#6d5c22' : '#3a3a3a'} stroke-width="0.03" />
-                  {#if mk.step}
-                    {@const th = sz.h - 0.3}{@const gp = th / mk.n}
-                    {#if gp >= 0.11}{#each Array(mk.n) as _, q (q)}<rect x={rx + 0.08} y={-sz.h / 2 + 0.15 + q * gp + (gp - 0.05) / 2} width="0.18" height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
-                    {:else}<rect x={rx + 0.15} y={-sz.h / 2 + 0.15} width="0.04" height={th} fill="#5c5c5c" />{#if mk.at >= 0}<rect x={rx + 0.08} y={-sz.h / 2 + 0.15 + (th - 0.06) * mk.at / (mk.n - 1)} width="0.18" height="0.06" fill="#e3c04d" />{/if}{/if}
-                  {:else}<path d="M {rx + 0.08} -0.045 l 0.09 0.09 l 0.09 -0.09" fill="none" stroke={on} stroke-width="0.05" />{/if}
-                {/if}
-              {:else if (raw.menu?.length ?? 0) > 1}<path d="M {sz.w / 2} {sz.h / 2 - 0.3} L {sz.w / 2} {sz.h / 2} L {sz.w / 2 - 0.3} {sz.h / 2} z" fill={rel === 'all' ? '#e3c04d' : '#9a9a9a'} />{/if}
+              {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
-              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
-              {#if prInto && flag('action', it) && !(mk && mock === 'd')}<text x={aw ? sz.w / 2 - 0.1 - mr : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
-              {#if intoG && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">→ G {intoG.id}</text>{/if}
+              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{actText}</text>{/if}
+              {#if prInto && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">{actText}</text>{/if}
+              {#if intoG && flag('action', it) && (aw || nTop >= 0.54)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact" style="font-size:{aw ? 0.2 : shrink(actText, 0.55, sz.w - 0.32)}px">→ G {intoG.id}</text>{/if}
             {/if}
           {/if}
         {:else}
