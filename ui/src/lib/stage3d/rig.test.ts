@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChannelDef, ChannelRange } from '../types';
 import type { TypeBody } from './body';
 import { disc } from './gobo';
-import { Rig, spinAt, type RigFixture } from './rig';
+import { Rig, shutterAt, spinAt, type RigFixture } from './rig';
 
 const ranges = (...r: [number, number, string, string?][]): ChannelRange[] => r.map(([a, b, name, image]) => ({ from: a / 255, to: b / 255, name, image }));
 const ch = (attribute: string, offset: number, r?: ChannelRange[]) => ({ attribute, offset, default: 0, ranges: r }) as unknown as ChannelDef;
@@ -104,5 +104,55 @@ describe('a lamp with a ring', () => {
     expect(lime.beams).toHaveLength(1);
     expect(lime.beams[0].color[1]).toBeGreaterThan(lime.beams[0].color[0]);
     expect(lime.lit.slice(1)).toEqual([0, 0]);
+  });
+});
+
+describe('strobes', () => {
+  // The TMH-X4's ranges are only called Min and Max; its file says what they are.
+  const shutter = ch('Shutter', 1, ranges([0, 3, 'Open'], [4, 12, 'Min'], [95, 95, 'Max'], [96, 96, 'Min'], [176, 176, 'Max'], [177, 177, 'Min'], [255, 255, 'Max']));
+  const part = (from: number, to: number, flash: string, random = false) => ({ from: from / 255, to: to / 255, flash, random, hz: [1, 20] });
+  const body = { pan: null, tilt: null, corners: [], lenses: [], shutters: [{ offset: 1, strobes: [part(4, 95, 'strobe'), part(96, 176, 'strobe', true), part(177, 255, 'pulse')] }] } as unknown as TypeBody;
+  const lamp: RigFixture = { ...spot, channels: [ch('Dimmer', 0), shutter] };
+  const light = (r: Rig, t: number) => r.frame(t, 1 / 60).beams[0]?.color[0] ?? 0;
+  const run = (v: number | ((t: number) => number), seconds: number, fps = 60) => {
+    const r = new Rig(); r.bodies.set('x', body); r.setFixtures([lamp]);
+    return Array.from({ length: Math.round(seconds * fps) }, (_, i) => { const t = 1000 + i / fps; r.setDmx([[1, Uint8Array.from([255, typeof v === 'number' ? v : v(t - 1000), 0, 0])]]); return light(r, t); });
+  };
+  const flashes = (ls: number[]) => ls.filter((l, i) => l > 0 && !(ls[i - 1] > 0)).length;
+
+  it('runs at the speeds of the file, whatever the ranges are called', () => {
+    expect(flashes(run(4, 10))).toBe(10);
+    expect(flashes(run(95, 10))).toBeGreaterThanOrEqual(199);
+    expect(run(0, 1).every((l) => l === 1)).toBe(true);
+  });
+  it('shows every flash in 30 pictures a second, up to one flash in two pictures', () => {
+    // 14.6 a second: a flash is shorter than a picture.
+    const v = 4 + Math.round((91 * 13.6) / 19), hz = 1 + (19 * (v - 4)) / 91;
+    expect(Math.abs(flashes(run(v, 10, 30)) - hz * 10)).toBeLessThanOrEqual(1);
+  });
+  it('runs on evenly while the speed changes', () => {
+    // From 1 to 20 a second in 10 s: 105 flashes, never two at once.
+    const n = flashes(run((t) => 4 + Math.round(9.1 * t), 10));
+    expect(Math.abs(n - 105)).toBeLessThanOrEqual(3);
+  });
+  it('pulses fade, and random ones come unevenly', () => {
+    const pulse = run(177, 2);
+    expect(new Set(pulse.map((l) => l.toFixed(2))).size).toBeGreaterThan(20);
+    const random = run(120, 10), starts = random.flatMap((l, i) => (l > 0 && !(random[i - 1] > 0) ? [i] : [])), gaps = starts.slice(1).map((s, i) => s - starts[i]);
+    expect(Math.max(...gaps)).toBeGreaterThan(Math.min(...gaps) * 1.5);
+  });
+  it('knows strobes by their names when no file tells', () => {
+    const c = ch('Shutter', 0, ranges([0, 5, 'LED ON'], [6, 10, 'LED OFF'], [11, 33, 'RND Pulse'], [34, 56, 'RND Inc'], [128, 250, 'Strobe'], [251, 255, 'Closed'])), at = (v: number) => shutterAt(c, v / 255);
+    expect([at(0), at(8), at(253)]).toEqual([1, 0, 0]);
+    expect(at(20)).toMatchObject({ flash: 'pulse', random: true });
+    expect(at(40)).toMatchObject({ flash: 'open', random: true });
+    expect(at(200)).toMatchObject({ flash: 'strobe', random: false });
+  });
+  it('takes a shutter nothing is known about for a strobe above 0', () => {
+    const c = ch('Shutter', 0);
+    expect(shutterAt(c, 0)).toBe(1);
+    expect(shutterAt(c, 0.5)).toMatchObject({ flash: 'strobe' });
+    expect(shutterAt({ ...c, default: 1 }, 0.5)).toBe(1);
+    expect(shutterAt(c, 0.5, { ...body, shutters: [] })).toBe(1);
   });
 });

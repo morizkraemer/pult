@@ -7,7 +7,9 @@ export interface Joint { at: V3; axis: V3 }
 /** A light opening; `part`: 0 hangs still, 1 pans, 2 tilts. `size` = its lit face, when the file gives one.
  *  `cell` = whose channels light it, when the file says so. `glow`: shines without a beam (an LED ring), by its own shape `mesh`. */
 export interface Lens { part: number; at: V3; dir: V3; side: V3; radius: number; size?: V3; cell?: number; glow?: boolean; mesh?: number; /** Cells whose dimmer and shutter also work on it. */ masters?: number[] }
-export interface TypeBody { pan: Joint | null; tilt: Joint | null; lenses: Lens[]; /** Corners per part, then per lit shape. */ corners: number[] }
+/** Where a shutter channel strobes (values 0..1). `flash`: on and off, or fading up and down, opening slowly, shutting slowly. `hz`: flashes a second at both ends, when the file tells. */
+export interface Strobe { from: number; to: number; flash: 'strobe' | 'pulse' | 'open' | 'close'; random: boolean; hz?: [number, number] }
+export interface TypeBody { pan: Joint | null; tilt: Joint | null; lenses: Lens[]; /** By the channel's place in the mode. */ shutters?: { offset: number; strobes: Strobe[] }[]; /** Corners per part, then per lit shape. */ corners: number[] }
 
 /** Splits the engine's answer: the description, and position + normal per corner. */
 export function readBody(data: ArrayBuffer): { body: TypeBody; mesh: Float32Array } {

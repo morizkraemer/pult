@@ -58,12 +58,46 @@ pub struct Lens {
     pub masters: Vec<u16>,
 }
 
+/// How the light moves within one flash of a strobe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Flash {
+    /// On, then off.
+    Strobe,
+    /// Fades up and down.
+    Pulse,
+    /// Opens slowly, shuts at once.
+    Open,
+    /// Opens at once, shuts slowly.
+    Close,
+}
+
+/// A part of a shutter channel that strobes; values 0..=1.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Strobe {
+    pub from: f32,
+    pub to: f32,
+    pub flash: Flash,
+    pub random: bool,
+    /// Flashes a second at `from` and `to`, when the file tells.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hz: Option<[f32; 2]>,
+}
+
+/// The strobes of the shutter channel at `offset`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Shutter {
+    pub offset: u16,
+    pub strobes: Vec<Strobe>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Body {
     pub pan: Option<Joint>,
     pub tilt: Option<Joint>,
     /// In the order of the cells.
     pub lenses: Vec<Lens>,
+    pub shutters: Vec<Shutter>,
     /// Hangs still, pans, tilts; then the lit shapes of glowing lenses.
     parts: Vec<Vec<Tri>>,
     /// Some of it comes from a 3D file, not only from named shapes.
@@ -76,6 +110,7 @@ impl Body {
             pan: None,
             tilt: None,
             lenses: Vec::new(),
+            shutters: Vec::new(),
             parts: vec![Vec::new(); 3],
             from_files,
         }
@@ -90,6 +125,7 @@ impl Body {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut head = serde_json::to_vec(&serde_json::json!({
             "pan": self.pan, "tilt": self.tilt, "lenses": self.lenses,
+            "shutters": self.shutters,
             "corners": self.parts.iter().map(|p| p.len() * 3).collect::<Vec<_>>(),
         }))
         .expect("plain data");
@@ -187,6 +223,7 @@ pub fn body(gdtf: &[u8], mode: &str) -> Result<Body, GdtfError> {
     };
     w.geometry(root, None, Frame::default(), 0, 0, 0);
     if let Some(m) = mode {
+        w.body.shutters = shutters(m);
         let over = masters(m, &w.cells);
         for (_, l) in &mut w.lenses {
             l.masters = l
@@ -211,6 +248,90 @@ pub fn body(gdtf: &[u8], mode: &str) -> Result<Body, GdtfError> {
         }
     }
     Ok(body)
+}
+
+/// What the mode's shutter channels do where they strobe: the channel
+/// functions Shutter1Strobe, …StrobePulse, …StrobeRandom and so on.
+fn shutters(mode: Node) -> Vec<Shutter> {
+    let mut out = Vec::new();
+    for ch in mode.descendants().filter(|n| n.has_tag_name("DMXChannel")) {
+        let logical = ch.children().find(|n| n.has_tag_name("LogicalChannel"));
+        let Some(logical) = logical.filter(|l| l.attribute("Attribute") == Some("Shutter1")) else {
+            continue;
+        };
+        let Some(offsets) = crate::parse_offsets(ch.attribute("Offset").unwrap_or("")) else {
+            continue;
+        };
+        let bytes = offsets.len();
+        let step = 1.0 / (256f32.powi(bytes.clamp(1, 2) as i32) - 1.0);
+        let from = |n: &Node| {
+            n.attribute("DMXFrom")
+                .and_then(|d| crate::parse_dmx_value(d, bytes))
+                .unwrap_or(0.0)
+        };
+        let sorted = |n: Node<'_, '_>, tag: &str| -> Vec<(f32, roxmltree::NodeId)> {
+            let mut v: Vec<_> = n
+                .children()
+                .filter(|c| c.has_tag_name(tag))
+                .map(|c| (from(&c), c.id()))
+                .collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v
+        };
+        let node = |id| logical.document().get_node(id).expect("from this file");
+        let funcs = sorted(logical, "ChannelFunction");
+        let mut strobes: Vec<Strobe> = Vec::new();
+        for (i, (f_from, id)) in funcs.iter().enumerate() {
+            let f = node(*id);
+            let kind = f.attribute("Attribute").unwrap_or("");
+            let Some(kind) = kind.strip_prefix("Shutter1Strobe") else {
+                continue;
+            };
+            let flash = match kind {
+                k if k.contains("PulseOpen") => Flash::Open,
+                k if k.contains("PulseClose") => Flash::Close,
+                k if k.contains("Pulse") => Flash::Pulse,
+                _ => Flash::Strobe,
+            };
+            let f_to = funcs.get(i + 1).map_or(1.0, |(n, _)| n - step);
+            let mut add = |from: f32, to: f32, hz| {
+                strobes.push(Strobe {
+                    from,
+                    to: to.max(from),
+                    flash,
+                    random: kind.contains("Random"),
+                    hz,
+                })
+            };
+            add(*f_from, f_to, rate(f));
+            // Sets with a speed of their own come later, so they win.
+            let sets = sorted(f, "ChannelSet");
+            for (k, (s_from, id)) in sets.iter().enumerate() {
+                if let Some(hz) = rate(node(*id)) {
+                    add(
+                        *s_from,
+                        sets.get(k + 1).map_or(f_to, |(n, _)| n - step),
+                        Some(hz),
+                    );
+                }
+            }
+        }
+        if !strobes.is_empty() {
+            out.push(Shutter {
+                offset: offsets[0],
+                strobes,
+            });
+        }
+    }
+    out
+}
+
+/// Flashes a second. Many files leave the 0 to 1 a new function starts
+/// with: that says nothing.
+fn rate(n: Node) -> Option<[f32; 2]> {
+    let v = |a| n.attribute(a)?.trim().parse::<f32>().ok();
+    let hz = [v("PhysicalFrom")?, v("PhysicalTo")?];
+    (hz[0].max(hz[1]) > 1.0 && hz[0].min(hz[1]) >= 0.0).then_some(hz)
 }
 
 /// Which cells work on which: the mode's Relations of type Multiply, whose
@@ -1032,5 +1153,46 @@ mod tests {
         assert_eq!(bytes.len(), 4 + n + b.triangles() * 3 * 24);
         let head: Value = serde_json::from_slice(&bytes[4..4 + n]).unwrap();
         assert_eq!(head["corners"][2], b.parts[2].len() * 3);
+    }
+
+    #[test]
+    fn shutter_functions_tell_the_strobes() {
+        let xml = r#"<GDTF><FixtureType><DMXModes><DMXMode Name="a"><DMXChannels>
+          <DMXChannel Offset="2"><LogicalChannel Attribute="Shutter1">
+            <ChannelFunction Attribute="Shutter1" DMXFrom="0/1" PhysicalFrom="0" PhysicalTo="1"/>
+            <ChannelFunction Attribute="Shutter1Strobe" DMXFrom="51/1" PhysicalFrom="1" PhysicalTo="20">
+              <ChannelSet Name="Min" DMXFrom="51/1"/></ChannelFunction>
+            <ChannelFunction Attribute="Shutter1StrobePulseOpen" DMXFrom="102/1" PhysicalFrom="0" PhysicalTo="1"/>
+            <ChannelFunction Attribute="Shutter1StrobeRandom" DMXFrom="153/1" PhysicalFrom="1" PhysicalTo="25">
+              <ChannelSet Name="Med" DMXFrom="204/1" PhysicalFrom="12" PhysicalTo="12"/></ChannelFunction>
+          </LogicalChannel></DMXChannel>
+          <DMXChannel Offset="3"><LogicalChannel Attribute="Dimmer"/></DMXChannel>
+        </DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>"#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let mode = doc
+            .descendants()
+            .find(|n| n.has_tag_name("DMXMode"))
+            .unwrap();
+        let all = shutters(mode);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].offset, 1);
+        let got: Vec<_> = all[0]
+            .strobes
+            .iter()
+            .map(|s| {
+                let at = |v: f32| (v * 255.0).round() as u8;
+                (at(s.from), at(s.to), s.flash, s.random, s.hz)
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (51, 101, Flash::Strobe, false, Some([1.0, 20.0])),
+                // 0 to 1 is what a new function starts with, not a speed.
+                (102, 152, Flash::Open, false, None),
+                (153, 255, Flash::Strobe, true, Some([1.0, 25.0])),
+                (204, 255, Flash::Strobe, true, Some([12.0, 12.0])),
+            ]
+        );
     }
 }

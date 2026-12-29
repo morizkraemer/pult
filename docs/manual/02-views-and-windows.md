@@ -115,6 +115,9 @@ The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
 from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
 the output, and it draws only while you can see it. It gets every DMX frame, so
 fast dimmer flashes show as they do on the lamps (about one frame later).
+Strobe, pulse and random strobe run at the speeds in the type's GDTF file;
+without one the 3D guesses 1 to 15 flashes a second. DMX only carries the
+speed, so the flashes don't fall at the same moment as on the lamps.
 
 Each fixture has the parts, lenses and 3D models of its GDTF file; a type
 without them gets a simple shape in its real size. Gobos show in the beam and

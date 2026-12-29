@@ -3,7 +3,7 @@
 // masters are already in it) with the show's own channel lists.
 
 import type { ChannelDef, FixtureLook, Show, StageObject } from '../types';
-import { lensesOf, posed, type TypeBody } from './body';
+import { lensesOf, posed, type Strobe, type TypeBody } from './body';
 import type { Flashing } from './feed';
 import { add, cross, mul, mulV, rotX, rotY, sub, toView, turned, type Rot, type V3 } from './geo';
 
@@ -73,9 +73,34 @@ export interface Aim { pos: V3; dir: V3; selected: boolean }
 export interface MeshPart { key: string; part: number; pos: V3; rot: Rot; color: V3; glow: V3 }
 export interface Body { round: boolean; pos: V3; rot: Rot; size: V3; color: V3; glow: V3 }
 
+/** Speeds when the fixture's file has none. */
+const HZ: [number, number] = [1, 15];
+/** Part of a flash that is light. */
+const LIT = 0.4;
+/** What a shutter channel does at `v`: how open it stands (0 or 1), or a strobe. The file's own word on strobes comes first, then the names of the ranges. */
+export function shutterAt(c: ChannelDef, v: number, body?: TypeBody): number | Strobe {
+  const e = 0.5 / 255, at = <R extends { from: number; to: number }>(rs: R[]) => [...rs].reverse().find((x) => x.from <= v + e && v <= x.to + e);
+  const name = at(c.ranges ?? [])?.name.trim() ?? '';
+  if (/^(open|led on)/i.test(name)) return 1;
+  if (/^(shutter )?(closed?|led off|blackout)\b/i.test(name)) return 0;
+  const told = body?.shutters ?? [], strobes = (told.find((s) => s.offset === c.offset) ?? told[0])?.strobes ?? [];
+  const s = at(strobes);
+  // Without a speed: like the plain strobe on the same channel.
+  if (s) return s.hz ? s : { ...s, hz: strobes.find((x) => x.hz)?.hz };
+  // Nothing known but that light comes out at 0: a strobe from slow to fast.
+  if (!c.ranges?.length) return body || c.default || v <= e ? 1 : { from: 1 / 255, to: 1, flash: 'strobe', random: false };
+  if (!/strobe|pulse|rnd|random|ramp|lightning|spikes|burst/i.test(name)) return /closed|led off|blackout/i.test(name) ? 0 : 1;
+  const { from, to } = at(c.ranges)!;
+  const flash = /\binc|pulse open|ramp ?up(?! ?down)/i.test(name) ? 'open' : /\bdec|pulse close|ramp ?down/i.test(name) ? 'close' : /pulse|ramp/i.test(name) ? 'pulse' : 'strobe';
+  return { from, to, flash, random: /rnd|random|lightning|burst/i.test(name) };
+}
+
+/** A strobe on its way: `phase` of a flash that is `long` (1, or uneven when random), and the light it gave at time `at`. */
+interface Strobing { at: number; phase: number; long: number; seed: number; light: number }
+
 interface Unit { /** Channels only this cell has (empty without cells). */ own: Map<string, ChannelDef>; r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; lime?: ChannelDef; dim?: ChannelDef }
 type Shape = 'par' | 'head' | 'bar' | 'tube' | 'box';
-interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; /** Beam angle of each unit. */ angle: number[]; toAngle: number[]; seen: boolean; /** How far what turns by itself has come, by attribute (turns). */ spun: Map<string, number> }
+interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; /** Beam angle of each unit. */ angle: number[]; toAngle: number[]; seen: boolean; /** How far what turns by itself has come, by attribute (turns). */ spun: Map<string, number>; /** By channel. */ strobing: Map<number, Strobing> }
 
 const unit = (cs: ChannelDef[]): Unit => {
   const at = (a: string) => cs.find((c) => c.attribute === a);
@@ -106,7 +131,7 @@ export class Rig {
       const was = old.get(f.id);
       return { f, shape, size: [l.body[0], l.body[2], l.body[1]] as V3, pos: toView(f.pos), rot: turned(f.rot),
         main: new Map(f.channels.filter((c) => !c.cell).map((c) => [c.attribute, c])), units,
-        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: units.map((_, i) => was?.angle[i] ?? l.beam), toAngle: units.map(() => l.beam), seen: !!was, spun: was?.spun ?? new Map() };
+        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: units.map((_, i) => was?.angle[i] ?? l.beam), toAngle: units.map(() => l.beam), seen: !!was, spun: was?.spun ?? new Map(), strobing: was?.strobing ?? new Map() };
     });
     this.retarget();
   }
@@ -160,15 +185,30 @@ export class Rig {
 
   /** Shutter: 0..1 at time t (seconds). */
   private shutter(p: Placed, t: number, c: ChannelDef | undefined): number {
-    if (!c?.ranges?.length) return 1;
-    const v = this.read(p.f, c), e = 0.5 / 255;
-    const r = [...c.ranges].reverse().find((x) => x.from <= v + e && v <= x.to + e);
-    if (!r || /^(open|led on)/i.test(r.name)) return 1;
-    if (/closed|led off|blackout/i.test(r.name)) return 0;
-    if (!/strobe|pulse|rnd|random/i.test(r.name)) return 1;
+    if (!c) return 1;
+    const v = this.read(p.f, c), what = shutterAt(c, v, this.bodies.get(p.f.body));
+    if (typeof what === 'number') { p.strobing.delete(c.offset); return what; }
     this.moving = true;
-    const hz = 1 + 14 * Math.min(1, Math.max(0, (v - r.from) / Math.max(1e-3, r.to - r.from)));
-    return (t * hz + p.f.id * (/rnd|random/i.test(r.name) ? 0.37 : 0)) % 1 < 0.4 ? 1 : 0;
+    // Its own clock, so it runs on evenly while the speed changes. It starts with a flash.
+    let s = p.strobing.get(c.offset);
+    if (!s) p.strobing.set(c.offset, s = { at: t, phase: 0, long: 1, seed: 1 + p.f.id * 7919 + c.offset, light: 0 });
+    // Several cells may ask in one picture.
+    else if (s.at === t) return s.light;
+    const [slow, fast] = what.hz ?? HZ, k = Math.min(1, Math.max(0, (v - what.from) / Math.max(1e-3, what.to - what.from)));
+    s.phase += Math.min(0.1, Math.max(0, t - s.at)) * Math.min(30, Math.max(0.3, slow + (fast - slow) * k));
+    s.at = t;
+    let next = false;
+    while (s.phase >= s.long) {
+      s.phase -= s.long; next = true;
+      s.seed = (s.seed * 16807) % 2147483647;
+      s.long = what.random ? 0.5 + s.seed / 2147483647 : 1;
+    }
+    const x = s.phase / s.long;
+    if (what.flash === 'open') return s.light = x;
+    if (what.flash === 'close') return s.light = 1 - x;
+    if (what.flash === 'pulse') return s.light = 1 - Math.abs(2 * x - 1);
+    // A flash between two pictures still gets its picture, and so does the dark before it.
+    return s.light = next ? (s.light ? 0 : 1) : s.phase < LIT ? 1 : 0;
   }
 
   private rangeAt(c: ChannelDef, v: number) { return [...c.ranges ?? []].reverse().find((r) => r.from <= v + 0.002 && v <= r.to + 0.002); }
