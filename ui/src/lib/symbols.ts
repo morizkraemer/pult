@@ -29,6 +29,14 @@ const facets = () => {
   }
   return `<path d="${d}"/>`;
 };
+/** n mirrored ramps side by side: up, down, up ... */
+const wings = (n: number) => {
+  const w = (22 - (n - 1) * 0.8) / n;
+  return range(n).map((i) => {
+    const x = 1 + i * (w + 0.8), a = x.toFixed(2), b = (x + w).toFixed(2);
+    return i % 2 ? `<path d="M${a} 4v16H${b}z" opacity=".5"/>` : `<path d="M${a} 20H${b}V4z"/>`;
+  }).join('');
+};
 
 const OWN: Symbol[] = [
   // ---- fixtures
@@ -97,6 +105,12 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
   { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
   { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
+  // MAtricks wings: ramps like a fan over the fixtures, the mirrored wings in half tone.
+  { group: 'Effects', key: 'wings2', name: 'Wings 2', svg: wings(2) },
+  { group: 'Effects', key: 'wings3', name: 'Wings 3', svg: wings(3) },
+  { group: 'Effects', key: 'wings4', name: 'Wings 4', svg: wings(4) },
+  { group: 'Effects', key: 'wingsin', name: 'Wings in', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
+  { group: 'Effects', key: 'wingsout', name: 'Wings out', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
   // ---- atmosphere
   { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
