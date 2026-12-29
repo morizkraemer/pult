@@ -2,10 +2,10 @@
   // MA3 3D Viewer: the rig in 3D, live. Tap selects a fixture, drag moves the
   // view (Lasso on: selects). Setup (MA3 Setup) places the selected fixtures
   // by dragging or typing, and adds floors and boxes. The live picture only
-  // reads the state every screen gets anyway and is drawn in a worker, so it
-  // can't hold up faders or the output.
+  // reads the DMX that goes out, and is drawn in a worker, which gets every
+  // frame itself (lib/stage3d/feed.ts), so it can't hold up faders or the output.
   import { onDestroy, untrack } from 'svelte';
-  import { engine } from '../lib/engine.svelte';
+  import { engine, socketUrl } from '../lib/engine.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { startDrag } from '../lib/drag';
   import { ui } from '../lib/ui.svelte';
@@ -32,6 +32,8 @@
   const selection = $derived([...new Set((engine.snap?.state.programmer.selection ?? []).map((f) => parseInt(String(f))))]);
   const selKey = $derived(selection.join());
   let error = $state('');
+  /** Someone can see the picture. */
+  let looking = $state(true);
   let post = $state.raw<((m: ToStage, t?: Transferable[]) => void) | null>(null);
   /** The picture; and the whole window, which the layout goes by (the picture shrinks when Setup's fields come up). */
   let W = $state(0), H = $state(0), winW = $state(0), winH = $state(0);
@@ -69,7 +71,7 @@
     size.observe(canvas);
     // Draw only while someone can see it.
     let shown = true;
-    const look = () => send({ visible: shown && !document.hidden });
+    const look = () => { looking = shown && !document.hidden; };
     const seen = new IntersectionObserver((es) => { shown = es[es.length - 1].isIntersecting; look(); });
     seen.observe(canvas);
     document.addEventListener('visibilitychange', look);
@@ -120,10 +122,13 @@
     } catch { asked.delete(key); }
   }
   $effect(() => { post?.({ selected: selKey ? selKey.split(',').map(Number) : [] }); });
+  $effect(() => { post?.({ visible: looking }); });
+  $effect(() => { post?.({ feed: looking && !(preview && previewing) ? socketUrl('/frames') : null }); });
   const sentDmx = new Map<string, number[]>();
   $effect(() => {
-    const dmx = (preview && engine.snap?.blind_dmx) || engine.snap?.dmx;
-    if (!post || !dmx) return;
+    const dmx = preview && engine.snap?.blind_dmx;
+    if (!post) return;
+    if (!dmx) { sentDmx.clear(); return; }
     const news: [number, Uint8Array][] = [];
     for (const [u, b] of Object.entries(dmx)) {
       const was = sentDmx.get(u);

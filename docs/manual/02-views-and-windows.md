@@ -113,7 +113,8 @@ selects rows by accident.
 
 The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
 from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
-the output, and it draws only while you can see it.
+the output, and it draws only while you can see it. It gets every DMX frame, so
+fast dimmer flashes show as they do on the lamps (about one frame later).
 
 Each fixture has the parts, lenses and 3D models of its GDTF file; a type
 without them gets a simple shape in its real size. Gobos show in the beam and

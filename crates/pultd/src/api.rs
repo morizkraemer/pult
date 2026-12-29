@@ -692,6 +692,8 @@ pub struct AppState {
     pub events: broadcast::Sender<String>,
     /// The latest state snapshot; screens that are behind skip older ones.
     pub snapshot: watch::Sender<Utf8Bytes>,
+    /// Every output frame, for open 3D windows (`/frames`).
+    pub frames: crate::output::Frames,
     pub library: std::sync::Arc<pult_library::Library>,
     /// linkscope relay for DJ decks windows (`decks.rs`).
     pub decks: std::sync::Arc<crate::decks::Decks>,
@@ -770,12 +772,13 @@ async fn cache_headers(
     res
 }
 
-/// `/ws` is the API, `/debug` the bare debug page. Everything else is the
+/// `/ws` is the API, `/frames` the output for 3D windows, `/debug` the bare debug page. Everything else is the
 /// built web UI when there is one, else the debug page at `/`.
 pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
     let debug = || async { Html(include_str!("../static/debug.html")) };
     let r = Router::new()
         .route("/ws", get(ws_handler))
+        .route("/frames", get(frames_handler))
         .route("/debug", get(debug))
         .route("/status", get(status))
         .route("/decks/asset/{*path}", get(decks_asset))
@@ -905,6 +908,45 @@ async fn ws_handler(
     State(state): State<AppState>,
 ) -> impl IntoResponse {
     ws.on_upgrade(move |socket| client(socket, state, addr))
+}
+
+/// `/frames`: every output frame (`output::Frames`) for one 3D window. Its own
+/// connection, read by the window's worker, so neither a busy page nor the
+/// snapshots hold frames up, and frames never hold up replies.
+async fn frames_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| send_frames(socket, state.frames.subscribe()))
+}
+
+/// A frame like the one before is only sent this often: a still stage costs
+/// next to nothing, and the window can tell a dead connection.
+const STILL_EVERY: Duration = Duration::from_secs(1);
+
+async fn send_frames(socket: WebSocket, mut frames: broadcast::Receiver<axum::body::Bytes>) {
+    let (mut tx, mut rx) = socket.split();
+    let mut last = axum::body::Bytes::new();
+    let mut sent = tokio::time::Instant::now();
+    loop {
+        tokio::select! {
+            frame = frames.recv() => match frame {
+                Ok(frame) => {
+                    // Without the time in front.
+                    if last.get(8..) == frame.get(8..) && sent.elapsed() < STILL_EVERY {
+                        continue;
+                    }
+                    if !send(&mut tx, Message::Binary(frame.clone())).await {
+                        return;
+                    }
+                    (last, sent) = (frame, tokio::time::Instant::now());
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(_) => return,
+            },
+            msg = rx.next() => match msg {
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                Some(Ok(_)) => {}
+            },
+        }
+    }
 }
 
 static NEXT_CLIENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -1378,6 +1420,7 @@ mod tests {
             engine: Arc::new(Mutex::new(engine)),
             events: broadcast::channel(64).0,
             snapshot: Default::default(),
+            frames: broadcast::channel(crate::output::FRAMES_KEPT).0,
             library: Arc::new(pult_library::Library::new(dir.join("library"))),
             decks: crate::decks::Decks::new(),
             ui: None,
@@ -1415,6 +1458,39 @@ mod tests {
             while !matches!(ws.next().await.unwrap().unwrap(), Msg::Text(_)) {}
         });
         next.await.expect("the newest one once it has room");
+    }
+
+    /// A 3D window gets every frame, one-frame flashes too; a still stage
+    /// sends nothing new for a second.
+    #[tokio::test]
+    async fn a_3d_window_gets_every_frame() {
+        let (state, addr) = serve("frames").await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/frames"))
+            .await
+            .unwrap();
+        while state.frames.receiver_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let levels = [0u8, 255, 0, 0, 0, 255, 0];
+        for (n, level) in levels.into_iter().enumerate() {
+            let mut frame = (n as f64).to_le_bytes().to_vec();
+            frame.extend([1, 0, level]);
+            state.frames.send(frame.into()).unwrap();
+        }
+        let mut got = Vec::new();
+        while let Ok(msg) = tokio::time::timeout(Duration::from_millis(100), ws.next()).await {
+            let data = msg.unwrap().unwrap().into_data();
+            got.push(data[10]);
+        }
+        assert_eq!(got, [0, 255, 0, 255, 0]);
+        drop(ws);
+        for _ in 0..100 {
+            if state.frames.receiver_count() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("a closed 3D window still gets frames");
     }
 
     /// A tablet that doesn't keep up: its taps still work at once, and the

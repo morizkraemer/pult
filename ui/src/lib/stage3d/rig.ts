@@ -4,6 +4,7 @@
 
 import type { ChannelDef, FixtureLook, Show, StageObject } from '../types';
 import { lensesOf, posed, type TypeBody } from './body';
+import type { Flashing } from './feed';
 import { add, cross, mul, mulV, rotX, rotY, sub, toView, turned, type Rot, type V3 } from './geo';
 
 /** The part of the show the 3D needs, small enough to hand to a worker. */
@@ -122,7 +123,19 @@ export class Rig {
     this.objects = os.map((o) => ({ id: o.id, pos: toView(o.position), rot: turned(o.rotation), size: [o.size[0], o.size[2], o.size[1]] }));
   }
 
-  setDmx(us: [number, Uint8Array][]) { for (const [u, b] of us) this.dmx.set(u, b); this.retarget(); }
+  /** The channels that switch light on and off. */
+  flashing(): Flashing {
+    const out: Flashing = new Map();
+    for (const { f } of this.placed) for (const c of f.channels) {
+      if (!/^(Dimmer|Shutter|Color(R|G|B|W|A|UV))$/.test(c.attribute)) continue;
+      const list = out.get(f.universe) ?? [], at = f.address - 1;
+      list.push({ at: at + c.offset, fine: c.fine == null ? null : at + c.fine });
+      out.set(f.universe, list);
+    }
+    return out;
+  }
+
+  setDmx(us: Iterable<[number, Uint8Array]>) { for (const [u, b] of us) this.dmx.set(u, b); this.retarget(); }
 
   private read(f: RigFixture, c: ChannelDef | undefined): number {
     const b = c && this.dmx.get(f.universe);
@@ -223,7 +236,7 @@ export class Rig {
   frame(t: number, dt: number): { beams: Beam[]; lights: Light[]; bodies: Body[]; meshes: MeshPart[]; aims: Aim[] } {
     const beams: Beam[] = [], lights: Light[] = [], bodies: Body[] = [], meshes: MeshPart[] = [], aims: Aim[] = [];
     this.moving = false;
-    // DMX comes 25 times a second: glide to it, so 60 pictures a second look smooth.
+    // DMX comes 30 times a second: glide to it, so 60 pictures a second look smooth.
     const k = 1 - Math.exp(-dt / 0.04);
     const glide = (from: number, to: number) => { const d = to - from; if (Math.abs(d) < 0.02) return to; this.moving = true; return from + d * k; };
     for (const p of this.placed) {

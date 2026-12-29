@@ -131,6 +131,7 @@ mod tests {
             engine: Arc::new(Mutex::new(engine)),
             events: tokio::sync::broadcast::channel(4).0,
             snapshot: Default::default(),
+            frames: tokio::sync::broadcast::channel(crate::output::FRAMES_KEPT).0,
             library: Arc::new(Library::new(dir.join("library"))),
             decks: crate::decks::Decks::new(),
             ui: None,
