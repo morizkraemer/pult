@@ -48,7 +48,7 @@ class Engine {
   /** Called after every (re)connect, e.g. to tell the engine our screen. */
   onOpen: (() => void)[] = [];
 
-  connect(url = defaultUrl()) {
+  connect(url = socketUrl('/ws')) {
     this.url = url;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -217,9 +217,10 @@ const SILENT_MS = 4000;
 /** A connection attempt that has not opened after this long is given up. */
 const CONNECT_MS = 5000;
 
-function defaultUrl() {
+/** Address of one of pultd's web sockets. */
+export function socketUrl(path: string) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
+  return `${proto}://${location.host}${path}`;
 }
 
 export const engine = new Engine();

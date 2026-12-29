@@ -178,6 +178,7 @@ async fn main() -> anyhow_free::Result {
             no_sacn: args.no_sacn,
         };
     }
+    let (frames, _) = tokio::sync::broadcast::channel(output::FRAMES_KEPT);
     output::spawn_output(
         engine.clone(),
         output::OutputConfig {
@@ -188,6 +189,7 @@ async fn main() -> anyhow_free::Result {
             sacn_off: args.no_sacn,
             sacn_cid: cid,
         },
+        frames.clone(),
     );
 
     let (events, _) = tokio::sync::broadcast::channel(64);
@@ -219,6 +221,7 @@ async fn main() -> anyhow_free::Result {
     }
     let app_state = api::AppState {
         snapshot: Default::default(),
+        frames,
         engine: engine.clone(),
         clients: Default::default(),
         events,

@@ -5,6 +5,7 @@
 
 import { cross, dot, eyeOf, lens, type Camera, type V3 } from './geo';
 import type { TypeBody } from './body';
+import { Feed, Playout } from './feed';
 import type { Aim, Beam, Body, Light, MeshPart, Rig } from './rig';
 
 const MAX_LIGHTS = 96, MAX_BEAMS = 256, MAX_BODIES = 1024;
@@ -125,6 +126,9 @@ export class Draw {
   cap = 0;
   visible = true;
   dirty = true;
+  /** The DMX that goes out, frame by frame. */
+  readonly playout = new Playout();
+  readonly feed = new Feed(this.playout);
   private raf = 0; private last = 0;
   private lost = false;
 
@@ -136,7 +140,7 @@ export class Draw {
     this.raf = requestAnimationFrame(loop);
   }
 
-  stop() { cancelAnimationFrame(this.raf); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  stop() { this.feed.open(null); cancelAnimationFrame(this.raf); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 
   private program(vs: string, fs: string) {
     const gl = this.gl, p = gl.createProgram()!;
@@ -253,8 +257,11 @@ export class Draw {
   }
 
   private tick(t: number) {
-    // Nothing changed or nobody looks: no drawing at all.
-    if (this.visible && !this.lost && (this.dirty || this.rig.moving) && !(this.cap && t - this.last < 1000 / this.cap - 3)) {
+    if (!this.visible || this.lost || (this.cap && t - this.last < 1000 / this.cap - 3)) return;
+    const dmx = this.playout.next(t / 1000);
+    if (dmx) { this.rig.setDmx(dmx); this.dirty = true; }
+    // Nothing changed: no drawing at all.
+    if (this.dirty || this.rig.moving) {
       const dt = Math.min(0.1, (t - this.last) / 1000);
       this.last = t; this.dirty = false;
       this.picture(t / 1000, dt);

@@ -44,7 +44,9 @@ export interface LayoutItem {
   /** Text › Inside / Outside (Moriz 15 Dec): inside, Above / Below mean top / bottom of the element.
    * Missing = old rule (tiles: unset or Center inside, else outside; drawings: Above / Below outside). */
   textIn?: boolean;
-  color?: string; border?: string;
+  color?: string;
+  /** Border colour and thickness in plan units (MA3 Border Color / Border Size); missing = thin grey. */
+  border?: string; borderW?: number;
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
   show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean; edge?: boolean; action?: boolean };
   action?: ElemAction;
@@ -392,4 +394,80 @@ export function snapMove(moving: LayoutItem[], others: LayoutItem[], dx: number,
     return { axis, at, a: a - 0.25, b: b + 0.25 };
   });
   return { ...out, guides };
+}
+
+/** Border thickness in plan units; `usual` = what the element has without its own. */
+export const borderWidth = (i: LayoutItem, usual = 0.03) => i.borderW ?? usual;
+/** An element without an object: box, frame or text. */
+export const isDrawing = (i: LayoutItem) => !isFixture(i) && !i.obj;
+/** See-through box (a frame): only its border can be pressed, what is inside stays free. */
+export const hollow = (i: LayoutItem) => isDrawing(i) && !i.color && i.appearance === undefined && i.show?.border !== false;
+
+/**
+ * Drawing order: a drawing that has a whole other element on it goes behind
+ * everything (the biggest first), so a box never covers what it holds. The
+ * rest keeps its order: a small label on a tile stays in front.
+ */
+export function behindFirst(items: LayoutItem[]): LayoutItem[] {
+  const holds = (b: LayoutItem) => {
+    const { w, h } = sizeOf(b);
+    return items.some((i) => { if (i === b) return false; const s = sizeOf(i); return s.w * s.h < w * h && Math.abs(i.x - b.x) <= (w - s.w) / 2 && Math.abs(i.y - b.y) <= (h - s.h) / 2; });
+  };
+  const back = items.filter((i) => isDrawing(i) && holds(i));
+  if (!back.length) return items;
+  const area = (i: LayoutItem) => { const s = sizeOf(i); return s.w * s.h; };
+  const set = new Set(back);
+  return [...back.sort((a, b) => area(b) - area(a)), ...items.filter((i) => !set.has(i))];
+}
+
+/** Turns (x, y) by `deg` degrees. */
+const turn = (x: number, y: number, deg: number) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: x * c - y * s, y: x * s + y * c }; };
+
+/** Index of the element nearest to p within `reach` of its box (a see-through box: of its border), or -1. */
+export function nearest(items: LayoutItem[], p: { x: number; y: number }, reach: number, noDrawings = false): number {
+  let at = -1, best = Infinity;
+  items.forEach((it, i) => {
+    if (noDrawings && isDrawing(it)) return;
+    const { w, h } = sizeOf(it), q = turn(p.x - it.x, p.y - it.y, -(it.rot ?? 0));
+    const ox = Math.abs(q.x) - w / 2, oy = Math.abs(q.y) - h / 2;
+    const d = ox < 0 && oy < 0 ? (hollow(it) ? Math.min(-ox, -oy) : 0) : Math.hypot(Math.max(0, ox), Math.max(0, oy));
+    if (d <= reach && d < best) { best = d; at = i; }
+  });
+  return at;
+}
+
+/**
+ * Resize by a handle: hx / hy say which side it moves (-1 left / top, 1 right
+ * / bottom, 0 neither), dx / dy how far it was dragged on the plan. The
+ * opposite side stays. The moved side lands on another element's edge within
+ * `tol` (a guide is drawn), else on the grid; `step` 0 = free. A turned element
+ * grows along its own axes, in whole steps. Square and round ones stay so.
+ */
+export function resize(it: LayoutItem, hx: number, hy: number, dx: number, dy: number, others: LayoutItem[], step: number, tol: number): { item: LayoutItem; guides: Guide[] } {
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  const { w, h } = sizeOf(it), rot = it.rot ?? 0, even = it.shape === 'round' || it.shape === 'square';
+  const d = turn(dx, dy, -rot), MIN = 0.25;
+  const guides: Guide[] = [];
+  const side = (axis: 'x' | 'y', dir: number, size: number, by: number) => {
+    if (!dir) return size;
+    let out = size + dir * by;
+    if (rot || even) { if (step > 0) out = Math.round(out / step) * step; }
+    else {
+      const edge = it[axis] + (dir * size) / 2 + by;
+      let hit: number | null = null;
+      for (const o of others) for (const e of spans([o], axis)) if (Math.abs(e - edge) <= tol && (hit === null || Math.abs(e - edge) < Math.abs(hit - edge))) hit = e;
+      const to = hit ?? (step > 0 ? Math.round(edge / step) * step : edge);
+      out = dir * (to - (it[axis] - (dir * size) / 2));
+      if (hit !== null && out >= MIN) {
+        const cross = axis === 'x' ? 'y' : 'x', at = hit;
+        const [a, b] = spans([it, ...others.filter((o) => spans([o], axis).some((e) => Math.abs(e - at) < 1e-6))], cross);
+        guides.push({ axis, at: r(at), a: a - 0.25, b: b + 0.25 });
+      }
+    }
+    return Math.max(MIN, out);
+  };
+  let nw = side('x', hx, w, d.x), nh = side('y', hy, h, d.y);
+  if (even) nw = nh = Math.abs(nw - w) > Math.abs(nh - h) ? nw : nh;
+  const c = turn((hx * (nw - w)) / 2, (hy * (nh - h)) / 2, rot);
+  return { item: { ...it, x: r(it.x + c.x), y: r(it.y + c.y), w: r(nw), h: r(nh) }, guides };
 }

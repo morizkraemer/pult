@@ -454,3 +454,36 @@ fn matricks_layers_spread_phase_speed_and_delay_and_store() {
     assert!(st.programmer.lines_with_layers(&show)[0].phase.is_empty());
     assert!(st.programmer.matricks.x.phase.is_some());
 }
+
+/// Clock keys name the fixtures of their line; a renumbering must not
+/// restart the phaser.
+#[test]
+fn phaser_clocks_follow_renumbered_fixtures() {
+    use pult_core::edit::Renumber;
+    use pult_core::state::{phaser_line_clock, renumber_clocks};
+    let mut l = pult_core::CueLine {
+        target: pult_core::Target::Fixtures(vec![
+            pult_core::fid(31),
+            pult_core::FixtureId::cell(32, 4),
+        ]),
+        content: pult_core::LineContent::Preset(7),
+        ..Default::default()
+    };
+    let key = |l: &pult_core::CueLine| phaser_line_clock(l, Some(3)).unwrap();
+    let mut clocks: std::collections::BTreeMap<String, f64> = [
+        (key(&l), 1.0),
+        (format!("{}/Pan", key(&l)), 2.0),
+        ("q3:g31:s7".into(), 3.0),
+        ("s7".into(), 4.0),
+    ]
+    .into();
+    let r = Renumber::new(&[
+        (pult_core::fid(31), pult_core::fid(32)),
+        (pult_core::fid(32), pult_core::fid(31)),
+    ]);
+    renumber_clocks(&mut clocks, &r);
+    assert!(r.line(&mut l));
+    assert_eq!(clocks[&key(&l)], 1.0);
+    assert_eq!(clocks[&format!("{}/Pan", key(&l))], 2.0);
+    assert_eq!((clocks["q3:g31:s7"], clocks["s7"]), (3.0, 4.0));
+}

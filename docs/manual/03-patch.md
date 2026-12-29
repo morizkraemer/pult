@@ -55,6 +55,15 @@ means they differ. **Repatch**, **Unpatch**, **Change type** and **Delete**
 under the list act on the selected fixtures. **New fixtures…** goes back to the
 types.
 
+### Changing a Fixture ID
+
+Tap **FID** and type the new number (several fixtures count up from it), then
+**Apply**. Everything stored for the fixture goes with it: groups, presets,
+cues, layouts, the programmer and cues that are running. A number already in
+use is refused; to swap two, move one to a free number first and Apply once at
+the end. **Oops** undoes it. Two things keep the number you wrote: macro lines
+(`Fixture 31 At 50`), and other show files, which import by Fixture ID.
+
 ### Position on the stage
 
 **Pos** (metres) and **Rot** (degrees) of the selected fixtures say where they

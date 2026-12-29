@@ -144,6 +144,24 @@ struct Published {
 
 type Slot = Arc<Mutex<Option<Arc<Published>>>>;
 
+/// Every rendered frame for open 3D windows (`/frames`), packed once for all
+/// of them: its time in seconds (f64), then number (u16) and 512 values of
+/// each universe, little endian. A window that falls behind loses the oldest.
+pub type Frames = tokio::sync::broadcast::Sender<axum::body::Bytes>;
+
+/// Frames kept for a 3D window that falls behind.
+pub const FRAMES_KEPT: usize = 8;
+
+fn pack(time: f64, universes: &std::collections::BTreeMap<u16, pult_core::Universe>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + universes.len() * 514);
+    out.extend_from_slice(&time.to_le_bytes());
+    for (n, values) in universes {
+        out.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(values);
+    }
+    out
+}
+
 /// Counters the send thread adds to the engine's stats when it can get the
 /// lock without waiting.
 #[derive(Default)]
@@ -163,14 +181,18 @@ struct SocketStats {
     artpoll_error: Option<String>,
 }
 
-pub fn spawn_output(engine: Shared, cfg: OutputConfig) -> std::thread::JoinHandle<()> {
+pub fn spawn_output(
+    engine: Shared,
+    cfg: OutputConfig,
+    frames: Frames,
+) -> std::thread::JoinHandle<()> {
     let slot: Slot = Default::default();
     let period = Duration::from_secs_f64(1.0 / cfg.fps);
     {
         let (engine, slot) = (engine.clone(), slot.clone());
         std::thread::Builder::new()
             .name("pult-render".into())
-            .spawn(move || render_loop(engine, slot, period))
+            .spawn(move || render_loop(engine, slot, period, frames))
             .expect("spawn render thread");
     }
     std::thread::Builder::new()
@@ -182,8 +204,9 @@ pub fn spawn_output(engine: Shared, cfg: OutputConfig) -> std::thread::JoinHandl
 /// Renders at the output rate and publishes each frame. `Engine::frame`
 /// already survives a panicking render; the outer catch is for anything
 /// else, so this thread never dies.
-fn render_loop(engine: Shared, slot: Slot, period: Duration) {
-    let mut next = Instant::now();
+fn render_loop(engine: Shared, slot: Slot, period: Duration, frames: Frames) {
+    let start = Instant::now();
+    let mut next = start;
     loop {
         let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut e = crate::engine::lock(&engine);
@@ -198,7 +221,16 @@ fn render_loop(engine: Shared, slot: Slot, period: Duration) {
             p
         }));
         match published {
-            Ok(p) => *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(p)),
+            Ok(p) => {
+                let p = Arc::new(p);
+                *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(p.clone());
+                // After the lamps' copy; nothing to do while no 3D is open.
+                if frames.receiver_count() > 0 {
+                    // The time it was due, so an uneven render doesn't show.
+                    let time = next.duration_since(start).as_secs_f64();
+                    let _ = frames.send(pack(time, &p.universes).into());
+                }
+            }
             Err(_) => tracing::error!("render thread caught a panic; output holds the last frame"),
         }
         next += period;
@@ -585,6 +617,12 @@ fn local_ip_towards(peer: IpAddr) -> Option<[u8; 4]> {
     }
 }
 
+/// For tests that only look at what goes to the lamps.
+#[cfg(test)]
+fn no_3d() -> Frames {
+    tokio::sync::broadcast::channel(FRAMES_KEPT).0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -622,6 +660,7 @@ mod tests {
                 sacn_off: true,
                 sacn_cid: [0; 16],
             },
+            no_3d(),
         );
         let mut buf = [0u8; 600];
         rx.recv(&mut buf).unwrap();
@@ -640,6 +679,52 @@ mod tests {
             n >= 15,
             "only {n} packets in 0.5 s while the engine was locked"
         );
+    }
+
+    #[test]
+    fn a_3d_window_gets_the_lamps_frames() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut show = sample_show();
+        show.output.artnet[0].destination = rx.local_addr().unwrap().to_string();
+        let universe = show.output.artnet[0].universe;
+        let mut engine = Engine::new(show, ShowStore::new("/nonexistent"), None);
+        engine.state.select(pult_core::fids([1]));
+        let show = engine.show.clone();
+        engine
+            .state
+            .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
+            .unwrap();
+        let frames = no_3d();
+        let mut window = frames.subscribe();
+        spawn_output(
+            Arc::new(Mutex::new(engine)),
+            OutputConfig {
+                fps: 40.0,
+                destination_override: None,
+                interface_override: Some(Ipv4Addr::LOCALHOST),
+                poll_port: 0,
+                sacn_off: true,
+                sacn_cid: [0; 16],
+            },
+            frames,
+        );
+        let mut buf = [0u8; 600];
+        let len = rx.recv(&mut buf).unwrap();
+        let lamps = pult_artnet::parse_art_dmx(&buf[..len]).unwrap().data;
+        let mut before = None;
+        for _ in 0..4 {
+            let frame = window.blocking_recv().unwrap();
+            let time = f64::from_le_bytes(frame[..8].try_into().unwrap());
+            if let Some(b) = before.replace(time) {
+                assert!((time - b - 0.025).abs() < 1e-6, "{b} then {time}");
+            }
+            let at = frame[8..]
+                .chunks(514)
+                .find(|u| u[..2] == universe.to_le_bytes())
+                .unwrap();
+            assert_eq!(at[2..][..lamps.len()], lamps[..]);
+        }
     }
 
     #[test]
@@ -672,6 +757,7 @@ mod tests {
                 sacn_off: true,
                 sacn_cid: [0; 16],
             },
+            no_3d(),
         );
 
         let mut buf = [0u8; 600];
@@ -733,6 +819,7 @@ mod sacn_tests {
                 sacn_off: false,
                 sacn_cid: machine_cid(),
             },
+            no_3d(),
         );
         let mut buf = [0u8; 700];
         let mut seqs = vec![];
@@ -808,7 +895,7 @@ mod sacn_tests {
         crate::engine::lock(&engine).store = ShowStore::new(
             std::env::temp_dir().join(format!("pultd-output-switch-{}", std::process::id())),
         );
-        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)));
+        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)), no_3d());
         let is_artnet = |b: &[u8]| pult_artnet::parse_art_dmx(b).is_some();
         assert!(wait_for(&rx, is_artnet));
 
@@ -847,7 +934,7 @@ mod sacn_tests {
             enabled: true,
         });
         let engine = engine_with(show);
-        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)));
+        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)), no_3d());
 
         let is_sacn = |b: &[u8]| pult_sacn::parse_data_packet(b).is_some();
         let is_artnet = |b: &[u8]| pult_artnet::parse_art_dmx(b).is_some();
@@ -894,7 +981,7 @@ mod sacn_tests {
         show.output.artnet[0].destination = rx.local_addr().unwrap().to_string();
         show.output.interface = Some("10.255.255.254".into());
         let engine = engine_with(show);
-        spawn_output(engine.clone(), cfg(None));
+        spawn_output(engine.clone(), cfg(None), no_3d());
         assert!(wait_for(&rx, |b| pult_artnet::parse_art_dmx(b).is_some()));
         // Stats are written after the send, when the lock is free.
         for _ in 0..50 {
@@ -926,7 +1013,7 @@ mod sacn_tests {
         let engine = engine_with(show);
         let mut c = cfg(None);
         c.poll_port = pult_artnet::PORT;
-        spawn_output(engine.clone(), c);
+        spawn_output(engine.clone(), c, no_3d());
         assert!(wait_for(&capture, |b| pult_artnet::parse_art_dmx(b)
             .is_some_and(|p| p.data[0] == 255)));
         let e = crate::engine::lock(&engine);
@@ -951,7 +1038,7 @@ mod sacn_tests {
         let engine = engine_with(show);
         let mut c = cfg(Some(Ipv4Addr::LOCALHOST));
         c.poll_port = port;
-        spawn_output(engine.clone(), c);
+        spawn_output(engine.clone(), c, no_3d());
         std::thread::sleep(Duration::from_millis(200));
         assert!(crate::engine::lock(&engine).stats.artpoll_listening);
         assert_eq!(crate::engine::lock(&engine).stats.artnet_source_port, port);
