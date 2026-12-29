@@ -142,6 +142,9 @@ hold **Align** on the encoder bar.
 **MAtricks pool**: press **Store** and tap an empty tile, or type `Store MAtricks 3`, to keep the
 current settings; tap the tile or type `MAtricks 3` to call them back.
 `Label MAtricks 3 "Wings"` and `Delete MAtricks 3` work as on other pools.
+**Edit** and the tile, or `Edit MAtricks 3`, opens its editor: name, appearance
+and the same X / Y / Z settings. It changes the stored object at once, not your
+programmer; cue lines that use it follow. On an empty tile it makes a new one.
 
 Tap a MAtricks value to open the calculator. Its Specials offer ready values
 for that field: Block/Group/Wings/Width counts, Phase spreads (0 Thru 360,

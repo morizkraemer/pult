@@ -277,6 +277,7 @@ class Ui {
     matricks: {
       call: (id) => matricks.call(id),
       store: (id, name) => matricks.store(need(id, 'MAtricks'), name),
+      edit: (id) => { screens.popup = { kind: 'matricks-edit', id }; },
     },
     appearance: {
       // MA3: an appearance opens its editor whatever you do with it.

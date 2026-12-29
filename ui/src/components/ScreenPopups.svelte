@@ -15,6 +15,7 @@
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import AppearanceEditor from './AppearanceEditor.svelte';
+  import MatricksEditor from './MatricksEditor.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PagesPool from '../windows/PagesPool.svelte';
@@ -184,6 +185,8 @@
   <MacroEditor id={p.id} />
 {:else if p?.kind === 'appearance'}
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
+{:else if p?.kind === 'matricks-edit'}
+  {#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'store'}
   <form use:movable class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
     <div class="ph">Store view<span style="flex:1"></span>

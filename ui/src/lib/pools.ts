@@ -43,7 +43,7 @@ export const POOLS: Record<PoolKind, PoolDef> = {
   preset: { kind: 'preset', word: 'Preset', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true },
   sequence: { kind: 'sequence', word: 'Sequence', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true, remove: del('sequence') },
   shape: { kind: 'shape', word: 'Shape', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => ids.map((id) => ({ op: 'delete_shape', id })) },
-  matricks: { kind: 'matricks', word: 'MAtricks', home: 'show', screen: true, copyOver: ['overwrite'], remove: (ids) => [{ op: 'delete_matricks', ids }] },
+  matricks: { kind: 'matricks', word: 'MAtricks', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => [{ op: 'delete_matricks', ids }] },
   appearance: { kind: 'appearance', word: 'Appearance', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => [{ op: 'delete_appearances', ids }] },
   view: { kind: 'view', word: 'View', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
   macro: { kind: 'macro', word: 'Macro', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },

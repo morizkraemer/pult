@@ -45,6 +45,8 @@ export type Popup =
   | { kind: 'phaser' }
   /** MAtricks from the encoder bar (MA3 opens its MAtricks toolbar there). */
   | { kind: 'matricks' }
+  /** MAtricks editor of a pool object (Edit MAtricks n). */
+  | { kind: 'matricks-edit'; id: number }
   /** The Pages pool as a pop-up (MA3: tap the middle of the page selector). */
   | { kind: 'pages' }
   /** The Color picker from the encoder bar Picker key (Color feature group). */

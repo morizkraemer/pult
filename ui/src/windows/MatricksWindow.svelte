@@ -4,16 +4,20 @@
   // Layers / Shuffle as on MA3's title bar, one column per axis (X red, Y
   // blue, Z green). Active off keeps the settings but the selection acts
   // plain. The X step is the programmer's Next / Prev.
+  // With `source` (Edit MAtricks n) the same controls change a pool object:
+  // no steps, line counts or Next / Prev, those belong to a selection.
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { engine } from '../lib/engine.svelte';
-  import { matricks } from '../lib/matricksState.svelte';
+  import { matricks, type MatricksSource } from '../lib/matricksState.svelte';
   import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
   import type { Align, MatricksAxis, MatricksLayer } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
   import Icon from '../components/Icon.svelte';
 
-  const m = $derived(matricks.m);
+  let { source }: { source?: MatricksSource } = $props();
+  const src = $derived<MatricksSource>(source ?? matricks);
+  const m = $derived(src.m);
   const prog = $derived(engine.snap?.state.programmer);
   const sel = $derived(prog?.selection ?? []);
   const align = $derived<Align>(m.align);
@@ -25,11 +29,13 @@
 
   type Sec = 'grid' | 'layers' | 'shuffle';
   const SECS: { id: Sec; name: string }[] = [{ id: 'grid', name: 'Grid' }, { id: 'layers', name: 'Layers' }, { id: 'shuffle', name: 'Shuffle' }];
-  let open = $state<Record<Sec, boolean>>({ grid: true, layers: true, shuffle: false });
+  // svelte-ignore state_referenced_locally
+  const stored = !!source; // a pool object: shows everything it holds
+  let open = $state<Record<Sec, boolean>>({ grid: true, layers: true, shuffle: stored });
   // Large shows two sections at once, three when the window is tall; opening one more closes the oldest.
-  let order = $state<Sec[]>(['grid', 'layers']);
+  let order = $state<Sec[]>(stored ? ['grid', 'layers', 'shuffle'] : ['grid', 'layers']);
   let tab = $state<Sec>('grid');
-  let shown = $state<Record<AxisId, boolean>>({ x: true, y: true, z: false });
+  let shown = $state<Record<AxisId, boolean>>({ x: true, y: true, z: stored });
   let axisTab = $state<AxisId>('x');
 
   let rawW = $state(0), rawH = $state(0);
@@ -40,7 +46,7 @@
   // Large: every open section stacked; medium: one section at a time (the
   // section keys act as tabs); small: one section and one axis at a time.
   const size = $derived(W >= 640 && H >= 420 ? 'large' : W >= 440 && H >= 240 ? 'medium' : 'small');
-  const maxOpen = $derived(H >= 560 ? 3 : 2);
+  const maxOpen = $derived(stored || H >= 560 ? 3 : 2);
   const secOn = (s: Sec) => (size === 'large' ? open[s] : tab === s);
   const axes = $derived(size === 'small' ? [axisTab] : AXIS_IDS.filter((a) => shown[a]));
   function secKey(s: Sec) {
@@ -57,7 +63,7 @@
     { key: 'wings', name: 'Wings', info: 'fan mirrors n times' },
     { key: 'width', name: 'Width', info: 'fold into rows of n' },
   ];
-  const setAxis = (a: AxisId, p: Partial<MatricksAxis>) => matricks.set({ ...m, [a]: { ...m[a], ...p } });
+  const setAxis = (a: AxisId, p: Partial<MatricksAxis>) => src.set({ ...m, [a]: { ...m[a], ...p } });
   const num = (v: number) => (v > 1 ? String(v) : '–');
   function bump(a: AxisId, k: 'block' | 'group' | 'wings' | 'width', d: number) {
     const v = Math.max(1, Math.min(99, (m[a][k] <= 1 ? 1 : m[a][k]) + d));
@@ -79,7 +85,7 @@
   };
   const gridReady = (a: AxisId, k: keyof typeof GRID_READY) => keys(GRID_READY[k].map(([v, sub]) => [String(v), () => setAxis(a, { [k]: v }), sub]));
   /** A whole wave stops one line short (MA3's 360: the last line does not land on the first one's phase). */
-  const short = (a: AxisId, span: number) => { const n = Math.max(1, unitsOf(a)); return (span * (n - 1)) / n; };
+  const short = (a: AxisId, span: number) => { if (stored) return span; const n = Math.max(1, unitsOf(a)); return (span * (n - 1)) / n; };
   function layerReady(a: AxisId, l: MatricksLayer): CalcKey[] {
     const set = (from: number, to: number) => () => setLayer(a, l, [from, to]);
     switch (l) {
@@ -106,7 +112,7 @@
   const anyStep = $derived(AXIS_IDS.some((a) => stepOf(a) !== null));
   function allSteps() {
     if (prog?.step != null) engine.fire({ cmd: 'select_all' });
-    if (m.y.step != null || m.z.step != null) matricks.set({ ...m, y: { ...m.y, step: null }, z: { ...m.z, step: null } });
+    if (m.y.step != null || m.z.step != null) src.set({ ...m, y: { ...m.y, step: null }, z: { ...m.z, step: null } });
   }
 
   const setLayer = (a: AxisId, l: MatricksLayer, r: [number, number] | null) => setAxis(a, { [l]: r });
@@ -122,14 +128,14 @@
   const fmt = (v: number, l: MatricksLayer) => (l === 'phase' ? `${Math.round(v)}°` : l === 'speed' ? String(Math.round(v)) : `${+v.toFixed(2)}`);
   const seed = () => 1 + Math.floor(Math.random() * 32766);
   // A new seed on every axis that already shuffles (X when none does).
-  const reshuffle = () => { const on = AXIS_IDS.filter((a) => m[a].shuffle); const next = { ...m }; for (const a of on.length ? on : (['x'] as AxisId[])) next[a] = { ...m[a], shuffle: seed() }; matricks.set(next); };
-  const setAlign = (a: Align) => matricks.set({ ...m, align: a });
+  const reshuffle = () => { const on = AXIS_IDS.filter((a) => m[a].shuffle); const next = { ...m }; for (const a of on.length ? on : (['x'] as AxisId[])) next[a] = { ...m[a], shuffle: seed() }; src.set(next); };
+  const setAlign = (a: Align) => src.set({ ...m, align: a });
   let alignAt = $state<DOMRect | null>(null);
 </script>
 
 <div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="bar">
-    <button type="button" class="tile c act" class:on={m.active} onclick={() => matricks.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
+    <button type="button" class="tile c act" class:on={m.active} onclick={() => src.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}
       <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section"><span class="iw">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></span></button>
       <span class="sp"></span>
@@ -147,13 +153,13 @@
         <button type="button" class="tile c ax" class:on={shown[a]} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (shown[a] = !shown[a])} aria-pressed={shown[a]}>{a.toUpperCase()}</button>
       {/each}
     {/if}
-    {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => matricks.reset()}>Reset</button>{/if}
+    {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
   </div>
 
   <div class="tbl" style="--n:{axes.length}">
-    <div class="hd"><span></span>{#each axes as a}<span class="ah" style="--ac:{AXIS_COLOUR[a]}">{a.toUpperCase()}{#if size === 'large'}<i>{unitsOf(a)} {unitsOf(a) === 1 ? 'line' : 'lines'}</i>{/if}</span>{/each}</div>
+    <div class="hd"><span></span>{#each axes as a}<span class="ah" style="--ac:{AXIS_COLOUR[a]}">{a.toUpperCase()}{#if size === 'large' && !stored}<i>{unitsOf(a)} {unitsOf(a) === 1 ? 'line' : 'lines'}</i>{/if}</span>{/each}</div>
     {#if secOn('grid')}
-      {#if size !== 'small'}
+      {#if size !== 'small' && !stored}
       <div class="r step">
         <span class="lab">Step<i>Next / Prev</i></span>
         {#each axes as a}
@@ -210,7 +216,7 @@
         {#each axes as a}
           <span class="cell">
             <button type="button" class="k" onclick={() => setAxis(a, { shift: m[a].shift - 1 })} aria-label="Shift {a} back">−</button>
-            <button type="button" class="tile c v" class:sel={m[a].shift !== 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shift`, m[a].shift, (v) => setAxis(a, { shift: v }), { min: -99, none: () => setAxis(a, { shift: 0 }), ready: keys([['+1', () => setAxis(a, { shift: 1 })], ['-1', () => setAxis(a, { shift: -1 })], ['+2', () => setAxis(a, { shift: 2 })], ['Half', () => setAxis(a, { shift: Math.floor(unitsOf(a) / 2) }), 'start in the middle']]) })}>{m[a].shift || '–'}</button>
+            <button type="button" class="tile c v" class:sel={m[a].shift !== 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shift`, m[a].shift, (v) => setAxis(a, { shift: v }), { min: -99, none: () => setAxis(a, { shift: 0 }), ready: keys([['+1', () => setAxis(a, { shift: 1 })], ['-1', () => setAxis(a, { shift: -1 })], ['+2', () => setAxis(a, { shift: 2 })], ...(stored ? [] : [['Half', () => setAxis(a, { shift: Math.floor(unitsOf(a) / 2) }), 'start in the middle'] as [string, () => void, string]])]) })}>{m[a].shift || '–'}</button>
             <button type="button" class="k" onclick={() => setAxis(a, { shift: m[a].shift + 1 })} aria-label="Shift {a} on">+</button>
           </span>
         {/each}
@@ -219,9 +225,9 @@
   </div>
 
   <div class="foot">
-    <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', -1)}>Prev</button>
+    {#if !stored}<button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', -1)}>Prev</button>
     <button type="button" class="k f" class:go={!anyStep} onclick={allSteps}>All</button>
-    <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', 1)}>Next</button>
+    <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', 1)}>Next</button>{/if}
     <span class="sp"></span>
     {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}>Shuffle</button>
     <span class="alw">
@@ -231,7 +237,7 @@
         <PickDropdown at={alignAt} onclose={() => (alignAt = null)} spec={() => ({ title: 'Align', choices: ALIGNS.map((x) => ({ words: x.id, no: x.sym, name: x.name, on: align === x.id })),
           onpick: (w) => w && setAlign(w as Align) })} />
       {/if}
-    </span>{:else}<button type="button" class="tile c rs" onclick={() => matricks.reset()}>Reset</button>{/if}
+    </span>{:else}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
   </div>
 </div>
 

@@ -89,7 +89,7 @@ describe('selection', () => {
     const s = made('Edit Sequence 3');
     expect(s).toMatchObject({ editSequence: 3, selectSequence: 3 });
     expect(s.commands[0]).toMatchObject({ op: 'put_sequence', sequence: { id: 3, cues: [] } });
-    expect(made('Edit MAtricks 2')).toMatchObject({ commands: [{ op: 'put_matricks' }] });
+    expect(made('Edit MAtricks 2')).toMatchObject({ commands: [{ op: 'put_matricks' }], pool: { kind: 'matricks', op: 'edit', id: 2 } });
     expect(made('Edit Shape 2')).toMatchObject({ commands: [{ op: 'put_shape' }], pool: { kind: 'shape', op: 'edit', id: 2 } });
     expect(made('Edit Appearance 2')).toMatchObject({ commands: [{ op: 'put_appearance' }], pool: { kind: 'appearance', op: 'edit', id: 2 } });
     expect(made('Edit Page 4').commands).toEqual([{ cmd: 'edit', op: 'label_page', page: 4, name: '' }]);

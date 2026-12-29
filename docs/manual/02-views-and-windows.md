@@ -384,7 +384,7 @@ There are four ways to **Edit** a tile, and all do the same: **Edit** in this
 menu, the **Edit** key and a tap, a right-click with a mouse, or two fingers
 (hold one finger on the tile, tap anywhere with a second, let go of both; a
 second finger on an executor plays it instead). Edit opens the object's editor
-or settings; a layout is selected. Groups, MAtricks and pages have no editor yet.
+or settings; a layout is selected. Groups and pages have no editor yet.
 
 On an empty tile, Edit makes an empty object first, whatever is selected or in
 the programmer, and then opens it.
