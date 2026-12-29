@@ -473,6 +473,7 @@
       if (tk && (tk.dataset.k === 'fade' || tk.dataset.k === 'delay')) return openLineTime(i, tk.dataset.k, tk);
       if (selLine === i) editLineCell(i, target); else selLine = i;
     },
+    mark: () => { const l = selLine; return () => { selLine = l; dropAt = null; }; },
     drag: (range, _a, start) => { selLine = Number(start); dropAt = Number(range.at(-1)); },
     dragEnd: (a, b) => {
       dropAt = null;
@@ -510,6 +511,7 @@
       selNos = r.sel.keys.map(Number); anchor = r.sel.anchor;
       if (selNos.length) { selNo.v = selNos.includes(c.number) ? c.number : selNos.at(-1)!; selLine = null; }
     },
+    mark: () => { const s = selNos, a = anchor, n = selNo.v, l = selLine; return () => { selNos = s; anchor = a; selNo.v = n; selLine = l; }; },
     drag: (range, _a, start) => { selNos = range.map(Number); anchor = start; selNo.v = selNos.at(-1) ?? selNo.v; selLine = null; },
     edit: (k, target) => {
       const c = seq?.cues.find((x) => String(x.number) === k);

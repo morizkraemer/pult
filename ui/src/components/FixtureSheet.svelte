@@ -81,6 +81,15 @@
       else engine.fire({ cmd: 'select', fixtures: ids([k]), mode: 'toggle' });
       anchor = k;
     },
+    mark: () => {
+      const before = [...selection], fresh = !!pr?.fresh, a = anchor;
+      return (passed) => {
+        anchor = a;
+        // After a value, the drag began a new selection: the old one comes back.
+        if (fresh) engine.fire({ cmd: 'select', fixtures: before, mode: 'replace' });
+        else engine.fire({ cmd: 'select', fixtures: ids(passed).filter((x) => !before.includes(x)), mode: 'remove' });
+      };
+    },
     drag: (_range, added) => { if (added.length) engine.fire({ cmd: 'select', fixtures: ids(added), mode: 'add' }); anchor = added.at(-1) ?? anchor; },
   };
   // MA3 shows programmer steps in the sheet: for the feature group's first

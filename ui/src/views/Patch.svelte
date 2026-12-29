@@ -138,6 +138,7 @@
       editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture';
       sel = r.sel.keys.map(Number); anchor = r.sel.anchor;
     },
+    mark: () => { const s = sel, a = anchor; return () => { sel = s; anchor = a; }; },
     drag: (range, _a, start) => { editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture'; sel = range.map(Number); anchor = start; },
     edit: (k, target) => {
       if (!sel.includes(Number(k))) { sel = [Number(k)]; anchor = k; }

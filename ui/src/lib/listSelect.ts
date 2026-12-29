@@ -12,8 +12,10 @@
 // On touch one finger selects; two fingers scroll the list (MA3's 2-finger
 // scroll), and the scrollbar rail still works. Rows carry `data-sel="key"`.
 // Two fingers never land at the same instant: a finger's swipe selects only
-// once HOLD ms have passed without a second finger, and the second finger
-// counts anywhere over the list (header, empty space, rail), not only on a row.
+// once HOLD ms have passed without a second finger. Either finger may be
+// anywhere in the list's window (header, title bar, empty space, rail). A
+// second finger that comes later still takes back what the first one selected,
+// and a scroll goes on when the touchscreen loses a finger (see `fingers`).
 //
 // The pure functions are tested in listSelect.test.ts; the Svelte action
 // below only turns pointer events into calls to them.
@@ -67,6 +69,9 @@ export interface ListSelectOptions {
   drag?: (range: string[], added: string[], start: string) => void;
   /** A drag ended (not cancelled): from the start row to the row it ended on. */
   dragEnd?: (start: string, last: string) => void;
+  /** Called before a drag's first `drag`: returns how to take the drag back (a second
+   * finger made it a scroll). `passed` = the rows it went over. */
+  mark?: () => (passed: string[]) => void;
   /** Right-click on a row. */
   edit?: (key: string, target: Element, e: MouseEvent) => void;
   /** Off: the list ignores pointers (e.g. while a pop-up edits it). */
@@ -77,9 +82,6 @@ const SKIP = 'input, button, select, textarea, a, [contenteditable]';
 
 /** How long (ms) a touch swipe waits for a second finger before it selects. */
 export const HOLD = 150;
-
-/** The list that has a finger down right now: a finger landing on another list joins that gesture instead of selecting. */
-let owner: object | null = null;
 
 function rowAt(node: HTMLElement, x: number, y: number): HTMLElement | null {
   const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-sel]') ?? null;
@@ -94,6 +96,89 @@ function scroller(node: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/** A second finger this soon after a drag began takes the drag's selection back. */
+export const LATE = 500;
+/** A finger back this soon after a two-finger scroll (the touchscreen lost it) scrolls on instead of selecting. */
+export const LOST = 250;
+
+// ---- Fingers on lists: one record for all lists, so every finger counts
+// once, whichever list or header it lands on.
+interface List { node: HTMLElement; /** A scroll starts: drop the selection gesture. */ drop: () => void }
+interface Finger { x: number; y: number; target: Element; list?: List }
+const lists = new Set<List>();
+const fingers = new Map<number, Finger>();
+let pan: { list: List; el: HTMLElement | null; ids: Set<number>; x: number; y: number } | null = null;
+/** The last scroll, and a finger that came back right after it. */
+let lastPan: { list: List; at: number } | null = null;
+let back: number | null = null;
+
+const bodyOf = (l: List) => scroller(l.node) ?? l.node;
+/** Where the other finger may be: the list's whole window. */
+const areaOf = (l: List) => l.node.closest('.win') ?? bodyOf(l);
+
+function recentre() {
+  if (!pan) return;
+  let x = 0, y = 0;
+  for (const id of pan.ids) { const f = fingers.get(id)!; x += f.x; y += f.y; }
+  pan.x = x / pan.ids.size; pan.y = y / pan.ids.size;
+}
+function startPan(list: List, ids: number[]) {
+  list.drop();
+  back = null;
+  pan = { list, el: scroller(list.node), ids: new Set(ids), x: 0, y: 0 };
+  recentre();
+}
+// Capture: before any list or control sees the finger.
+function fingerDown(e: PointerEvent) {
+  if (e.pointerType !== 'touch') return;
+  if (e.isPrimary) { fingers.clear(); pan = null; back = null; } // the first finger on the glass: forget any missed release
+  const target = e.target as Element;
+  const f: Finger = { x: e.clientX, y: e.clientY, target, list: [...lists].find((l) => bodyOf(l).contains(target)) };
+  fingers.set(e.pointerId, f);
+  if (pan) {
+    if (areaOf(pan.list).contains(target)) { pan.ids.add(e.pointerId); recentre(); }
+    return;
+  }
+  for (const [id, o] of fingers) {
+    if (id === e.pointerId) continue;
+    const list = [o.list, f.list].find((l) => l && areaOf(l).contains(o.target) && areaOf(l).contains(target));
+    if (list) { startPan(list, [id, e.pointerId]); return; }
+  }
+  if (f.list && lastPan?.list === f.list && performance.now() - lastPan.at < LOST) back = e.pointerId;
+}
+function fingerMove(e: PointerEvent) {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  if (back === e.pointerId && f.list) {
+    if (Math.hypot(e.clientX - f.x, e.clientY - f.y) <= 8) return; // maybe a tap
+    startPan(f.list, [e.pointerId]);
+  }
+  f.x = e.clientX; f.y = e.clientY;
+  if (!pan?.ids.has(e.pointerId)) return;
+  const { x, y } = pan;
+  recentre();
+  if (pan.el) { pan.el.scrollTop -= pan.y - y; pan.el.scrollLeft -= pan.x - x; }
+}
+function fingerUp(e: PointerEvent) {
+  if (!fingers.delete(e.pointerId)) return;
+  if (back === e.pointerId) back = null;
+  if (!pan?.ids.delete(e.pointerId)) return;
+  if (pan.ids.size) { recentre(); return; } // the other finger scrolls on
+  lastPan = { list: pan.list, at: performance.now() };
+  pan = null;
+}
+const FINGER_EVENTS: [string, (e: PointerEvent) => void][] = [['pointerdown', fingerDown], ['pointermove', fingerMove], ['pointerup', fingerUp], ['pointercancel', fingerUp]];
+function addList(l: List) {
+  if (!lists.size) for (const [t, f] of FINGER_EVENTS) window.addEventListener(t, f as EventListener, true);
+  lists.add(l);
+}
+function removeList(l: List) {
+  lists.delete(l);
+  if (pan?.list === l) pan = null;
+  if (lastPan?.list === l) lastPan = null;
+  if (!lists.size) { for (const [t, f] of FINGER_EVENTS) window.removeEventListener(t, f as EventListener, true); fingers.clear(); }
+}
+
 /** `use:listSelect={{ order, tap, drag, edit }}` on the tbody (or list container). */
 export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
   let o = opts;
@@ -102,15 +187,11 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
   // cells of [data-sel] rows.
   node.style.touchAction = 'none';
   node.style.userSelect = 'none';
-  const touches = new Map<number, { x: number; y: number }>();
-  const me = {};
-  let cur: { drag: Drag; start: string; last: string; seen: Set<string>; moved: boolean; target: Element; mods: Mods; wait?: ReturnType<typeof setTimeout> } | null = null;
-  let pan: { el: HTMLElement | null; x: number; y: number } | null = null;
+  let cur: { drag: Drag; start: string; last: string; seen: Set<string>; moved: boolean; target: Element; mods: Mods; wait?: ReturnType<typeof setTimeout>; at: number; undo?: (passed: string[]) => void } | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let lastPt = { x: 0, y: 0 };
 
   const stopAuto = () => { if (timer) clearInterval(timer); timer = undefined; };
-  const centre = () => { let x = 0, y = 0; for (const p of touches.values()) { x += p.x; y += p.y; } return { x: x / touches.size, y: y / touches.size }; };
 
   function step(x: number, y: number) {
     if (!cur) return;
@@ -118,7 +199,7 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
     const key = row?.dataset.sel;
     if (!key || key === cur.last) return;
     const order = o.order();
-    if (!cur.moved) { cur.moved = true; cur.seen.add(cur.start); o.drag?.(rangeOf(order, cur.start, cur.start), [cur.start], cur.start); }
+    if (!cur.moved) { cur.moved = true; cur.seen.add(cur.start); cur.undo = o.mark?.(); o.drag?.(rangeOf(order, cur.start, cur.start), [cur.start], cur.start); }
     const added = passed(order, cur.last, key, cur.seen);
     for (const k of added) cur.seen.add(k);
     cur.last = key;
@@ -136,28 +217,21 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
     step(lastPt.x, Math.min(Math.max(lastPt.y, r.top + edge + 1), r.bottom - edge - 1));
   }
 
-  // Window-level, capture: a second finger anywhere over the list (its
-  // header, empty space below the rows, the rail) turns the gesture into a
-  // scroll, even where this node never hears its pointerdown.
-  function anyDown(e: PointerEvent) {
-    if (e.pointerType !== 'touch' || owner !== me || touches.has(e.pointerId)) return;
-    if (!(scroller(node) ?? node).contains(e.target as Node)) return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size < 2) return;
-    // Second finger: no selection, scroll instead.
-    if (cur?.wait) clearTimeout(cur.wait);
-    cur?.drag.stop(); cur = null; stopAuto();
-    const c = centre();
-    pan = { el: scroller(node), x: c.x, y: c.y };
-  }
+  // Two fingers: this is a scroll. What the first finger selected just before
+  // goes back; a long drag keeps its selection (but a row move never lands).
+  const list: List = { node, drop() {
+    const c = cur;
+    if (!c) return;
+    if (c.wait) clearTimeout(c.wait);
+    c.drag.stop(); cur = null; stopAuto();
+    if (c.moved && (o.dragEnd || performance.now() - c.at < LATE)) c.undo?.([...c.seen]);
+  } };
 
   function down(e: PointerEvent) {
     if (o.disabled || e.button !== 0) return;
     if (e.pointerType === 'touch') {
-      if (owner && owner !== me) return; // a finger of another list's gesture
-      if (touches.has(e.pointerId)) return; // anyDown took it as a second finger
-      owner = me;
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pan) return; // scrolling
+      for (const [id, f] of fingers) if (id !== e.pointerId && f.list) return; // a finger of another list's gesture
     }
     const t = e.target as Element;
     if (t.closest(SKIP)) return;
@@ -182,9 +256,10 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
         o.tap(c.start, c.mods, c.target, u);
       },
     });
-    cur = { drag, start: key, last: key, seen: new Set(), moved: false, target: t, mods };
+    cur = { drag, start: key, last: key, seen: new Set(), moved: false, target: t, mods, at: performance.now() };
     if (e.pointerType === 'touch') {
       const c = cur;
+      if (back === e.pointerId) return; // right after a scroll: a tap still selects, a move scrolls on
       c.wait = setTimeout(() => {
         c.wait = undefined;
         if (cur !== c) return;
@@ -194,19 +269,6 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
     }
   }
 
-  function move(e: PointerEvent) {
-    if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!pan || touches.size < 2) return;
-    const c = centre();
-    if (pan.el) { pan.el.scrollTop -= c.y - pan.y; pan.el.scrollLeft -= c.x - pan.x; }
-    pan.x = c.x; pan.y = c.y;
-  }
-  function up(e: PointerEvent) {
-    touches.delete(e.pointerId);
-    if (touches.size < 2) pan = null;
-    if (!touches.size && owner === me) owner = null;
-  }
   function menu(e: MouseEvent) {
     const row = (e.target as Element).closest<HTMLElement>('[data-sel]');
     if (!o.edit || o.disabled || !row?.dataset.sel || !node.contains(row)) return;
@@ -215,11 +277,7 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
   }
 
   node.addEventListener('pointerdown', down);
-  window.addEventListener('pointerdown', anyDown, true);
-  // Window-level so a lifted finger outside the list is still seen.
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', up);
-  window.addEventListener('pointercancel', up);
+  addList(list);
   node.addEventListener('contextmenu', menu);
   // The list cursor (wheel / List cursor encoder); a press taps the row like a finger would.
   const lc = listCursor(node, { items: o.cursorExtra ? `[data-sel], ${o.cursorExtra}` : '[data-sel]',
@@ -235,12 +293,8 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
       lc.destroy();
       if (cur?.wait) clearTimeout(cur.wait);
       cur?.drag.stop(); stopAuto();
-      if (owner === me) owner = null;
+      removeList(list);
       node.removeEventListener('pointerdown', down);
-      window.removeEventListener('pointerdown', anyDown, true);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
       node.removeEventListener('contextmenu', menu);
     },
   };
