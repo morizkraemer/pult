@@ -5,10 +5,11 @@
 // Icons (Pictogrammers, Apache-2.0).
 import {
   mdiSpotlight, mdiSpotlightBeam, mdiTrackLight, mdiLightFloodDown, mdiLightFloodUp, mdiStringLights, mdiLedStripVariant, mdiLightbulbOn, mdiCeilingLight, mdiGlobeLight, mdiLavaLamp, mdiFloorLampTorchiere, mdiDeskLamp, mdiFlashlight, mdiLighthouseOn, mdiFan, mdiPalette, mdiEyedropper, mdiInvertColors, mdiGradientHorizontal, mdiContrastCircle, mdiBrightness6, mdiCameraIris, mdiBlur, mdiRotate3dVariant, mdiKnob, mdiTuneVertical, mdiSineWave, mdiSquareWave, mdiSawtoothWave, mdiTriangleWave, mdiSync, mdiMotionPlay, mdiLightningBolt, mdiFirework, mdiTimerSand, mdiSmoke, mdiWeatherFog, mdiWeatherHazy, mdiWeatherLightning, mdiWeatherSnowyHeavy, mdiSnowflake, mdiWeatherNight, mdiWeatherSunset, mdiWeatherWindy, mdiWater, mdiCandle, mdiPartyPopper, mdiTheater, mdiDramaMasks, mdiProjector, mdiMovieRoll, mdiTicket, mdiMusic, mdiGuitarElectric, mdiPiano, mdiMicrophoneVariant, mdiHeadphones, mdiSpeaker, mdiMetronome, mdiRecordPlayer, mdiDiscPlayer, mdiDanceBallroom, mdiHumanFemaleDance, mdiAccountGroup, mdiHumanGreeting, mdiHandWave, mdiHeartPulse, mdiCrown, mdiSkull, mdiGhost, mdiRocketLaunch, mdiBalloon, mdiGlassCocktail, mdiBeer, mdiPineTree, mdiFlower, mdiEmoticonHappy, mdiHome, mdiFireCircle, mdiCloud, mdiLightningBoltCircle, mdiPan, mdiImageFilterCenterFocus,
+  mdiSkipNext, mdiSkipPrevious, mdiFastForward, mdiRewind, mdiPower, mdiToggleSwitch, mdiLightbulbOff, mdiFlashOff, mdiRepeat, mdiInfinity, mdiRecord, mdiUndo, mdiSwapHorizontal, mdiGestureTap, mdiEraser, mdiContentSave, mdiLock, mdiLockOpenVariant, mdiVolumeHigh, mdiVolumeOff, mdiWhiteBalanceIncandescent, mdiWhiteBalanceSunny, mdiEyeOff, mdiHandClap, mdiMusicClefTreble, mdiSaxophone, mdiTrumpet, mdiViolin, mdiBullhorn, mdiPodium, mdiPresentation, mdiCurtains, mdiCamera, mdiTelevision, mdiSilverwareForkKnife, mdiCoffee, mdiDoorOpen, mdiCakeVariant, mdiRing, mdiPumpkin, mdiBat, mdiPeace, mdiBomb, mdiCity, mdiFlagVariant, mdiFlagCheckered,
 } from '@mdi/js';
 
-export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'MAtricks' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
-export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'MAtricks', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
+export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'Moves' | 'MAtricks' | 'Align & select' | 'Playback' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
+export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'Moves', 'MAtricks', 'Align & select', 'Playback', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
 export type Symbol = { key: string; name: string; svg: string; group: SymbolGroup };
 
 const S = (body: string) => body;
@@ -37,6 +38,13 @@ const bars = (heights: number[], copy: (i: number) => boolean, set: number) => {
     return `<rect x="${x.toFixed(2)}" y="${20 - h}" width="${w.toFixed(2)}" height="${h}"${copy(i) ? ' opacity=".5"' : ''}/>`;
   }).join('');
 };
+/** Align: five fixtures as bars that go up (+) or down (-) from a line at `base`. */
+const align = (values: number[], base = 20) => values.map((v, i) => `<rect x="${(1 + i * 4.5).toFixed(1)}" y="${base - Math.max(v, 0)}" width="4" height="${Math.abs(v)}"/>`).join('');
+/** Selections: a block of 4 x 3 fixtures, the ones not picked in low tone. */
+const pick = (on: (x: number, y: number) => boolean) => range(12).map((i) => {
+  const x = i % 4, y = Math.floor(i / 4);
+  return `<rect x="${(1 + x * 5.8).toFixed(1)}" y="${(3.7 + y * 5.8).toFixed(1)}" width="4.6" height="4.6" rx="1"${on(x, y) ? '' : ' opacity=".28"'}/>`;
+}).join('');
 
 const OWN: Symbol[] = [
   // ---- fixtures
@@ -105,6 +113,22 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
   { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
   { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
+  { group: 'Attributes', key: 'shaper', name: 'Shapers', svg: H('M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM7 8l11-1.5L17 17 6.5 16z') },
+  { group: 'Effects', key: 'pingpong', name: 'Ping-pong', svg: S(range(4).map((i) => `<circle cx="${3.5 + i * 5.7}" cy="8" r="2.4" opacity="${[0.3, 0.5, 0.75, 1][i]}"/>`).join('') + '<path d="M1 17l4.5-3.5v2.5h13v-2.5L23 17l-4.5 3.5V18h-13v2.5z"/>') },
+  { group: 'Effects', key: 'alternate', name: 'Alternate', svg: S(range(8).map((i) => { const a = (i % 4 + Math.floor(i / 4)) % 2; return `<circle cx="${3.4 + (i % 4) * 5.75}" cy="${i < 4 ? 7.5 : 16.5}" r="2.6"${a ? ' opacity=".3"' : ''}/>`; }).join('')) },
+  { group: 'Effects', key: 'build', name: 'Build', svg: S('<path d="M1 21C12 21 19 14 20 3h3v18z"/>') },
+  { group: 'Effects', key: 'wipe', name: 'Wipe', svg: S('<rect x="1" y="4" width="9" height="16"/><rect x="10" y="4" width="13" height="16" opacity=".28"/>' + '<path d="M12.5 10.5h4V7.5L21.5 12l-5 4.5v-3h-4z"/>') },
+  // ---- moves: the path a beam takes
+  { group: 'Moves', key: 'mvcircle', name: 'Circle move', svg: L('M19.5 8.5A8.5 8.5 0 1 0 20.5 12') + '<path d="M22.5 3.5v7.5L16 8.8z"/><circle cx="12" cy="12" r="2.2" opacity=".5"/>' },
+  { group: 'Moves', key: 'mveight', name: 'Figure 8', svg: L('M12 12C9 7.5 7.5 6.5 5.8 6.5a5 5.5 0 0 0 0 11C7.5 17.5 9 16.5 12 12s4.5-5.5 6.2-5.5a5 5.5 0 0 1 0 11C16.5 17.5 15 16.5 12 12z', 2.2) },
+  { group: 'Moves', key: 'mvpan', name: 'Pan sweep', svg: L('M4 9.5c4-4 12-4 16 0') + '<path d="M1 13.5 2 6l5.5 5zM23 13.5 22 6l-5.5 5z"/><path d="M10.5 21 12 10l1.5 11z" opacity=".5"/><circle cx="12" cy="20.5" r="2.5"/>' },
+  { group: 'Moves', key: 'mvtilt', name: 'Tilt sweep', svg: L('M14.5 4c4 4 4 12 0 16') + '<path d="M10.5 1 18 2l-5 5.5zM10.5 23 18 22l-5-5.5z"/><path d="M3 10.5 14 12 3 13.5z" opacity=".5"/><circle cx="3.5" cy="12" r="2.5"/>' },
+  { group: 'Moves', key: 'mvsquare', name: 'Square move', svg: L('M19 9V5H5v14h14v-3') + '<path d="M15 9h8l-4 6z"/>' },
+  { group: 'Moves', key: 'mvtriangle', name: 'Triangle move', svg: L('M17 13 12 4 3 20h12') + '<path d="M14 16v8l7-4z"/>' },
+  { group: 'Moves', key: 'mvspiral', name: 'Spiral', svg: L('M12 12c0-1.5 2.5-1.5 2.5.8 0 2.7-5.5 3-5.5-1C9 7 17.5 6.5 17.5 12.5c0 7-12 7.5-12.5-.5C5 4 15 1 20 6') },
+  { group: 'Moves', key: 'mvzigzag', name: 'Zigzag', svg: L('M2 18 6.5 6 11 18 15.5 6 18.5 14') + '<path d="m15.5 14.5 6-2-.8 7z"/>' },
+  { group: 'Moves', key: 'mvbounce', name: 'Bounce', svg: L('M1.5 20C2 10 7 10 8 20c1-7 5-7 6 0 .8-4 3.2-4 4 0', 2) + '<circle cx="20.5" cy="17.8" r="2.5"/>' },
+  { group: 'Moves', key: 'mvscatter', name: 'Scatter', svg: L('M12 12 5 5M12 12l7-7M12 12l-7 7M12 12l7 7', 2) + '<path d="M2 2h6L2 8zM22 2v6l-6-6zM2 22v-6l6 6zM22 22h-6l6-6z"/>' },
   // ---- MAtricks
   // MAtricks wings: a ramp like a fan over the fixtures, the mirrored wing in half tone.
   { group: 'MAtricks', key: 'wings', name: 'Wings', svg: S('<path d="M1 20h10.6V4z"/><path d="M12.4 4v16H23z" opacity=".5"/>') },
@@ -122,6 +146,24 @@ const OWN: Symbol[] = [
   { group: 'MAtricks', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
   { group: 'MAtricks', key: 'speedspread', name: 'Speed', svg: S(range(6).map((i) => { const row = i < 1 ? 0 : i < 3 ? 1 : 2, n = i - [0, 1, 3][row]; return `<path d="M${2 + n * 7} ${2.5 + row * 6.3}v5.2l6-2.6z"/>`; }).join('')) },
   { group: 'MAtricks', key: 'phasespread', name: 'Phase', svg: `<g opacity=".5">${L('M7 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0c.8-3.5 1.6-5.5 2.5-6.3', 2.2)}</g>` + L('M1.5 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0 4.5-9 6.5 0', 2.2) },
+  // ---- align (the MA3 Align modes) and selections
+  { group: 'Align & select', key: 'alignfan', name: 'Align fan', svg: align([-9, -5, 1, 5, 9], 12) },
+  { group: 'Align & select', key: 'alignup', name: 'Align up', svg: align([2, 5, 9, 12.5, 16]) },
+  { group: 'Align & select', key: 'aligndown', name: 'Align down', svg: align([16, 12.5, 9, 5, 2]) },
+  { group: 'Align & select', key: 'alignedges', name: 'Align edges', svg: align([16, 9, 2, 9, 16]) },
+  { group: 'Align & select', key: 'aligncentre', name: 'Align centre', svg: align([2, 9, 16, 9, 2]) },
+  { group: 'Align & select', key: 'selall', name: 'All', svg: pick(() => true) },
+  { group: 'Align & select', key: 'selnone', name: 'None picked', svg: pick(() => false) },
+  { group: 'Align & select', key: 'selodd', name: 'Odd', svg: pick((x) => x % 2 === 0) },
+  { group: 'Align & select', key: 'seleven', name: 'Even', svg: pick((x) => x % 2 === 1) },
+  { group: 'Align & select', key: 'selleft', name: 'Left half', svg: pick((x) => x < 2) },
+  { group: 'Align & select', key: 'selright', name: 'Right half', svg: pick((x) => x > 1) },
+  { group: 'Align & select', key: 'selinner', name: 'Inner', svg: pick((x) => x === 1 || x === 2) },
+  { group: 'Align & select', key: 'selouter', name: 'Outer', svg: pick((x) => x === 0 || x === 3) },
+  { group: 'Align & select', key: 'selfront', name: 'Front row', svg: pick((_, y) => y === 2) },
+  { group: 'Align & select', key: 'selback', name: 'Back row', svg: pick((_, y) => y === 0) },
+  { group: 'Align & select', key: 'selchecker', name: 'Every other', svg: pick((x, y) => (x + y) % 2 === 0) },
+  { group: 'Align & select', key: 'selrandom', name: 'Random pick', svg: pick((x, y) => [0, 3, 5, 6, 11].includes(y * 4 + x)) },
   // ---- atmosphere
   { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
@@ -187,8 +229,54 @@ const MORE: [SymbolGroup, string, string][] = [
   ['More', 'glass-cocktail', 'Cocktail'], ['More', 'beer', 'Beer'], ['More', 'pine-tree', 'Tree'], ['More', 'flower', 'Flower'], ['More', 'emoticon-happy', 'Smile'],
   ['More', 'home', 'Home'], ['More', 'fire-circle', 'Fire ring'], ['More', 'cloud', 'Cloud'], ['More', 'lightning-bolt-circle', 'Bolt'], ['More', 'pan', 'Move'],
   ['More', 'image-filter-center-focus', 'Target'],
+  ['Playback', 'skip-next', 'Next'],
+  ['Playback', 'skip-previous', 'Previous'],
+  ['Playback', 'fast-forward', 'Fast forward'],
+  ['Playback', 'rewind', 'Rewind'],
+  ['Playback', 'power', 'Power'],
+  ['Playback', 'toggle-switch', 'Toggle'],
+  ['Playback', 'lightbulb-off', 'Blackout'],
+  ['Playback', 'flash-off', 'No flash'],
+  ['Playback', 'repeat', 'Repeat'],
+  ['Playback', 'infinity', 'Endless'],
+  ['Playback', 'record', 'Record'],
+  ['Playback', 'undo', 'Undo'],
+  ['Playback', 'swap-horizontal', 'Swap'],
+  ['Playback', 'gesture-tap', 'Tap'],
+  ['Playback', 'eraser', 'Clear'],
+  ['Playback', 'content-save', 'Save'],
+  ['Playback', 'lock', 'Lock'],
+  ['Playback', 'lock-open-variant', 'Unlock'],
+  ['Playback', 'volume-high', 'Loud'],
+  ['Playback', 'volume-off', 'Mute'],
+  ['Attributes', 'white-balance-incandescent', 'Warm white'],
+  ['Attributes', 'white-balance-sunny', 'Cold white'],
+  ['Attributes', 'eye-off', 'Closed'],
+  ['Show', 'hand-clap', 'Clap'],
+  ['Show', 'music-clef-treble', 'Clef'],
+  ['Show', 'saxophone', 'Saxophone'],
+  ['Show', 'trumpet', 'Trumpet'],
+  ['Show', 'violin', 'Violin'],
+  ['Show', 'bullhorn', 'Announce'],
+  ['Show', 'podium', 'Podium'],
+  ['Show', 'presentation', 'Talk'],
+  ['Show', 'curtains', 'Curtain'],
+  ['Show', 'camera', 'Photo'],
+  ['Show', 'television', 'Screen'],
+  ['Show', 'silverware-fork-knife', 'Dinner'],
+  ['Show', 'coffee', 'Break'],
+  ['Show', 'door-open', 'Doors'],
+  ['More', 'cake-variant', 'Cake'],
+  ['More', 'ring', 'Ring (wedding)'],
+  ['More', 'pumpkin', 'Pumpkin'],
+  ['More', 'bat', 'Bat'],
+  ['More', 'peace', 'Peace'],
+  ['More', 'bomb', 'Bomb'],
+  ['More', 'city', 'City'],
+  ['More', 'flag-variant', 'Flag'],
+  ['More', 'flag-checkered', 'Finish'],
 ];
-const MDI: Record<string, string> = { 'spotlight': mdiSpotlight, 'spotlight-beam': mdiSpotlightBeam, 'track-light': mdiTrackLight, 'light-flood-down': mdiLightFloodDown, 'light-flood-up': mdiLightFloodUp, 'string-lights': mdiStringLights, 'led-strip-variant': mdiLedStripVariant, 'lightbulb-on': mdiLightbulbOn, 'ceiling-light': mdiCeilingLight, 'globe-light': mdiGlobeLight, 'lava-lamp': mdiLavaLamp, 'floor-lamp-torchiere': mdiFloorLampTorchiere, 'desk-lamp': mdiDeskLamp, 'flashlight': mdiFlashlight, 'lighthouse-on': mdiLighthouseOn, 'fan': mdiFan, 'palette': mdiPalette, 'eyedropper': mdiEyedropper, 'invert-colors': mdiInvertColors, 'gradient-horizontal': mdiGradientHorizontal, 'contrast-circle': mdiContrastCircle, 'brightness-6': mdiBrightness6, 'camera-iris': mdiCameraIris, 'blur': mdiBlur, 'rotate-3d-variant': mdiRotate3dVariant, 'knob': mdiKnob, 'tune-vertical': mdiTuneVertical, 'sine-wave': mdiSineWave, 'square-wave': mdiSquareWave, 'sawtooth-wave': mdiSawtoothWave, 'triangle-wave': mdiTriangleWave, 'sync': mdiSync, 'motion-play': mdiMotionPlay, 'lightning-bolt': mdiLightningBolt, 'firework': mdiFirework, 'timer-sand': mdiTimerSand, 'smoke': mdiSmoke, 'weather-fog': mdiWeatherFog, 'weather-hazy': mdiWeatherHazy, 'weather-lightning': mdiWeatherLightning, 'weather-snowy-heavy': mdiWeatherSnowyHeavy, 'snowflake': mdiSnowflake, 'weather-night': mdiWeatherNight, 'weather-sunset': mdiWeatherSunset, 'weather-windy': mdiWeatherWindy, 'water': mdiWater, 'candle': mdiCandle, 'party-popper': mdiPartyPopper, 'theater': mdiTheater, 'drama-masks': mdiDramaMasks, 'projector': mdiProjector, 'movie-roll': mdiMovieRoll, 'ticket': mdiTicket, 'music': mdiMusic, 'guitar-electric': mdiGuitarElectric, 'piano': mdiPiano, 'microphone-variant': mdiMicrophoneVariant, 'headphones': mdiHeadphones, 'speaker': mdiSpeaker, 'metronome': mdiMetronome, 'record-player': mdiRecordPlayer, 'disc-player': mdiDiscPlayer, 'dance-ballroom': mdiDanceBallroom, 'human-female-dance': mdiHumanFemaleDance, 'account-group': mdiAccountGroup, 'human-greeting': mdiHumanGreeting, 'hand-wave': mdiHandWave, 'heart-pulse': mdiHeartPulse, 'crown': mdiCrown, 'skull': mdiSkull, 'ghost': mdiGhost, 'rocket-launch': mdiRocketLaunch, 'balloon': mdiBalloon, 'glass-cocktail': mdiGlassCocktail, 'beer': mdiBeer, 'pine-tree': mdiPineTree, 'flower': mdiFlower, 'emoticon-happy': mdiEmoticonHappy, 'home': mdiHome, 'fire-circle': mdiFireCircle, 'cloud': mdiCloud, 'lightning-bolt-circle': mdiLightningBoltCircle, 'pan': mdiPan, 'image-filter-center-focus': mdiImageFilterCenterFocus };
+const MDI: Record<string, string> = { 'spotlight': mdiSpotlight, 'spotlight-beam': mdiSpotlightBeam, 'track-light': mdiTrackLight, 'light-flood-down': mdiLightFloodDown, 'light-flood-up': mdiLightFloodUp, 'string-lights': mdiStringLights, 'led-strip-variant': mdiLedStripVariant, 'lightbulb-on': mdiLightbulbOn, 'ceiling-light': mdiCeilingLight, 'globe-light': mdiGlobeLight, 'lava-lamp': mdiLavaLamp, 'floor-lamp-torchiere': mdiFloorLampTorchiere, 'desk-lamp': mdiDeskLamp, 'flashlight': mdiFlashlight, 'lighthouse-on': mdiLighthouseOn, 'fan': mdiFan, 'palette': mdiPalette, 'eyedropper': mdiEyedropper, 'invert-colors': mdiInvertColors, 'gradient-horizontal': mdiGradientHorizontal, 'contrast-circle': mdiContrastCircle, 'brightness-6': mdiBrightness6, 'camera-iris': mdiCameraIris, 'blur': mdiBlur, 'rotate-3d-variant': mdiRotate3dVariant, 'knob': mdiKnob, 'tune-vertical': mdiTuneVertical, 'sine-wave': mdiSineWave, 'square-wave': mdiSquareWave, 'sawtooth-wave': mdiSawtoothWave, 'triangle-wave': mdiTriangleWave, 'sync': mdiSync, 'motion-play': mdiMotionPlay, 'lightning-bolt': mdiLightningBolt, 'firework': mdiFirework, 'timer-sand': mdiTimerSand, 'smoke': mdiSmoke, 'weather-fog': mdiWeatherFog, 'weather-hazy': mdiWeatherHazy, 'weather-lightning': mdiWeatherLightning, 'weather-snowy-heavy': mdiWeatherSnowyHeavy, 'snowflake': mdiSnowflake, 'weather-night': mdiWeatherNight, 'weather-sunset': mdiWeatherSunset, 'weather-windy': mdiWeatherWindy, 'water': mdiWater, 'candle': mdiCandle, 'party-popper': mdiPartyPopper, 'theater': mdiTheater, 'drama-masks': mdiDramaMasks, 'projector': mdiProjector, 'movie-roll': mdiMovieRoll, 'ticket': mdiTicket, 'music': mdiMusic, 'guitar-electric': mdiGuitarElectric, 'piano': mdiPiano, 'microphone-variant': mdiMicrophoneVariant, 'headphones': mdiHeadphones, 'speaker': mdiSpeaker, 'metronome': mdiMetronome, 'record-player': mdiRecordPlayer, 'disc-player': mdiDiscPlayer, 'dance-ballroom': mdiDanceBallroom, 'human-female-dance': mdiHumanFemaleDance, 'account-group': mdiAccountGroup, 'human-greeting': mdiHumanGreeting, 'hand-wave': mdiHandWave, 'heart-pulse': mdiHeartPulse, 'crown': mdiCrown, 'skull': mdiSkull, 'ghost': mdiGhost, 'rocket-launch': mdiRocketLaunch, 'balloon': mdiBalloon, 'glass-cocktail': mdiGlassCocktail, 'beer': mdiBeer, 'pine-tree': mdiPineTree, 'flower': mdiFlower, 'emoticon-happy': mdiEmoticonHappy, 'home': mdiHome, 'fire-circle': mdiFireCircle, 'cloud': mdiCloud, 'lightning-bolt-circle': mdiLightningBoltCircle, 'pan': mdiPan, 'image-filter-center-focus': mdiImageFilterCenterFocus, 'skip-next': mdiSkipNext, 'skip-previous': mdiSkipPrevious, 'fast-forward': mdiFastForward, 'rewind': mdiRewind, 'power': mdiPower, 'toggle-switch': mdiToggleSwitch, 'lightbulb-off': mdiLightbulbOff, 'flash-off': mdiFlashOff, 'repeat': mdiRepeat, 'infinity': mdiInfinity, 'record': mdiRecord, 'undo': mdiUndo, 'swap-horizontal': mdiSwapHorizontal, 'gesture-tap': mdiGestureTap, 'eraser': mdiEraser, 'content-save': mdiContentSave, 'lock': mdiLock, 'lock-open-variant': mdiLockOpenVariant, 'volume-high': mdiVolumeHigh, 'volume-off': mdiVolumeOff, 'white-balance-incandescent': mdiWhiteBalanceIncandescent, 'white-balance-sunny': mdiWhiteBalanceSunny, 'eye-off': mdiEyeOff, 'hand-clap': mdiHandClap, 'music-clef-treble': mdiMusicClefTreble, 'saxophone': mdiSaxophone, 'trumpet': mdiTrumpet, 'violin': mdiViolin, 'bullhorn': mdiBullhorn, 'podium': mdiPodium, 'presentation': mdiPresentation, 'curtains': mdiCurtains, 'camera': mdiCamera, 'television': mdiTelevision, 'silverware-fork-knife': mdiSilverwareForkKnife, 'coffee': mdiCoffee, 'door-open': mdiDoorOpen, 'cake-variant': mdiCakeVariant, 'ring': mdiRing, 'pumpkin': mdiPumpkin, 'bat': mdiBat, 'peace': mdiPeace, 'bomb': mdiBomb, 'city': mdiCity, 'flag-variant': mdiFlagVariant, 'flag-checkered': mdiFlagCheckered };
 const mdiPath = (name: string) => MDI[name];
 
 export const SYMBOLS: Symbol[] = [
