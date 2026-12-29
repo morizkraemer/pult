@@ -134,6 +134,7 @@ the engine dot for Network.
 - **Save** writes a new version of the show (`shows/<name>/<name>.v0007.json`).
   Versions are never overwritten.
 - **Oops** undoes the last show change (also the **Oops** key and `Oops`).
+  Views, layouts and window settings are left as they are.
 - **New Show** opens the New Show pop-up: a name, and what to keep. As on MA3,
   show data (patch, groups, presets, cues) is cleared by default; you can keep
   the patch, views, local settings, controller mappings and DMX protocol

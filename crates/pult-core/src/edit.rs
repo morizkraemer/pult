@@ -672,7 +672,7 @@ impl Renumber {
 
     /// Fixture elements of the Layout views (`show.ui.layouts`, see
     /// ui/src/lib/layouts.ts): `fixture` is 301 or "301.3".
-    fn layouts(&self, layouts: &mut Value) {
+    pub fn layouts(&self, layouts: &mut Value) {
         let items = layouts
             .as_array_mut()
             .into_iter()

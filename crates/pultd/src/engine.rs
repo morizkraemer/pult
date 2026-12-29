@@ -123,9 +123,8 @@ pub struct Engine {
     /// Per-cue resolved values, shared with EngineState so cue starts
     /// reuse what frames already computed. Cleared when show_rev moves.
     pub render_cache: pult_core::render::SharedCache,
-    /// Previous shows for Oops (undo), newest last, with the pool moves
-    /// (Move Group 1 At 5) of that step so runtime state can move back.
-    pub history: Vec<(Show, Vec<Follow>)>,
+    /// Steps Oops takes back, newest last.
+    pub history: Vec<Step>,
     /// Pool moves and fixture renumberings of the command being applied.
     moves: Vec<Follow>,
     /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
@@ -693,9 +692,24 @@ impl Engine {
             panic!("test crash in a command");
         }
         if matches!(cmd, Command::Oops) {
-            let (prev, moves) = self.history.pop().ok_or("nothing to undo")?;
-            let old = std::mem::replace(&mut self.show, prev);
-            self.follow(moves.iter().rev().map(Follow::back).collect());
+            let step = self.history.pop().ok_or("nothing to undo")?;
+            let back: Vec<Follow> = step.moves.iter().rev().map(Follow::back).collect();
+            let old = std::mem::replace(&mut self.show, step.show);
+            // Views, layouts and settings are no Oops steps: what was done to
+            // them since stays. Only what this step itself changed goes back.
+            let before = std::mem::replace(&mut self.show.ui, old.ui.clone());
+            if let Some(after) = step.layouts {
+                if self.show.ui.get("layouts") == Some(&after) {
+                    self.show
+                        .ui
+                        .extend(before.into_iter().filter(|(k, _)| k == "layouts"));
+                } else if let Some(l) = self.show.ui.get_mut("layouts") {
+                    back.iter()
+                        .filter_map(Follow::renumber)
+                        .for_each(|r| r.layouts(l));
+                }
+            }
+            self.follow(back);
             self.state.follow_cues(&old, &self.show);
             self.show_changed();
             self.prune_state();
@@ -752,7 +766,14 @@ impl Engine {
                 self.prune_state();
                 return result;
             }
-            self.history.push((backup.clone(), self.moves.clone()));
+            let layouts = self.show.ui.get("layouts");
+            self.history.push(Step {
+                show: backup.clone(),
+                moves: self.moves.clone(),
+                layouts: layouts
+                    .filter(|l| backup.ui.get("layouts") != Some(l))
+                    .cloned(),
+            });
             if self.history.len() > HISTORY {
                 self.history.remove(0);
             }
@@ -1738,6 +1759,17 @@ impl Engine {
     }
 }
 
+/// One Oops step.
+pub struct Step {
+    /// The show before it.
+    show: Show,
+    /// Its pool moves (Move Group 1 At 5) and renumberings, so runtime state
+    /// can move back.
+    moves: Vec<Follow>,
+    /// The layouts after it, when it changed them (a fixture renumbering).
+    layouts: Option<Value>,
+}
+
 /// Ids an edit changed, for the runtime state to follow; Oops goes [`Follow::back`].
 #[derive(Debug, Clone)]
 pub enum Follow {
@@ -2656,6 +2688,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(shown(&e), [json!(2), json!("31.2"), Value::Null]);
+    }
+
+    #[test]
+    fn oops_keeps_layouts_and_views_changed_since() {
+        let mut e = engine();
+        let ui = |e: &mut Engine, key: &str, value: Value| {
+            let c = json!({"cmd": "set_ui", "key": key, "value": value});
+            cmd(e, &c.to_string()).unwrap();
+        };
+        let label =
+            r#"{"cmd":"edit","op":"put_group","group":{"id":1,"name":"New","fixtures":[1]}}"#;
+        let name = e.show.group(1).unwrap().name.clone();
+        ui(&mut e, "views", json!([1]));
+        cmd(&mut e, label).unwrap();
+        let later = json!([{"id": 1, "name": "Busk", "items": [{"fixture": 1, "x": 1, "y": 1}]}]);
+        ui(&mut e, "layouts", later.clone());
+        ui(&mut e, "views", Value::Null);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.group(1).unwrap().name, name);
+        assert_eq!(e.show.ui["layouts"], later);
+        assert!(!e.show.ui.contains_key("views"));
+
+        // Work on a layout after a renumbering: it stays, on the old numbers.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixtures","map":[[1,201]]}"#,
+        )
+        .unwrap();
+        let moved = json!([{"id": 1, "name": "Busk", "items": [{"fixture": 201, "x": 5, "y": 1}]}]);
+        ui(&mut e, "layouts", moved);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(
+            e.show.ui["layouts"][0]["items"],
+            json!([{"fixture": 1, "x": 5, "y": 1}])
+        );
     }
 
     #[test]
