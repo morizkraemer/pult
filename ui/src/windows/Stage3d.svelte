@@ -356,8 +356,9 @@
     const ids = spots.filter((s) => s.x >= lx && s.x <= hx && s.y >= ly && s.y <= hy).sort((a, c) => dir * (a.x - c.x)).map((s) => s.p.fixture);
     if (!ids.length) return;
     object = null;
-    engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
-    ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
+    const mode = ui.lassoMode;
+    engine.fire({ cmd: 'select', fixtures: ids, mode });
+    ui.lassoDone(ids, mode);
   }
   function wheel(node: HTMLElement) {
     const f = (e: WheelEvent) => { e.preventDefault(); turn(zoomed(Math.exp(e.deltaY * 0.0015))); };

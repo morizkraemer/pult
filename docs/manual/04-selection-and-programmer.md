@@ -106,6 +106,14 @@ hold it for all modes and transitions (see MAtricks below).
 **Picker** (top right while Color is the feature group) opens the colour
 picker as a pop-up.
 
+**Lasso in lists:** drag in the *Fixture sheet* to draw a box; the fixtures it
+touches are added to the selection in drag order, and rows it leaves again are
+not. The box may begin in the empty space beside or below the rows. Type `-`
+first to take the lassoed fixtures out instead (the same in the *Layout view*
+and the *3D* window), or `-` and tap one fixture. The cue list and
+**Menu > Patch** have the same lasso. On a touchscreen one finger lassoes, two
+scroll.
+
 ## MAtricks
 
 The *MAtricks* window (Encoder bar **MAtricks**, or the window pool) sets how

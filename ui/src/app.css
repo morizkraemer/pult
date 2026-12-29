@@ -65,6 +65,7 @@ td { padding: 5px 6px; border-bottom: 1px solid #1f1f1f; white-space: nowrap; }
 tr.cur td { background: #16201a; color: var(--run); }
 tr.hl td { background: var(--sel-bg); }
 /* Rows of lib/listSelect lists: one finger selects, never pans (touch-action has no effect on tr/tbody). */
+.list-lasso { position: fixed; z-index: 60; box-sizing: border-box; border: 1px dashed var(--sel); background: color-mix(in srgb, var(--sel) 10%, transparent); pointer-events: none; }
 [data-sel], [data-sel] > td, [data-sel] > th { touch-action: none; -webkit-user-select: none; user-select: none; }
 tr.ln td { color: #a8a8a8; border-bottom-color: #181818; }
 /* List cursor (lib/cursor.svelte.ts): white frame, only in the list used last. */

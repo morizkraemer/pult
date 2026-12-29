@@ -602,6 +602,14 @@ class Ui {
   /** Opens the Label name pop-up (set by the Swipey module, which draws it). */
   askLabel: ((words: string, name: string) => void) | null = null;
 
+  /** A lasso with only + or - on the command line (MA3: - then a lasso takes fixtures out). */
+  get lassoMode(): 'add' | 'remove' { return /^(fixture\s*|fix\s*|f\s*)?-$/i.test(this.line.trim()) ? 'remove' : 'add'; }
+  /** The lasso did it: the + or - is used up, and the echo says what happened. */
+  lassoDone(ids: (number | string)[], mode: 'add' | 'remove') {
+    if (/^(fixture\s*|fix\s*|f\s*)?[+-]$/i.test(this.line.trim())) this.line = '';
+    if (ids.length) this.echo = { text: `Lasso: ${mode === 'remove' ? '-' : '+'} Fixture ${ids.join(' + ')}`, error: false };
+  }
+
   async object(words: string, fallback?: () => void) {
     if (this.pick && !this.line.trim() && this.pick.take(words)) return;
     if (!this.line.trim()) {

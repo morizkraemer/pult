@@ -1043,12 +1043,13 @@
       if (!ids.length) return;
       // Cells the selection has now (none when the next selection starts fresh).
       const old = pr?.fresh || !pr?.selection.length ? [] : (snapState?.selection?.grid?.map(([f, x, y]): [FixtureId, number, number] => [f, x, y]) ?? pr.selection.map((f, k): [FixtureId, number, number] => [f, k, 0]));
-      engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
-      if (selMode === '2d') {
+      const mode = ui.lassoMode;
+      engine.fire({ cmd: 'select', fixtures: ids, mode });
+      if (selMode === '2d' && mode === 'add') {
         const g = gridAfterLasso(old, cells);
         if (g) engine.fire({ cmd: 'set_grid', cells: g.map(([fixture, x, y]) => ({ fixture, x, y })) });
       }
-      ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
+      ui.lassoDone(ids, mode);
       return;
     }
     const it = itemOf(d.key);
