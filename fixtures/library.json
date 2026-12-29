@@ -289,6 +289,34 @@
       "changes": [
         "1 (2026-12-29): first version, modes 26ch and 20ch"
       ]
+    },
+    {
+      "id": "showtec/phantom-180-washfx",
+      "manufacturer": "Showtec",
+      "name": "Phantom 180 WashFX",
+      "file": "showtec/Showtec@Phantom_180_WashFX.gdtf",
+      "generator": "showtec/make_phantom_180_washfx_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-29",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Showtec Phantom 180 WashFX user manual V1.0 EN (40002): DMX channels pages 36-49, specifications pages 12-13, drawings page 14.",
+      "why": "Ships with Pult and works without a login. GDTF Share also has Showtec's own file (rid 165542, 28/34/95 channels); not compared with it.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "All three channel tables against the manual",
+          "Cells, zoom range and ring dimmer (test)"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Pan and tilt directions",
+          "Size and place of the ring pixels in 3D are estimates",
+          "Patterns, macros and colour presets are not shown in 3D, only the RGB(L) mix"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-29): first version, modes 28CH, 34CH, 95CH"
+      ]
     }
   ]
 }

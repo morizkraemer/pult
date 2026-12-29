@@ -18,6 +18,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Eurolite LED PIX-16 QCL Bar (51930356, 16 x 4 W RGBW) | `eurolite/Eurolite@LED_PIX-16_QCL_Bar.gdtf` | 1 | no |
 | Eurolite LED TMH-W375 Matrix (51785931, 25 x 15 W RGBW) | `eurolite/Eurolite@LED_TMH-W375_Matrix.gdtf` | 1 | no |
 | Eliminator Lighting Stryker Max (6 x 40 W RGBW with LED ring) | `eliminator-lighting/Eliminator_Lighting@Stryker_Max.gdtf` | 1 | no |
+| Showtec Phantom 180 WashFX (40002, 180 W RGBL with 24-pixel ring) | `showtec/Showtec@Phantom_180_WashFX.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.

@@ -210,6 +210,32 @@ mod tests {
         }
     }
 
+    /// 95CH: main light, the ring's dimmer, then 24 pixels that it works on.
+    #[test]
+    fn phantom_washfx_ring_dimmer_works_on_its_pixels() {
+        let (e, t) = types()
+            .iter()
+            .find(|(e, _)| e.id == "showtec/phantom-180-washfx")
+            .unwrap();
+        assert_eq!(t.look.unwrap().zoom, Some([27.0, 4.8]));
+        for (m, (footprint, cells)) in t.modes.iter().zip([(28, 2), (34, 2), (95, 26)]) {
+            assert_eq!((m.footprint, m.cells()), (footprint, cells), "{}", m.name);
+            let of = |a: &str| -> Vec<u16> {
+                let with = m.channels.iter().filter(|c| c.attribute.name() == a);
+                with.map(|c| c.cell).collect()
+            };
+            assert_eq!((of("Dimmer"), of("Shutter")), (vec![1, 2], vec![1, 2]));
+            assert_eq!((of("Zoom"), of("ColorAdd_GY")), (vec![0], vec![1]));
+            let b = pult_gdtf::model::body(file(e), &m.name).unwrap();
+            assert_eq!(b.lenses.len(), 25);
+            assert!(b.lenses.iter().all(|l| l.glow == (l.cell != Some(1))));
+            for l in b.lenses.iter().filter(|l| l.glow) {
+                let by: &[u16] = if cells == 26 { &[2] } else { &[] };
+                assert_eq!(l.masters, by);
+            }
+        }
+    }
+
     /// A show that has the Rush from before its gobo pictures, or with older ones, gets them.
     #[test]
     fn rush_pictures_reach_an_older_copy() {
