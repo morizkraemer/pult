@@ -34,7 +34,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
+  import { menuSections, menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
@@ -781,7 +781,11 @@
     // (a MAtricks setting back to plain, a preset or group removed).
     const lit = it.menu!.filter((x) => litOf(withId(it, x)));
     const off = it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
-    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
+    // A mixed menu shows what replaces what: entries under one heading are one at a time.
+    const sec = show ? menuSections(it, show, mxPool) : null;
+    const choices = it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), section: sec?.get(x) }));
+    if (sec) { const order = [...new Set(sec.values())]; choices.sort((a, b) => order.indexOf(a.section!) - order.indexOf(b.section!)); }
+    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices,
       none: off, noneLabel: 'Off', noneOn: off && !lit.length,
       // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.
       multi: !ui.line.trim() && !!show && menuStays(it, show, mxPool),

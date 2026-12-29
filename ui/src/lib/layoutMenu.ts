@@ -43,10 +43,27 @@ function slots(it: LayoutItem, id: number | string, show: Show, pool: StoredMatr
     case 'sequence': { // sequences run side by side, unless they share an exclusive group; one is selected
       if (a === 'default' || a === 'goto') return new Set(['all']);
       const x = show.sequences.find((q) => q.id === Number(id))?.exclusive_group;
-      return new Set([x ? `exclusive ${x}` : `sequence ${id}`]);
+      return new Set([x ? `exclusive group ${x}` : `sequence ${id}`]);
     }
     default: return new Set(['all']); // views, macros
   }
+}
+
+const NAMES: Record<string, string> = { moving: 'Phaser' };
+const title = (slot: string) => NAMES[slot] ?? slot[0].toUpperCase() + slot.slice(1);
+/** Headings for a menu that stays open: entries under one heading replace each other
+ * ("Color"); one that takes more says so ("Dimmer + Color"). Null: nothing to tell
+ * apart (every entry stands alone, or the menu is exclusive anyway). */
+export function menuSections(it: LayoutItem, show: Show, pool: StoredMatricks[]): Map<number | string, string> | null {
+  if (!menuStays(it, show, pool)) return null;
+  const by = new Map<number | string, string>();
+  for (const id of it.menu ?? []) {
+    const s = slots(it, id, show, pool);
+    const free = it.obj!.kind === 'sequence' && !!s?.has(`sequence ${id}`);
+    by.set(id, !s ? 'Empty' : free ? 'Not exclusive' : [...s].sort().map(title).join(' + '));
+  }
+  const names = [...by.values()].filter((n) => n !== 'Empty' && n !== 'Not exclusive');
+  return new Set(names).size < names.length ? by : null;
 }
 
 /** True: two entries of this menu can be on together, so a pick leaves the list open. */

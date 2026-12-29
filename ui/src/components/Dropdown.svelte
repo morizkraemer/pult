@@ -62,7 +62,8 @@
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none && tiles}<button type="button" role="option" aria-selected={noneOn} class="opt tt" class:on={noneOn} data-k="" onclick={() => onpick(null)}>{#if numbers}<span class="m tn">–</span>{/if}<span class="tnm">{noneLabel}</span></button>
     {:else if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
-    {#each choices as c (c.words)}
+    {#each choices as c, i (c.words)}
+      {#if c.section && c.section !== choices[i - 1]?.section}<div class="sec" role="presentation">{c.section}</div>{/if}
       {#if tiles}
       <button type="button" role="option" class="opt tt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}>{#if c.look}<Look look={c.look} below={14} />{/if}{#if c.pic}<span class="tp"><PresetPicture pic={c.pic} uid={'dd' + c.words} fill /></span>{:else if c.image}<span class="tp"><GoboDisc src={c.image} size={40} /></span>{:else if c.color}<span class="tp sw" style="background:{c.color}"></span>{/if}{#if numbers}<span class="m tn">{c.no}</span>{/if}<span class="tnm">{c.name || '—'}</span></button>
       {:else}
@@ -99,6 +100,8 @@
   .opt .nt { flex: none; color: var(--dim); font-size: 11px; }
   .act .nm { color: var(--bright); }
   .none { padding: 8px; }
+  .sec { padding: 6px 8px 3px; font-size: 11px; color: var(--dim); border-bottom: 1px solid #333; }
+  .ls.tl .sec { grid-column: 1 / -1; }
   .opt .pp { position: relative; flex: none; width: 24px; height: 24px; }
   /* Tiles: a pool-tile grid; the picture fills the tile above the name. */
   .ls.tl { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 2px; padding: 4px; max-height: calc(4 * 80px + 8px); }
