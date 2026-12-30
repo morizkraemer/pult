@@ -1,17 +1,22 @@
-// A preset that keeps MAtricks and fades (MA3 recipe preset without a group).
-// Mock-up, branch only: the engine keeps the MAtricks (Preset.spread.matricks)
-// but does not play them on fixed values yet; `follows` lives in the UI map.
-import { engine } from './engine.svelte';
+// The MAtricks a preset plays with: fade and delay fanned over the fixtures it
+// is called on, and where a phaser puts them (engine: Preset.matricks).
 import { isOff } from './matricks';
 import { matricksText } from './recipe';
-import { toMatricks, type Matricks, type Preset, type Show } from './types';
+import { toMatricks, type Matricks, type Preset } from './types';
 
-export function presetMatricks(p: Preset | undefined): Matricks | undefined {
-  if (!p?.spread?.matricks) return undefined;
-  const m = toMatricks(p.spread.matricks);
+/** As set in the preset, also when it changes nothing yet; a phaser preset stored without a fade or delay keeps them with its spread. */
+export function setMatricks(p: Preset | undefined): Matricks | undefined {
+  const own = p?.matricks ?? p?.spread?.matricks;
+  if (!own) return undefined;
+  const m = toMatricks(own);
   // The engine keeps f32: 0.8 comes back as 0.800000011920929.
-  for (const a of [m.x, m.y, m.z]) for (const k of ["fade", "delay", "speed", "phase"] as const) { const v = a[k]; if (v) a[k] = [+v[0].toFixed(2), +v[1].toFixed(2)]; }
-  return isOff(m) ? undefined : m;
+  for (const a of [m.x, m.y, m.z]) for (const k of ['fade', 'delay', 'speed', 'phase'] as const) { const v = a[k]; if (v) a[k] = [+v[0].toFixed(2), +v[1].toFixed(2)]; }
+  return m;
+}
+/** The preset's MAtricks when they do something. */
+export function presetMatricks(p: Preset | undefined): Matricks | undefined {
+  const m = setMatricks(p);
+  return m && !isOff(m) ? m : undefined;
 }
 export function presetMatricksText(p: Preset | undefined): string {
   const m = presetMatricks(p);
@@ -20,12 +25,10 @@ export function presetMatricksText(p: Preset | undefined): string {
   const r = (n: string, v: [number, number] | null | undefined) => (v ? `${n} ${v[0]} → ${v[1]}` : '');
   return [t, r('Speed', m.x.speed), r('Phase', m.x.phase)].filter(Boolean).join(' · ');
 }
-type Follows = Record<string, number>;
-const map = (show: Show | null | undefined) => ((show?.ui as Record<string, unknown> | undefined)?.presetFollows ?? {}) as Follows;
-/** The preset whose values this one uses (it follows changes to it). */
-export const followed = (show: Show | null | undefined, p: Preset): Preset | undefined => show?.presets.find((x) => x.id === map(show)[p.id]);
-export function follow(p: Preset, id: number | null) {
-  const next = { ...map(engine.show) };
-  if (id === null) delete next[p.id]; else next[p.id] = id;
-  engine.fire({ cmd: 'set_ui', key: 'presetFollows', value: next } as never);
+
+const places = (m: Matricks | undefined) => m && JSON.stringify(m, (k, v) => (k === 'fade' || k === 'delay' || k === 'speed' ? undefined : v));
+/** New MAtricks for a preset. The places a phaser was stored with stay while only its times change. */
+export function withMatricks(p: Preset, m: Matricks | null): Partial<Preset> {
+  const stay = m && p.spread && places(m) === places(setMatricks(p));
+  return stay ? { matricks: m } : { matricks: m, spread: null };
 }

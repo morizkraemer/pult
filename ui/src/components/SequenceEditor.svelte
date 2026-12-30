@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Sequence editor (Edit Sequence n), branch only: the real Sequence sheet in
+  // Sequence editor (Edit Sequence n): the real Sequence sheet in
   // the pop-up frame; the Settings cell swaps it for the sequence's settings.
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';

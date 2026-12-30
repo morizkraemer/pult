@@ -98,8 +98,8 @@ uses it, stay as they were. To keep the change:
   link to the preset.
 
 Clear throws the change away. `Edit Preset 2.5` (or hold the tile, **Edit**)
-is the explicit edit mode: the header says **Edit 2.5** and changes go
-straight into the preset. A phaser preset tapped in the editor's pool
+opens the [preset editor](05-presets.md#preset-editor) on its phaser: changes go
+straight into the preset, and the *Phaser editor* window says **Edit 2.5**. A phaser preset tapped in the editor's pool
 with no fixtures selected is shown but can't be changed: select fixtures
 and tap it to call it, or use Edit Preset.
 

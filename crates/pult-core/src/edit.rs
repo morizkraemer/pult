@@ -724,6 +724,7 @@ pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditEr
     for e in edits {
         results.push(apply(&mut draft, e)?);
     }
+    draft.unlink_changed(show);
     draft.sanitize();
     let errs = draft.validate();
     if !errs.is_empty() {
@@ -2348,12 +2349,18 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
             .all(|t| fs.iter().any(|f| f == t || f.main() == *t))
     };
     if groups.len() == 1 && covers_all(&groups[0].1) {
-        // One set of values for the whole target: keep the line as it is.
+        // One set of values for the whole target: keep the line as it is,
+        // with the fade and delay the preset's MAtricks gave it.
+        let base = match line.preset_matricks(show) {
+            Some(_) => line.live(show).into_owned(),
+            None => line.clone(),
+        };
         out.push(CueLine {
             content: LineContent::Values(groups.remove(0).0),
             spread: BTreeMap::new(),
             phase: BTreeMap::new(),
-            ..line.clone()
+            speed: BTreeMap::new(),
+            ..base
         });
     } else if !groups.is_empty() {
         let live = line.live(show).into_owned();
@@ -2379,11 +2386,17 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
         // What moves becomes the line's own phaser.
         let mut ph = ph.clone();
         crate::phaser::strip_fixed(&mut ph);
+        // The preset's MAtricks stay in as they place the fixtures now.
+        let placed = line.preset_matricks(show).is_some();
+        let base = match placed {
+            true => line.live(show).into_owned(),
+            false => line.clone(),
+        };
         let mut l = CueLine {
             content: LineContent::Phaser(Box::new(ph)),
-            ..line.clone()
+            ..base
         };
-        if let Some(sp) = &preset.spread {
+        if let Some(sp) = preset.spread.as_ref().filter(|_| !placed) {
             if l.spread.is_empty() && l.matricks.is_none() {
                 l.spread = sp
                     .slots

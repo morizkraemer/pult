@@ -43,6 +43,23 @@ pool. A group keeps the selection order and, if set, the selection grid.
 With nothing selected, Store makes an empty group (MA3); a group that exists
 is left alone. `Store Layout n` with nothing selected makes an empty layout.
 
+### Edit a group
+
+`Edit Group 5`, or hold its tile and pick **Edit**. The selection and the
+programmer stay untouched.
+
+- **In the group**, left: **List** shows the fixtures in group order; drag a row
+  by its grip to move it. The places in the grid stay, the fixtures move through
+  them. **Grid** shows the [selection grid](#selection-grid) stored with the
+  group: drag fixtures to other places or use the tools. The editor opens on
+  Grid when the group has a grid of its own.
+- **All fixtures**, right, as **Tiles** or **List**: tap a fixture to add it or
+  take it out, **All** does a whole fixture type.
+- **References** lists the cues, layouts and executors that use the group.
+
+If cues use the group, Pult asks **Update cues?** once, when you close the
+editor.
+
 ## Give values
 
 | Typed | Result |

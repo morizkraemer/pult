@@ -9,6 +9,7 @@
   import type { PoolHead, WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
   import { presetModes } from '../lib/presetSteps';
+  import { poolActions, type PoolAction } from '../lib/poolAction';
   import { presetMatricks } from '../lib/presetMatricks';
   import { presetPhaser } from '../lib/phaser';
   import Pool from '../components/Pool.svelte';
@@ -30,7 +31,7 @@
   // MA3: presets with nothing for the selection are greyed out (the engine refuses them).
   const sel = $derived(prog?.selection ?? []);
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), action: poolActions('presets').find((a) => a === p.action), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
   // The picture in each tile's middle (MA3 draws one on every preset).
   const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
   const picture = (n: number) => pics.get(n);
@@ -53,7 +54,8 @@
     ui.object(`Preset ${pool!.pool}.${n}`, empty ? () => {} : undefined);
   }
   // Pool action SelFix / At (MA3): nothing selected = select the fixtures the preset fits; the next tap calls it.
-  function act(n: number) {
+  function act(n: number, a: PoolAction) {
+    if (a !== 'selfix') { tap(n, false); return; }
     const p = show?.presets.find((x) => x.kind === kind && presetNumber(x) === n);
     const fixtures = show && p && !sel.length ? presetFixtures(show, p) : [];
     if (fixtures.length) engine.fire({ cmd: 'select', fixtures, mode: 'add' });

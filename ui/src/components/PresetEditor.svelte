@@ -1,42 +1,46 @@
 <script lang="ts">
-  // Preset editor (Edit Preset n), branch only: values left, MAtricks right.
+  // Preset editor (Edit Preset n): values left, MAtricks right.
   // Values are its own, another preset's, or a phaser built right here.
   import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
   import { presetAddress, presetNumber, NO_MATRICKS, type Matricks, type Phaser, type Preset } from '../lib/types';
   import { presetMode } from '../lib/presetSteps';
   import { presetPhaser } from '../lib/phaser';
   import { presetPicture } from '../lib/presetPicture';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
   import { FEATURE_GROUPS } from '../lib/attributes';
-  import { follow, followed, presetMatricks } from '../lib/presetMatricks';
+  import { setMatricks, withMatricks } from '../lib/presetMatricks';
   import type { MatricksSource } from '../lib/matricksState.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import PresetPicture from './PresetPicture.svelte';
   import PresetValues from './PresetValues.svelte';
   import PhaserSteps from './PhaserSteps.svelte';
-  import { extra, references, refSpec, refText, setExtra } from '../lib/editorMock';
+  import { references, refSpec, refText } from '../lib/references';
   import { actionLabel, poolActions } from '../lib/poolAction';
   import { staticContent } from '../lib/presetSteps';
   import BigPop, { type PopCell } from './BigPop.svelte';
 
   let { p, onClose }: { p: Preset; onClose: () => void } = $props();
   const show = $derived(engine.show!);
-  const src = $derived(followed(show, p));
+  const src = $derived(show.presets.find((x) => x.id === p.follows));
+  let picking = $state(false); // From a preset tapped, none picked yet: its values stay until then
   const ph = $derived(presetPhaser(p));
-  const kind = $derived(src ? 'preset' : ph ? 'phaser' : 'own');
-  const others = $derived(show.presets.filter((x) => x.kind === p.kind && x.id !== p.id && !followed(show, x)).sort((a, b) => presetNumber(a) - presetNumber(b)));
-  const m = $derived(presetMatricks(p));
-  const put = (f: Partial<Preset>) => engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(p), ...f } } as never);
-  const putMx = (x: Matricks) => void put({ spread: { ...$state.snapshot(p.spread), matricks: x } as never });
+  const kind = $derived(src || picking ? 'preset' : ph ? 'phaser' : 'own');
+  const others = $derived(show.presets.filter((x) => x.kind === p.kind && x.id !== p.id && !x.follows).sort((a, b) => presetNumber(a) - presetNumber(b)));
+  const m = $derived(setMatricks(p));
+  const put = (f: Partial<Preset>) => engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(p), ...f } } as never).catch((e: Error) => (ui.echo = { text: e.message, error: true }));
+  const follow = (x: Preset) => { picking = false; void put({ follows: x.id }); };
+  const putMx = (x: Matricks | null) => void put(withMatricks($state.snapshot(p) as Preset, x));
   const plain = () => structuredClone(NO_MATRICKS);
-  const source: MatricksSource = { get m() { return m ?? plain(); }, set: putMx, reset: () => putMx(plain()) };
+  const source: MatricksSource = { get m() { return m ?? plain(); }, set: putMx, reset: () => putMx(null) };
   async function toPhaser() {
-    follow(p, null);
-    if (!ph) {
+    picking = false;
+    if (ph) { if (src) await put({ follows: null }); }
+    else {
       const a = p.kind === 'position' ? 'Tilt' : FEATURE_GROUPS.find((g) => g.kind === p.kind)?.attributes[0] ?? 'Dimmer';
       const step = (v: number) => ({ values: { [a]: v }, accel: -1, decel: -1 });
-      await put({ content: { id: 0, name: p.name, steps: [step(1), step(0)], mode: 'absolute', bpm: 60, phase_from: 0, phase_to: 360, width: 0.5, measure: 1, transition: 1, size: 1, timing: 2 } as Phaser });
+      await put({ follows: null, content: { id: 0, name: p.name, steps: [step(1), step(0)], mode: 'absolute', bpm: 60, phase_from: 0, phase_to: 360, width: 0.5, measure: 1, transition: 1, size: 1, timing: 2 } as Phaser });
     }
     phaserEdit.choose({ preset: p.id }, true);
   }
@@ -47,12 +51,12 @@
   const slim = innerWidth < 860;
   let part = $state<'values' | 'matricks'>('values'); // narrow screens: one half at a time
   // Back from a phaser: step 1 becomes the fixed values.
-  function toOwn() { follow(p, null); if (ph) void put({ content: staticContent($state.snapshot(p.content.steps[0].values)) }); }
+  function toOwn() { picking = false; if (ph || src) void put({ follows: null, ...(ph ? { content: staticContent($state.snapshot(p.content.steps[0].values)) } : {}) }); }
   let full = $state(false); // Phaser: the whole Phaser editor instead of the step blocks
-  const act = $derived(extra(show, `preset${p.id}`).action);
+  const act = $derived(p.action ?? undefined);
   const actName = (a?: string) => (a ? actionLabel('presets', a as never) : 'As the pool');
   const actSpec = () => ({ title: 'A tap on its tile', none: true, noneLabel: 'As the pool is set', noneOn: !act, numbers: false,
-    choices: poolActions('presets').map((a) => ({ words: a, no: '', name: actionLabel('presets', a), on: act === a })), onpick: (w: string | null) => setExtra(`preset${p.id}`, { action: w ?? undefined }) });
+    choices: poolActions('presets').map((a) => ({ words: a, no: '', name: actionLabel('presets', a), on: act === a })), onpick: (w: string | null) => void put({ action: w }) });
   const refs = $derived(references(show, { preset: p.id }));
   const mName = $derived(presetMode(p)[0].toUpperCase() + presetMode(p).slice(1));
   const cells = $derived<PopCell[]>([{ k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
@@ -60,14 +64,14 @@
 
 {#snippet kinds()}
   <button type="button" class:on={kind === 'own'} onclick={toOwn}>Own values</button>
-  <button type="button" class:on={kind === 'preset'} onclick={() => others[0] && !src && follow(p, others[0].id)}>From a preset</button>
+  <button type="button" class:on={kind === 'preset'} disabled={!others.length} onclick={() => (picking = true)}>From a preset</button>
   <button type="button" class="phz" class:on={kind === 'phaser'} onclick={toPhaser}>{ph && !src ? 'Phaser' : 'New phaser'}</button>
 {/snippet}
 {#snippet pool()}
   <div class="pl">
     {#each others as x (x.id)}
       {@const q = presetPicture(show, x)}
-      <button type="button" class="pt" class:on={src?.id === x.id} onclick={() => follow(p, x.id)}>
+      <button type="button" class="pt" class:on={src?.id === x.id} onclick={() => follow(x)}>
         <span class="n">{presetNumber(x)}</span>{#if q}<span class="pp"><PresetPicture pic={q} uid="pe{x.id}" fill /></span>{/if}<span class="l">{x.name}</span></button>
     {/each}
     {#each Array(120) as _}<span class="pt e"></span>{/each}
@@ -85,7 +89,7 @@
         {:else if kind === 'own'}<PresetValues {p} put={(f) => void put(f)} />{:else}{@render pool()}{/if}
       </section>{/if}
       {#if !slim || part === 'matricks'}<section>
-        <div class="grow">{#key kind === 'phaser'}<MatricksWindow {source} title={slim ? '' : 'MAtricks'} plain={kind === 'phaser' || slim} />{/key}</div>
+        <div class="grow">{#key kind === 'phaser'}<MatricksWindow {source} turns={false} title={slim ? '' : 'MAtricks'} plain={kind === 'phaser' || slim} />{/key}</div>
       </section>{/if}
     </div>
   </div>

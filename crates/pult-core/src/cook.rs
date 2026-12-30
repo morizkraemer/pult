@@ -245,7 +245,10 @@ fn keys_on<'a>(
 /// on stage; returns why it is still out of date (empty = it matches).
 fn refresh_line(show: &Show, line: &mut CueLine, fresh: Option<&Cooked>) -> BTreeSet<StaleReason> {
     let mut why = BTreeSet::new();
-    let matricks = line.line_matricks(show).map(|m| m.matricks);
+    let matricks = line
+        .line_matricks(show)
+        .map(|m| m.matricks)
+        .or_else(|| line.preset_matricks(show));
     let (Some(fresh), Some(old)) = (fresh, line.cooked.as_mut()) else {
         // Never cooked, or no longer a recipe.
         line.cooked = fresh.cloned();

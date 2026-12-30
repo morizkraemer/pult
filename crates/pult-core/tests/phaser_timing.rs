@@ -124,7 +124,7 @@ fn store_writes_individual_timing_into_the_cue() {
     assert_eq!(l.timing[&fid(22)].delay, Some(3.0));
     assert_eq!(l.timing[&fid(1)].fade, Some(1.0));
     assert_eq!(l.timing_of(fid(22), (cue.fade, cue.delay)), (1.0, 3.0));
-    assert!(pult_core::state::cue_duration(cue) >= 4.0);
+    assert!(pult_core::state::cue_duration(&show, cue) >= 4.0);
     // Playing it back ripples in the same way.
     let mut play = EngineState::default();
     play.go(&show, 50, 10.0).unwrap();

@@ -387,7 +387,7 @@ fn resolve_inner(
                 ltp.value(&mut out, k, v, *seq_id, seq, pb, now);
             }
         }
-        let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
+        let elapsed = pb.cue_elapsed(show, seq.cues.get(pb.cue), t);
         if !phasers {
             continue;
         }
@@ -395,7 +395,7 @@ fn resolve_inner(
         // its static values (MA3: a phaser's values are just values).
         ltp.phasers(show, *seq_id, seq, pb, now);
         // First what its cue took over, letting go under its own phasers.
-        let share = seq.cues.get(pb.cue).and_then(|c| pb.manual_share(c));
+        let share = seq.cues.get(pb.cue).and_then(|c| pb.manual_share(show, c));
         let taken = pb.taken.iter().map(|e| {
             let clock = PhaserClock {
                 seq: Some(e.seq),
@@ -576,6 +576,8 @@ fn resolve_inner(
         // A phaser just applied ripples in by the programmer's per-fixture
         // fade and delay (Fade / Delay layers).
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
+        // Its preset's MAtricks give the rest of it.
+        let live = line.live(show);
         let w = |id: FixtureId, _: &Attribute, _: f32, _: f64| match since {
             None => 1.0,
             Some(t0) => {
@@ -584,9 +586,10 @@ fn resolve_inner(
                     .or_else(|| timing.get(&id.main()))
                     .copied()
                     .unwrap_or_default();
+                let of = live.timing_of(id, (0.0, 0.0));
                 progress(
                     (now - t0) as f32,
-                    (own.fade.unwrap_or(0.0), own.delay.unwrap_or(0.0)),
+                    (own.fade.unwrap_or(of.0), own.delay.unwrap_or(of.1)),
                 )
                 .unwrap_or(0.0)
             }
@@ -696,7 +699,9 @@ fn resolve_inner(
 
     // Programmer fades: from the stage value at the change to the target.
     for ((fid, attr), t) in &state.transitions {
-        let k = if t.fade > 0.0 {
+        let k = if now < t.started_at {
+            0.0
+        } else if t.fade > 0.0 {
             ((now - t.started_at) as f32 / t.fade).clamp(0.0, 1.0)
         } else {
             1.0
@@ -1170,8 +1175,8 @@ fn taken_phasers(
     for (s, pb) in playbacks {
         let own = s.id == seq.id;
         let t = pb.time(now);
-        let elapsed = pb.cue_elapsed(s.cues.get(pb.cue), t);
-        let share = s.cues.get(pb.cue).and_then(|c| pb.manual_share(c));
+        let elapsed = pb.cue_elapsed(show, s.cues.get(pb.cue), t);
+        let share = s.cues.get(pb.cue).and_then(|c| pb.manual_share(show, c));
         let running = if own && pb.release.is_none() {
             vec![]
         } else {
@@ -1390,8 +1395,8 @@ fn sequence_output(
         _ => Default::default(),
     };
     let (to, from) = (&*to, &*from);
-    let elapsed = pb.cue_elapsed(Some(cue), now);
-    let share = pb.manual_share(cue);
+    let elapsed = pb.cue_elapsed(show, Some(cue), now);
+    let share = pb.manual_share(show, cue);
     let progress = |(fade, delay): (f32, f32)| -> Option<f32> {
         if let Some(s) = share {
             Some(s)
@@ -1496,7 +1501,7 @@ fn move_in_black(
     let Some(cue) = seq.cues.get(pb.cue) else {
         return;
     };
-    if pb.manual.is_some() || (elapsed as f64) < crate::state::cue_duration(cue) {
+    if pb.manual.is_some() || (elapsed as f64) < crate::state::cue_duration(show, cue) {
         return;
     }
     let next_idx = if pb.cue + 1 < seq.cues.len() {
@@ -1739,7 +1744,7 @@ fn sequence_phaser_lines<'a>(
         _ => vec![],
     };
     let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
-    let share = pb.manual_share(cue);
+    let share = pb.manual_share(show, cue);
     let out_weight = match share {
         Some(s) => LineWeight::Fixed(1.0 - s),
         None => LineWeight::Out {

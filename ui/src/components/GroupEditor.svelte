@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Group editor (Edit Group n), branch only. Left: what is in the
+  // Group editor (Edit Group n). Left: what is in the
   // group, as a list or as its selection grid, which fans and phasers follow
   // (a plain group is one row). Right: every fixture; a tap
   // adds it or takes it out. The programmer and the selection stay untouched.

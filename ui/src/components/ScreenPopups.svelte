@@ -23,7 +23,7 @@
   import Help from './Help.svelte';
   import SequenceEditor from './SequenceEditor.svelte';
   import SettingTiles from './SettingTiles.svelte';
-  import { references, refSpec, refText } from '../lib/editorMock';
+  import { references, refSpec, refText } from '../lib/references';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
   import { latest } from '../lib/frame';
   import { calc } from '../lib/calc.svelte';

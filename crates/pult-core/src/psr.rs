@@ -280,6 +280,7 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
                         id: theirs.id,
                         number: theirs.number,
                         lock: theirs.lock,
+                        follows: theirs.follows,
                         ..p.clone()
                     } == *theirs
                 })
@@ -471,6 +472,7 @@ pub fn read(
                 PoolObject::Preset(mut pr) => {
                     pr.appearance = maps.appearance(show, pr.appearance);
                     pr.content.shape = maps.shape(show, pr.content.shape);
+                    pr.follows = None; // set below, once all presets are in
                     PoolObject::Preset(pr)
                 }
                 PoolObject::Sequence(mut s) => {
@@ -484,6 +486,20 @@ pub fn read(
                 maps.presets.insert(p.from, id);
             }
             read += 1;
+        }
+    }
+    // A preset read together with the one it follows goes on following it.
+    for (from, to) in &maps.presets {
+        let first = src.preset(*from).and_then(|p| p.follows);
+        let Some(first) = first.and_then(|f| maps.presets.get(&f)).copied() else {
+            continue;
+        };
+        let content = show.preset(first).map(|p| p.content.clone());
+        if let Some(p) = show.presets.iter_mut().find(|p| p.id == *to) {
+            // Merged into other values, it has its own now.
+            if content.is_some_and(|c| c.steps == p.content.steps) {
+                p.follows = Some(first);
+            }
         }
     }
     Ok(Report {

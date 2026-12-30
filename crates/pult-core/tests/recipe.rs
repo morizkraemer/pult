@@ -24,7 +24,7 @@ fn line_matricks_fan_delay_over_the_group() {
     assert_eq!([d(11), d(12), d(13), d(14)], [0.0, 1.0, 2.0, 3.0]);
     // Fade untouched: the cue's.
     assert_eq!(live.timing_of(fid(12), (1.0, 0.0)).0, 1.0);
-    assert_eq!(l.duration((1.0, 0.0)), 4.0);
+    assert_eq!(l.duration(&show, (1.0, 0.0)), 4.0);
 }
 
 #[test]

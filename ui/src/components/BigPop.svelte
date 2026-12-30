@@ -15,6 +15,8 @@
   import { movable } from '../lib/movable';
   import { ui } from '../lib/ui.svelte';
   import { engine } from '../lib/engine.svelte';
+  import { onMount } from 'svelte';
+  import { recook } from '../lib/recook.svelte';
   import { appearanceSpec } from '../lib/pickSpecs';
   import PickDropdown from './PickDropdown.svelte';
   import Look from './Look.svelte';
@@ -34,6 +36,7 @@
     if (size === 'side' && !small) return `${side}:${side === 'left' ? g.left + mx : innerWidth - g.right + mx}px;top:${g.top + my}px;width:${Math.min(560, g.width * 0.45)}px;max-height:${g.height - 2 * my}px`;
     return `left:${g.left + mx}px;top:${g.top + my}px;width:${g.width - 2 * mx}px;${size === 'full' ? 'height' : 'max-height'}:${g.height - 2 * my}px`;
   });
+  onMount(() => (size === 'full' ? recook.hold() : undefined));
   let naming = $state(false);
   let list = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
@@ -94,7 +97,7 @@
   .side > .bd > :global(*), .fit > .bd > :global(*) { flex: none; }
   .small .ti { min-width: 0; max-width: none; flex: 1; } .small .hd { height: auto; flex-wrap: wrap; } .small .hd > * { height: 56px; } .small .hd > .fill { min-width: 0; } .brk { flex-basis: 100%; height: 0 !important; margin-top: -2px; }
   .side .ti { min-width: 0; flex: 1; max-width: none; } .side .fill { display: none; } .side .hc { width: 74px; padding: 9px 10px; } .side .hc.x { width: 54px; padding: 0; } .side .nm { font-size: 18px; }
-  /* Editors that still bring their own pop-up box and title bar (mock-up). */
+  /* Editors that still bring their own pop-up box and title bar. */
   .bd :global(.pop) { position: static; transform: none; width: 100%; height: 100%; max-height: none; border: 0; box-shadow: none; background: none; }
   .bd :global(.pop > .ph), .bd :global(.ec > .top) { display: none; }
 </style>

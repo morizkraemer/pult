@@ -12,6 +12,20 @@ Names go in quotes, or without quotes at the end of a Label command.
 - An object with a dot is pool.number or page.slot: `Preset 4.2`, `Executor 2.5`.
 - Tapping a pool tile, executor, view button or cue row types that object.
 
+## Completion
+
+While you type, a list above the command line offers keywords and stored objects:
+`Gr` offers Group, `Group ba` offers the groups with that in their name.
+
+- **Tab** or a tap takes the marked entry; the arrow keys move the mark.
+- **Enter** always runs exactly what is typed.
+- **Escape** clears the line.
+
+Up and Down go through the history while no list is open. The macro editor
+completes its lines the same way; there Escape only closes the list.
+
+> **Not yet:** layout, page, master and shape numbers, options and property names.
+
 ## Objects
 
 | Keyword | Short | Example |
@@ -47,7 +61,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Copy | `Co`, `Cop` | Copy | `Copy Cue 2 At 7`, `Copy Cue 1 Thru 4 At 11`, `Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1`, `Copy Sequence 1 At 5`, `Copy Preset 4.2 At 4.9`, `Copy Group 1 + 3 At 10`, `Copy Group 1 At 8`, `Copy Executor 1.5 At 1.8`, `Copy Page 1 At 3`, `Copy Layout 2 At 4`, `Copy Layout 1.3 Thru 1.8 At Layout 2` (elements), `Copy Appearance 1 At 6` |
 | Move | `Mo`, `Mov` | Move (objects in the way shift one on) | `Move Cue 2 At 2.5`, `Move Cue 1 Thru At 2`, `Move Sequence 1 Cue 3 At Sequence 2 Cue 1`, `Move Preset 4.2 At 4.9`, `Move Preset 4.1 Thru 4.5 At 4.11`, `Move Executor 1.201 At 1.101`, `Move Macro 1 At 5`, `Move MAtricks 3 At 6` |
 | Lock / Unlock | `Loc`, `Unl` | Protect a view, preset or shape from Delete, Store and Move (MA3 Lock) | `Lock View 2`, `Lock Preset 4.1 Thru 4.6`, `Unlock Shape 2` |
-| Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit View 2` (view settings), `Edit Sequence 2` (sequence settings), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its phaser, or its settings when it has none), `Edit Macro 2`, `Edit Shape 3`, `Edit MAtricks 3` |
+| Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit View 2` (view settings), `Edit Sequence 2` (cues and settings), `Edit Group 3` (its fixtures), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its values, phaser and MAtricks), `Edit Macro 2`, `Edit Shape 3`, `Edit MAtricks 3` |
 | Go | `Go+` | Next cue | `Go`, `Go Executor 1.5`, `Go Sequence 3` |
 | Go- | `GoBack`, `Back` | Previous cue | `Go- Executor 1.5` |
 | Goto | | Jump to a cue | `Goto Cue 5`, `Goto Cue 5 Sequence 2` |

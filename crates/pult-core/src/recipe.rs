@@ -81,13 +81,51 @@ impl CueLine {
         pooled.or(self.matricks).filter(|m| !m.is_off())
     }
 
+    /// The MAtricks its preset plays with, where the line has none itself.
+    pub fn preset_matricks(&self, show: &Show) -> Option<Matricks> {
+        let LineContent::Preset(p) = self.content else {
+            return None;
+        };
+        let m = show.preset(p)?.matricks.filter(|m| !m.is_off())?;
+        self.line_matricks(show).is_none().then_some(m)
+    }
+
+    /// The line with its preset's MAtricks worked out: fade and delay per
+    /// fixture, and a phaser's spread unless the line brings one.
+    fn with_preset_matricks(&self, show: &Show, m: &Matricks) -> CueLine {
+        let mut l = self.clone();
+        let ids = show.line_targets(self);
+        let cells = show.line_cells(self);
+        for (f, p) in ids.iter().zip(&m.places(&cells)) {
+            let (fade, delay) = (m.layer(p, Layer::Fade), m.layer(p, Layer::Delay));
+            if fade.is_none() && delay.is_none() {
+                break;
+            }
+            let e = l.timing.entry(*f).or_default();
+            e.fade = e.fade.or(fade.map(round));
+            e.delay = e.delay.or(delay.map(round));
+        }
+        let own_places = !(l.spread.is_empty() && l.phase.is_empty() && l.speed.is_empty());
+        if let (false, LineContent::Preset(id)) = (own_places, &self.content) {
+            if let Some(p) = show.preset(*id).filter(|p| p.phaser().is_some()) {
+                let at = p.place(&ids, &cells);
+                (l.spread, l.phase, l.speed) = (at.spread, at.phase, at.speed);
+            }
+        }
+        l
+    }
+
     /// The line as it plays now: with line MAtricks, the phaser spread and
     /// fanned fade / delay worked out over the target's current fixtures.
     /// A fixture's own timing (Fade / Delay layer at Store) still wins over
-    /// the fan. Without line MAtricks, the line itself.
+    /// the fan. Without line MAtricks its preset's count; without those too,
+    /// it is the line itself.
     pub fn live(&self, show: &Show) -> Cow<'_, CueLine> {
         let Some(m) = self.line_matricks(show) else {
-            return Cow::Borrowed(self);
+            return match self.preset_matricks(show) {
+                Some(m) => Cow::Owned(self.with_preset_matricks(show, &m)),
+                None => Cow::Borrowed(self),
+            };
         };
         let ids = show.line_targets(self);
         let mut l = self.clone();
