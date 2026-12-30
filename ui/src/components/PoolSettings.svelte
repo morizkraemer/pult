@@ -8,6 +8,7 @@
   import { presetAddress, type Preset } from '../lib/types';
   import { fixedLevels, presetMode } from '../lib/presetSteps';
   import Icon from './Icon.svelte';
+  import PresetEditor from './PresetEditor.svelte';
   import PresetPicture from './PresetPicture.svelte';
   import PickDropdown from './PickDropdown.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
@@ -22,6 +23,7 @@
   const sh = $derived(ui.poolSettings?.pool === 'shape' ? engine.show?.shapes?.find((x) => x.id === ui.poolSettings?.id) : undefined);
   const obj = $derived(p ?? sh);
   const words = $derived(p ? `Preset ${presetAddress(p)}` : `Shape ${sh?.id}`);
+  const look = new URLSearchParams(location.search).get('pe'); // mock-up: which preset editor look
   const close = () => (ui.poolSettings = null);
   // Values: its own, or another preset's (it follows that preset).
   const src = $derived(p ? followed(engine.show, p) : undefined);
@@ -53,7 +55,9 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#if obj}
+{#if p && look}
+  {#key p.id}<PresetEditor {p} {look} onClose={close} />{/key}
+{:else if obj}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="veil" onclick={close}></div>
   <div use:movable class="pop" role="dialog" aria-label="{p ? 'Preset' : 'Shape'} settings">
