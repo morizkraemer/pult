@@ -23,7 +23,7 @@
   import Help from './Help.svelte';
   import SequenceEditor from './SequenceEditor.svelte';
   import SettingTiles from './SettingTiles.svelte';
-  import { extra, GROUP_MODES, references, refSpec, refText, setExtra } from '../lib/editorMock';
+  import { references, refSpec, refText } from '../lib/editorMock';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
   import { latest } from '../lib/frame';
   import { calc } from '../lib/calc.svelte';
@@ -44,12 +44,11 @@
   const exCells = $derived<PopCell[]>(ex ? [{ k: 'Fix', v: ex.fixed ? 'On' : 'Off', on: !!ex.fixed, run: () => engine.fire({ cmd: 'edit', op: 'fix_executor', page: ex.page, slot: ex.slot, on: !ex.fixed } as never) },
     { k: 'Executor', v: 'Clear', red: true, run: () => { engine.fire({ cmd: 'edit', op: 'clear_slot', page: ex.page, slot: ex.slot } as never); ui.selectedExecutor = null; } }] : []);
 
-  // Group editor: MA3's Mode and Master, and where the group is used.
+  // Group editor: where the group is used, and how All fixtures shows.
+  let groupList = $state(false);
   function groupCells(id: number): PopCell[] {
-    const x = extra(engine.show, `group${id}`), mode = x.mode ?? 'none', refs = references(engine.show!, { group: id });
-    return [{ k: 'Mode', v: GROUP_MODES.find((m) => m.id === mode)!.name, dd: () => ({ title: 'Group master mode', numbers: false, choices: GROUP_MODES.map((m) => ({ words: m.id, no: '', name: m.name, note: m.note, on: m.id === mode })), onpick: (w) => w && setExtra(`group${id}`, { mode: w }) }) },
-      { k: 'Master', v: mode === 'none' ? 'Off' : `${x.master ?? 100} %`, off: mode === 'none', run: (el) => calc.open({ title: 'Group master', value: x.master ?? 100, min: 0, max: 100, unit: '%', anchor: el.getBoundingClientRect(), apply: (v) => setExtra(`group${id}`, { master: Math.round(v) }) }) },
-      { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }];
+    const refs = references(engine.show!, { group: id });
+    return [{ k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }, { k: 'All fixtures', v: groupList ? 'List' : 'Tiles', run: () => (groupList = !groupList) }];
   }
 
   // ---- Window settings
@@ -167,7 +166,7 @@
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'group'}
   {@const go = engine.show?.groups.find((x) => x.id === p.id)}
-  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} cells={go ? groupCells(go.id) : []} onClose={close}><GroupEditor id={p.id} /></BigPop>
+  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} cells={go ? groupCells(go.id) : []} onClose={close}><GroupEditor id={p.id} rows={groupList} /></BigPop>
 {:else if p?.kind === 'matricks-edit'}
   {@const mo = matricks.pool.find((x) => x.id === p.id)}
   <BigPop no="MAtricks {p.id}" name={mo?.name || `MAtricks ${p.id}`} color="#6a5a2c" words="MAtricks {p.id}" look={mo?.appearance ?? null} onClose={close}><div class="mxe">{#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}</div></BigPop>

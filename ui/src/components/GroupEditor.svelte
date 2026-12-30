@@ -9,7 +9,7 @@
   import type { Cell3 } from '../lib/gridTools';
   import GroupGrid from './GroupGrid.svelte';
 
-  let { id }: { id: number } = $props();
+  let { id, rows }: { id: number; /** All fixtures as a list instead of tiles (a key in the pop-up's title row). */ rows: boolean } = $props();
   const show = $derived(engine.show);
   const g = $derived(show?.groups.find((x) => x.id === id));
   const nameOf = (f: FixtureId) => show?.fixtures.find((x) => x.id === mainOf(f))?.name ?? '';
@@ -18,7 +18,6 @@
   const slim = innerWidth < 860;
   let part = $state<'in' | 'all'>('in');
 
-  let rows = $state(false); // right: tiles or a list
   const cells = $derived<Cell3[]>((g?.fixtures ?? []).map((f, i) => { const c = g?.grid?.[i]; return [f, c?.[0] ?? i, c?.[1] ?? 0, c?.[2] ?? 0]; }));
   function putGrid(c: Cell3[]) { const at = new Map(c.map((x) => [x[0], x])); send({ grid: g!.fixtures.map((f) => { const x = at.get(f)!; return (x[3] ? [x[1], x[2], x[3]] : [x[1], x[2]]) as Cell; }) }); }
   const send = (f: Partial<Group>) => void engine.send({ cmd: 'edit', op: 'put_group', group: { ...$state.snapshot(g), ...f } } as never).catch((e: Error) => (ui.echo = { text: e.message, error: true }));
@@ -41,12 +40,10 @@
     {#if slim}<div class="keys two"><button type="button" class:on={part === 'in'} onclick={() => (part = 'in')}>In the group · {g.fixtures.length}</button><button type="button" class:on={part === 'all'} onclick={() => (part = 'all')}>All fixtures</button></div>{/if}
     <div class="body" class:slim>
       {#if !slim || part === 'in'}<section>
-        {#if !slim}<h3>In the group<span>{g.fixtures.length}</span></h3>{/if}
-        <GroupGrid {cells} name={nameOf} set={putGrid} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
+        <GroupGrid title={slim ? undefined : 'In the group'} {cells} name={nameOf} set={putGrid} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
       </section>{/if}
-      {#if !slim || part === 'all'}<section >
+      {#if !slim || part === 'all'}<section>
         {#if !slim}<h3>All fixtures</h3>{/if}
-        <div class="keys two"><button type="button" class:on={!rows} onclick={() => (rows = false)}>Tiles</button><button type="button" class:on={rows} onclick={() => (rows = true)}>List</button></div>
         <div class="scroll">
           {#each types as { t, list } (t.id)}
             <div class="ty"><span>{t.name}</span><button type="button" onclick={() => all(list)}>All {list.length}</button></div>
@@ -66,8 +63,7 @@
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
   .body.slim { grid-template-columns: 1fr; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #0b0b0b; }
-  h3 { margin: 0; flex: none; height: 36px; display: flex; align-items: center; padding: 0 14px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; font-weight: 700; color: #fff; }
-  h3 span { margin-left: auto; color: var(--sel); }
+  h3 { margin: 0; flex: none; height: 40px; display: flex; align-items: center; padding: 0 14px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; font-weight: 700; color: #fff; }
   .keys { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
   .keys.two { grid-template-columns: 1fr 1fr; }
   .keys button { height: 48px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; border-radius: 0; }

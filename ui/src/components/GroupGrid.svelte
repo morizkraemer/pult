@@ -5,7 +5,7 @@
   import type { FixtureId } from '../lib/types';
   import SelGridTools from './SelGridTools.svelte';
 
-  let { cells, name, set, remove }: { remove: (f: FixtureId[]) => void; cells: Cell3[]; name: (f: FixtureId) => string; set: (c: Cell3[]) => void } = $props();
+  let { cells, name, set, remove, title }: { /** Left out on narrow screens, where the tab says it. */ title?: string; remove: (f: FixtureId[]) => void; cells: Cell3[]; name: (f: FixtureId) => string; set: (c: Cell3[]) => void } = $props();
   let picked = $state<ReadonlySet<FixtureId>>(new Set());
   let W = $state(600), H = $state(400);
   let halves: Halved[] = [];
@@ -27,9 +27,9 @@
   }
 </script>
 
-<div class="tools"><SelGridTools cols={W < 480 ? 6 : 9} any={cells.length > 0} {idle} onrun={tool} /></div>
-<div class="keys"><button type="button" disabled={!cells.length} onclick={() => (picked = picked.size === cells.length ? new Set() : new Set(cells.map((c) => c[0])))}>{picked.size && picked.size === cells.length ? 'Pick none' : 'Pick all'}</button>
+<div class="hd">{#if title}<b>{title}</b><span>{cells.length}</span>{/if}<i></i><button type="button" disabled={!cells.length} onclick={() => (picked = picked.size === cells.length ? new Set() : new Set(cells.map((c) => c[0])))}>{picked.size && picked.size === cells.length ? 'Pick none' : 'Pick all'}</button>
   <button type="button" class="red" disabled={!picked.size} onclick={() => { remove([...picked]); picked = new Set(); }}>Take out{picked.size ? ` ${picked.size}` : ''}</button></div>
+<div class="tools"><SelGridTools cols={W < 480 ? 6 : 9} any={cells.length > 0} {idle} onrun={tool} /></div>
 <div class="plan" bind:clientWidth={W} bind:clientHeight={H} style="--w:{cw}px;--h:{ch}px">
   <div class="in" style="width:{nx * cw}px;height:{ny * ch}px">
     {#each cells as [f, x, y] (f)}
@@ -42,8 +42,8 @@
 
 <style>
   .tools { flex: none; display: flex; padding: 6px 0 6px 6px; background: #161616; }
-  .keys { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-  .keys button { height: 44px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; } .keys .red { color: #f0a49a; } .keys button:disabled { color: #6a6a6a; }
+  .hd { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; color: #fff; } .hd b { padding: 0 10px 0 14px; } .hd span { color: var(--sel); font-weight: 700; } .hd i { flex: 1; }
+  .hd button { align-self: stretch; min-width: 92px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; } .hd .red { color: #f0a49a; } .hd button:disabled { color: #6a6a6a; }
   .plan { flex: 1; min-height: 0; overflow: auto; background: #0b0b0b; }
   .in { position: relative; background: linear-gradient(90deg, #262626 1px, transparent 1px) 0 0 / var(--w) var(--h), linear-gradient(#262626 1px, transparent 1px) 0 0 / var(--w) var(--h); }
   .b { overflow: hidden; position: absolute; width: calc(var(--w) - 2px); height: calc(var(--h) - 2px); margin: 1px 0 0 1px; border: 0; border-radius: 0; background: #363636; color: var(--bright); font: inherit; text-align: left; padding: 5px 6px;
