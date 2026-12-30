@@ -1,5 +1,5 @@
 <script lang="ts">
-  // MA3 Menu > Backup: save the show, Oops, load another show or an older version.
+  // MA3 Menu > Backup: save the show, load another show or an older version.
   // Download / Upload move show files between pultd and this device (MA3: Save/Load to USB).
   // Tap a show to pick it (its latest version); the arrow opens its older versions.
   // Load, Download and Import parts act on the pick.
@@ -81,7 +81,6 @@
     await refresh();
   }
   const save = () => act(async () => { const v = await engine.send({ cmd: 'save_show' }); return `Saved as ${vname(v.version)}`; });
-  const oops = () => act(async () => { await engine.send({ cmd: 'oops' }); return 'Undid the last show change'; });
   function saveFile(name: string, text: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -148,7 +147,7 @@
       <div class="state" class:err={msg?.error} class:ok={msg && !msg.error}>{#if msg}{msg.text}{:else if !loaded}Never saved{:else}{vname(loaded)}{#if dirty}<b>Unsaved changes</b>{:else}<i>All saved</i>{/if}{/if}</div>
       <div class="has">{#each [['Fixtures', show?.fixtures.length], ['Groups', show?.groups.length], ['Presets', show?.presets.length], ['Sequences', show?.sequences.length], ['Executors', show?.executors.length]] as [n, v] (n)}<span><b>{v}</b> {n}</span>{/each}</div>
     </div>
-    <div class="keys">{@render key('save', 'Save', save, false, 'save')}{@render key('undo', 'Oops', oops)}</div>
+    <div class="keys">{@render key('save', 'Save', save, false, 'save')}</div>
     <div class="list" use:scrollbar>
       {#each shows as s (s.slug)}
         <div class="sh">

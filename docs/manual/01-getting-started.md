@@ -133,8 +133,6 @@ the engine dot for Network.
 
 - **Save** writes a new version of the show (`shows/<name>/<name>.v0007.json`).
   Versions are never overwritten.
-- **Oops** undoes the last show change (also the **Oops** key and `Oops`).
-  Views, layouts and window settings are left as they are.
 - **New show** opens the New Show pop-up: a name, and what to keep. As on MA3,
   show data (patch, groups, presets, cues) is cleared by default; you can keep
   the patch, views, local settings, controller mappings and DMX protocol
@@ -161,6 +159,9 @@ the engine dot for Network.
   taken Fixture ID moves to the next free one (what the other show stored for
   it follows), and a DMX address that is taken here lands unpatched. Views,
   macros and layouts are not read.
+
+**Oops** (the key in Keys, or typed `Oops`) undoes the last show change. Views,
+layouts and window settings are left as they are.
 
 **Autosave:** every change is written to `shows/autosave.json` within a second.
 After a crash or restart Pult comes back exactly where it was, including what
