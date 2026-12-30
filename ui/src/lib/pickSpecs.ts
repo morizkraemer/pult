@@ -30,3 +30,13 @@ export function appearanceSpec(show: Show | null | undefined, title: string, val
     onpick: (w) => set(w == null ? null : Number(w)),
   };
 }
+
+/** Exclusive groups 1-16 (Pult) with the other sequences in each; 0 = none. */
+export function exclusiveSpec(show: Show | null | undefined, seq: { id: number; exclusive_group?: number | null } | null | undefined, set: (n: number) => void): PickSpec {
+  return { title: 'Exclusive group', none: true, noneOn: !seq?.exclusive_group,
+    choices: Array.from({ length: 16 }, (_, i) => i + 1).map((n) => {
+      const m = (show?.sequences ?? []).filter((x) => x.exclusive_group === n && x.id !== seq?.id);
+      return { words: String(n), no: String(n), name: m.length ? m.map((x) => x.name || `Seq ${x.id}`).join(', ') : 'empty', on: seq?.exclusive_group === n };
+    }),
+    onpick: (w) => set(w == null ? 0 : Number(w)) };
+}

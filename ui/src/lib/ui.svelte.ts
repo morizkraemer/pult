@@ -219,7 +219,7 @@ class Ui {
         // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
         // where placed, follows it. Edit mode: changes go straight into the preset.
         phaserEdit.choose({ preset: p.editPhaser }, true);
-        screens.popup = { kind: 'phaser' };
+        this.poolSettings = { pool: 'preset', id: p.editPhaser };
       }
       this.echo = { text: this.note ? `${text}: ${this.note}` : text, error: false };
       this.note = undefined;

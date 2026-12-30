@@ -10,13 +10,14 @@
   import type { Priority, Sequence } from '../lib/types';
   import Look from './Look.svelte';
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
-  import { appearanceSpec, speedMasterSpec } from '../lib/pickSpecs';
+  import { appearanceSpec, exclusiveSpec, speedMasterSpec } from '../lib/pickSpecs';
   import { holdAction } from '../lib/swipey.svelte';
   import { findLook } from '../lib/appearance';
   import Icon from './Icon.svelte';
 
   // cols: 4 in the pop-up and wide Executor settings, 2 when narrow.
-  let { id, cols = 4 }: { id: number; cols?: number } = $props();
+  // bare: in the pop-up frame, which has the name and appearance in its title row.
+  let { id, cols = 4, bare = false }: { id: number; cols?: number; bare?: boolean } = $props();
   const span = (n: number) => Math.min(n, cols);
 
   const seq = $derived(engine.show?.sequences.find((s) => s.id === id) ?? null);
@@ -34,7 +35,6 @@
 
   let naming = $state(false);
   // Exclusive groups 1-16 (Pult): a Go on one sequence turns the others in its group off.
-  const XG = Array.from({ length: 16 }, (_, i) => i + 1);
   const members = (n: number) => (engine.show?.sequences ?? []).filter((x) => x.exclusive_group === n && x.id !== id);
   const xgText = $derived(!seq?.exclusive_group ? 'None' : `Group ${seq.exclusive_group}${members(seq.exclusive_group).length ? ` · with ${members(seq.exclusive_group).map((x) => x.name || `Seq ${x.id}`).join(', ')}` : ''}`);
   const look = $derived(findLook(engine.show, seq?.appearance));
@@ -54,9 +54,7 @@
   const optSpec = (title: string, opts: { id: string; label: string }[], cur: string, set: (id: string) => void): PickSpec =>
     ({ title, numbers: false, choices: opts.map((o) => ({ words: o.id, no: '', name: o.label, on: o.id === cur })), onpick: (w) => w != null && set(w) });
   const lookTile = (): PickSpec => appearanceSpec(engine.show, 'Appearance', seq?.appearance, 'None', setLook);
-  const exclSpec = (): PickSpec => ({ title: 'Exclusive group', none: true, noneOn: !seq?.exclusive_group,
-    choices: XG.map((n) => { const m = members(n); return { words: String(n), no: String(n), name: m.length ? m.map((x) => x.name || `Seq ${x.id}`).join(', ') : 'empty', on: seq?.exclusive_group === n }; }),
-    onpick: (w) => upd({ exclusive_group: w == null ? 0 : Number(w) }) });
+  const exclSpec = () => exclusiveSpec(engine.show, seq, (n) => upd({ exclusive_group: n }));
   const groups = $derived<{ name: string; span: number; tiles: Tile[] }[]>(seq ? [
     { name: 'Playback', span: 4, tiles: [
       { k: 'Tracking', on: seq.tracking, tap: () => upd({ tracking: !seq.tracking }) },
@@ -93,7 +91,7 @@
     <div class="dim pad">No sequence {id}.</div>
   {:else}
     <div class="sgrid" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
-      <div class="grp" style="grid-column:span {span(4)}"><div class="sh">Sequence</div>
+      {#if !bare}<div class="grp" style="grid-column:span {span(4)}"><div class="sh">Sequence</div>
         <div class="tiles" style="grid-template-columns:repeat({span(4)},minmax(0,1fr))">
           {#if naming}
             <label class="st val wide sel"><span class="big">Name</span>
@@ -109,7 +107,7 @@
           <button type="button" class="st val" class:sel={list?.spec.title === 'Exclusive group'} onclick={(e) => openList(e.currentTarget, exclSpec())} use:holdAction={() => holdAt && (list = { spec: exclSpec(), at: holdAt })}
             onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch"><Icon n="right" /></span></button>
         </div>
-      </div>
+      </div>{/if}
       {#each groups as g (g.name)}
         <div class="grp" style="grid-column:span {span(g.span)}"><div class="sh">{g.name}</div>
           <div class="tiles" style="grid-template-columns:repeat({span(g.span)},minmax(0,1fr))">

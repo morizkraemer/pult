@@ -27,10 +27,20 @@
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
+  import { exclusiveSpec } from '../lib/pickSpecs';
+  import BigPop, { type PopCell } from './BigPop.svelte';
+  import { matricks } from '../lib/matricksState.svelte';
+  import { phaserEdit } from '../lib/phaserEdit.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
   let veilDown = false;
+  // Pop-ups in the shared frame (BigPop), which brings its own shade.
+  const framed = $derived(!!p && ['settings', 'executor', 'phaser', 'sequence', 'macro', 'matricks-edit'].includes(p.kind));
+  const ex = $derived(engine.show?.executors.find((x) => x.id === ui.selectedExecutor));
+  const exSeq = $derived(ex && typeof ex.assignment === 'object' && 'sequence' in ex.assignment ? engine.show?.sequences.find((q) => q.id === (ex.assignment as { sequence: number }).sequence) : undefined);
+  const exCells = $derived<PopCell[]>(ex ? [{ k: 'Fix', v: ex.fixed ? 'On' : 'Off', on: !!ex.fixed, run: () => engine.fire({ cmd: 'edit', op: 'fix_executor', page: ex.page, slot: ex.slot, on: !ex.fixed } as never) },
+    { k: 'Executor', v: 'Clear', red: true, run: () => { engine.fire({ cmd: 'edit', op: 'clear_slot', page: ex.page, slot: ex.slot } as never); ui.selectedExecutor = null; } }] : []);
 
   // ---- Window settings
   const slide = latest((s: { id: string; set: WindowSettings }) => screens.setWindowSettings(s.id, s.set));
@@ -90,7 +100,7 @@
   }
 </script>
 
-{#if p}
+{#if p && !framed}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <!-- Close only on a press that started on the veil. Window settings open on
        the pool title's pointerup; on touch the browser's click comes after it and
@@ -103,12 +113,8 @@
 {:else if p?.kind === 'settings' && win}
   {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
   <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
-  <div use:movable class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
-    <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
-      {#if rights.canProgram}<button type="button" class="btn" class:on={saving} aria-expanded={saving} title="Save these settings under a name" onclick={() => (saving = !saving)}>Save</button>{/if}
-      <button type="button" class="btn" disabled={!saved.length} title={saved.length ? 'Load saved settings into this window' : 'Nothing saved for this kind of window yet'} onclick={(e) => (loadAt = e.currentTarget.getBoundingClientRect())}>Load</button>
-      <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
-      <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
+  <BigPop size="side" side={beside !== null && beside <= 0 ? 'left' : 'right'} no="Window settings" name={def?.title?.(win, engine.show) ?? def?.name ?? win.type} color={def?.color} onClose={close}
+    cells={[...(rights.canProgram ? [{ k: 'Settings', v: 'Save', on: saving, run: () => (saving = !saving) }] : []), { k: 'Settings ', v: 'Load', off: !saved.length, run: (el: Element) => (loadAt = el.getBoundingClientRect()) }, { k: 'Window', v: 'Delete', red: true, run: () => screens.deleteWindow(win.id) }]}>
     {#if saving}<SavedSettings list={saved} current={win.settings ?? {}} start={loaded?.name}
       onsave={(n, s) => screens.setSaved(scope, withSaved(saved, n, s))} ondelete={(n) => screens.setSaved(scope, withoutSaved(saved, n))} onclose={() => (saving = false)} />{/if}
     {#if loadAt}<PickDropdown at={loadAt} onclose={() => (loadAt = null)}
@@ -143,16 +149,11 @@
     {/each}
     {#if !sections.some((x) => x.name === 'Window')}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
-  </div>
+  </BigPop>
 {:else if p?.kind === 'executor'}
-  <div use:movable={'.ec > .top'} class="pop ex" role="dialog" aria-label="Executor settings">
-    <ExecutorConfig onClose={close} />
-  </div>
+  <BigPop no={ex ? `Executor ${ex.page}.${ex.slot}` : 'Executor settings'} name={exSeq?.name ?? (ex ? 'Settings' : 'Tap an executor')} color={exSeq ? '#1f6464' : undefined} cells={exCells} onClose={close}><ExecutorConfig onClose={close} /></BigPop>
 {:else if p?.kind === 'phaser'}
-  <div use:movable class="pop big" role="dialog" aria-label="Phaser editor">
-    <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
-    <div class="body" use:scrollbar><PhaserEditor settings={{ pool: false }} /></div>
-  </div>
+  <BigPop no="Phaser editor" name={phaserEdit.phaser?.name || 'Programmer'} color="#55407a" onClose={close}><PhaserEditor settings={{ pool: false }} /></BigPop>
 {:else if p?.kind === 'matricks'}
   <div use:movable class="pop mx" role="dialog" aria-label="MAtricks">
     <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
@@ -165,10 +166,7 @@
   </div>
 {:else if p?.kind === 'sequence'}
   {@const q = engine.show?.sequences.find((x) => x.id === p.id)}
-  <div use:movable class="pop sq" role="dialog" aria-label="Sequence settings">
-    <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
-    <div class="body"><SequenceSettings id={p.id} /></div>
-  </div>
+  <BigPop size="fit" no="Sequence {p.id}" name={q?.name || `Sequence ${p.id}`} color="#1f6464" words="Sequence {p.id}" look={q?.appearance ?? null} cells={[{ k: 'Exclusive group', v: q?.exclusive_group ? `Group ${q.exclusive_group}` : 'None', dd: () => exclusiveSpec(engine.show, q, (n) => engine.fire({ cmd: 'edit', op: 'update_sequence', id: p.id, exclusive_group: n } as never)) }]} onClose={close}><SequenceSettings id={p.id} bare /></BigPop>
 {:else if p?.kind === 'pages'}
   <div use:movable class="pop pg" role="dialog" aria-label="Pages">
     <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
@@ -182,11 +180,12 @@
     <div class="body"><ColorPicker mode={picker.popupMode} /></div>
   </div>
 {:else if p?.kind === 'macro'}
-  <MacroEditor id={p.id} />
+  <BigPop no="Macro {p.id}" name={ui.macros.find((m) => m.id === p.id)?.name ?? ''} color="#7a3560" words="Macro {p.id}" look={ui.macros.find((m) => m.id === p.id)?.appearance ?? null} onClose={close}><MacroEditor id={p.id} /></BigPop>
 {:else if p?.kind === 'appearance'}
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'matricks-edit'}
-  {#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}
+  {@const mo = matricks.pool.find((x) => x.id === p.id)}
+  <BigPop no="MAtricks {p.id}" name={mo?.name || `MAtricks ${p.id}`} color="#6a5a2c" words="MAtricks {p.id}" look={mo?.appearance ?? null} onClose={close}><div class="mxe">{#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}</div></BigPop>
 {:else if p?.kind === 'store'}
   <form use:movable class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
     <div class="ph">Store view<span style="flex:1"></span>
@@ -220,22 +219,17 @@
 {/if}
 
 <style>
+  .mxe { flex: 1; min-height: 0; }
+  .mxe :global(.top) { display: none; }
   .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  .pop.right { left: auto; right: 1%; transform: none; }
-  .pop.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
-  /* One fixed size: opening a key list or a master grid never resizes it. */
-  .pop.ex { width: min(820px, 96vw); height: min(560px, 88vh); max-height: none; overflow: hidden; }
-  .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
-  .pop.big .body { flex: 1; min-height: 0; }
   .pop.cpk { width: min(760px, 94vw); height: min(440px, 72vh); max-height: none; overflow: hidden; }
   .pop.cpk .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .cpm { display: flex; gap: 2px; margin-left: 12px; }
   .cpm .tile { padding: 0 10px; height: 24px; min-height: 0; font-size: 12px; }
   .pop.mx { width: min(560px, 94vw); height: min(560px, 80vh); max-height: none; overflow: hidden; }
-  .pop.sq { width: min(620px, 94vw); }
   .pop.pg { width: min(760px, 94vw); height: min(420px, 70vh); max-height: none; overflow: hidden; }
   .pop.pg .body { flex: 1; min-height: 0; }
   .pop.hlp { width: min(1000px, 96vw); height: min(680px, 82vh); max-height: none; overflow: hidden; }
