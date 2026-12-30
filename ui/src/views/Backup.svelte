@@ -23,13 +23,11 @@
   /** The show whose versions are open (one at a time, none at first). */
   let open = $state<string | null>(null);
   let versions = $state<Version[]>([]);
-  /** The picked show (null = the loaded one) and version (null = its latest; for the loaded show, as it is now). */
+  /** The picked show (none at first) and version (null = its latest; for the loaded show, as it is now). */
   let pick = $state<string | null>(null);
   let pickV = $state<number | null>(null);
-  const cur = $derived(pick ?? show?.name ?? '');
-  const mine = $derived(cur === show?.name);
   /** The loaded show with its unsaved changes, not a saved file. */
-  const now = $derived(mine && pickV === null);
+  const now = $derived(pick === show?.name && pickV === null);
   let sure = $state(false);
   /** The version Save writes: always the loaded show's next one, whatever is picked. */
   const next = $derived((shows.find((s) => s.name === show?.name)?.latest ?? 0) + 1);
@@ -60,7 +58,7 @@
     list();
   }
   function choose(name: string, version: number | null) {
-    pick = name === show?.name ? null : name;
+    pick = name;
     pickV = version;
     sure = false;
     msg = null;
@@ -69,7 +67,8 @@
   function load() {
     if (dirty && !sure) { sure = true; return; }
     sure = false;
-    const name = cur, version = pickV;
+    const name = pick, version = pickV;
+    if (name === null) return;
     act(async () => {
       await engine.send(version === null ? { cmd: 'load_show', name } : { cmd: 'load_show', name, version });
       pick = null; pickV = null;
@@ -82,7 +81,7 @@
     catch (e) { msg = { text: (e as Error).message, error: true }; }
     await refresh();
   }
-  const save = () => act(async () => { const v = await engine.send({ cmd: 'save_show' }); return `Saved as ${vname(v.version)}`; });
+  const save = () => act(async () => { await engine.send({ cmd: 'save_show' }); return ''; });
   function saveFile(name: string, text: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a');
@@ -93,7 +92,7 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const read = () => engine.send(pickV === null ? { cmd: 'read_show', name: cur } : { cmd: 'read_show', name: cur, version: pickV });
+  const read = () => engine.send(pickV === null ? { cmd: 'read_show', name: pick } : { cmd: 'read_show', name: pick, version: pickV });
   const download = () => act(async () => {
     if (now) {
       if (!show) return '';
@@ -101,13 +100,13 @@
       return `Downloaded ${show.name}${dirty ? ' with unsaved changes' : ''}`;
     }
     const r = await read();
-    saveFile(`${slugOf(cur)}.${vname(r.version)}.json`, r.file);
-    return `Downloaded ${cur} ${vname(r.version)}`;
+    saveFile(`${slugOf(pick ?? '')}.${vname(r.version)}.json`, r.file);
+    return `Downloaded ${pick} ${vname(r.version)}`;
   });
   // Partial show read (MA3 Show Creator > Partial Show Read) from a saved version or a file on this device.
   const parts = () => act(async () => {
     const r = await read();
-    await psrSource.open(r.file, `${cur} ${vname(r.version)}`);
+    await psrSource.open(r.file, `${pick} ${vname(r.version)}`);
     return '';
   });
   function fromFile(f: (text: string, name: string) => Promise<string>) {
@@ -119,9 +118,9 @@
   }
   const upload = fromFile(async (file) => {
     const r = await engine.send({ cmd: 'import_show', file });
-    pick = r.name === show?.name ? null : r.name;
-    pickV = pick ? null : r.version;
-    if (!pick && open !== r.name) unfold(r.name);
+    pick = r.name;
+    pickV = r.name === show?.name ? r.version : null;
+    if (pickV !== null && open !== r.name) unfold(r.name);
     return `Uploaded ${r.name} as ${vname(r.version)}. Load puts it on stage.`;
   });
   const partsFile = fromFile(async (text, name) => { await psrSource.open(text, name); return ''; });
@@ -134,7 +133,7 @@
   <button type="button" class="k {cls}" disabled={dead} onclick={run}><Icon n={icon} /><span>{label}</span></button>
 {/snippet}
 {#snippet row(name: string, version: number | null, label: string, isLoaded: boolean, at: string)}
-  {@const on = cur === name && pickV === version}
+  {@const on = pick === name && pickV === version}
   <button type="button" class="r" class:on onclick={() => choose(name, version)}>
     <b>{label}</b>
     <span class="tag">{isLoaded ? 'Loaded' : ''}</span>
@@ -144,12 +143,16 @@
 
 <div class="page">
   <div class="mid">
-    <div>
-      <div class="nm">{show?.name}</div>
-      <div class="state" class:err={msg?.error} class:ok={msg && !msg.error}>{#if msg}{msg.text}{:else if !loaded}Never saved{:else}{vname(loaded)}{#if dirty}<b>Unsaved changes</b>{:else}<i>All saved</i>{/if}{/if}</div>
+    <!-- The loaded show, and Save: nothing here depends on the list. -->
+    <section class="now">
+      <div>
+        <div class="nm">{show?.name}</div>
+        <div class="state">{#if !loaded}Never saved{:else}{vname(loaded)}{#if dirty}<b>Unsaved changes</b>{:else}<i>All saved</i>{/if}{/if}</div>
+      </div>
+      <button type="button" class="k save" class:dirty onclick={save}><Icon n="save" /><span>Save as {vname(next)}</span></button>
       <div class="has">{#each [['Fixtures', show?.fixtures.length], ['Groups', show?.groups.length], ['Presets', show?.presets.length], ['Sequences', show?.sequences.length], ['Executors', show?.executors.length]] as [n, v] (n)}<span><b>{v}</b> {n}</span>{/each}</div>
-    </div>
-    <div class="keys">{@render key('save', `Save ${show?.name ?? ''} as ${vname(next)}`, save, false, 'save')}</div>
+    </section>
+    <h3>Shows{#if msg}<span class={msg.error ? 'err' : 'ok'}>{msg.text}</span>{/if}</h3>
     <div class="list" use:scrollbar>
       {#each shows as s (s.slug)}
         <div class="sh">
@@ -161,7 +164,7 @@
         {/if}
       {/each}
     </div>
-    <div class="keys">{@render key('backup', sure ? 'Load without saving' : 'Load', load, now, sure ? 'sure' : '')}{@render key('download', 'Download', download)}{@render key('copy', 'Import parts', parts, now)}</div>
+    <div class="keys">{@render key('backup', sure ? 'Load without saving' : 'Load', load, pick === null || now, sure ? 'sure' : '')}{@render key('download', 'Download', download, pick === null)}{@render key('copy', 'Import parts', parts, pick === null || now)}</div>
     <div class="keys">{@render key('plus', 'New show', () => (newShow = true))}{@render key('upload', 'Upload', () => fileInput.click())}{@render key('copy', 'Parts from file', () => psrInput.click())}</div>
   </div>
 </div>
@@ -177,8 +180,10 @@
   .nm { font-size: 34px; line-height: 1.1; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .state { margin-top: 6px; font-size: 15px; color: #a8a8a8; } .state b, .state i { margin-left: 12px; font-style: normal; font-weight: 600; } .state b { color: var(--sel); }
   .state i, .ok { color: #8fd69a; } .err { color: #f0a49a; }
-  .has { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 12px 0 8px; font-size: 14px; color: #8f8f8f; } .has b { color: #ddd; font-weight: 600; }
-  .list { flex: 0 1 520px; min-height: 0; margin: 8px 0; overflow-y: auto; background: #161616; }
+  .now { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 14px 16px; align-items: center; padding: 18px; background: #1b1b1b; }
+  h3 { flex: none; display: flex; justify-content: space-between; gap: 16px; margin: 24px 0 0; font-size: 15px; font-weight: 600; color: #ddd; } h3 span { font-weight: 500; }
+  .has { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px; color: #8f8f8f; } .has b { color: #ddd; font-weight: 600; }
+  .list { flex: 0 1 470px; min-height: 0; margin: 0; overflow-y: auto; background: #161616; }
   .sh { display: flex; }
   .ar { width: 52px; flex: none; border: 0; border-bottom: 1px solid #232323; border-radius: 0; background: #1e1e1e; color: #a8a8a8; font-size: 15px; padding: 0; }
   .r { flex: 1; min-width: 0; width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-bottom: 1px solid #232323; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: #a8a8a8; }
@@ -190,6 +195,6 @@
   .k { height: 56px; min-width: 0; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 0; background: #232323; color: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.15; }
   .k span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .k:disabled { background: #171717; color: #5c5c5c; }
-  .k.save { background: #4a3e14; color: var(--sel); font-size: 18px; }
+  .k.save { height: 60px; background: #2b2b2b; font-size: 16px; } .k.save.dirty { background: #4a3e14; color: var(--sel); }
   .k.sure { background: var(--sel); color: #111; }
 </style>
