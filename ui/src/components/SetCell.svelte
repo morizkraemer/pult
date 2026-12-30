@@ -1,0 +1,50 @@
+<script lang="ts">
+  // One setting as a cell (the look of SettingTiles): small name, big value.
+  // on/off = the whole cell, a choice = tap opens Pult's Dropdown, a size =
+  // minus and plus beside the value (tap the value for the list), an action = red.
+  // `off` greys it but keeps its place: nothing on a settings page comes or goes.
+  import PickDropdown from './PickDropdown.svelte';
+  import Icon from './Icon.svelte';
+
+  type Opt = { label: string; on: boolean; run: () => void };
+  let { name, value = '', on, toggle, opts, step, run, off = false, dead = false, hint, pos, min = 0 }: {
+    name: string; value?: string; on?: boolean; toggle?: () => void; opts?: Opt[];
+    /** Step size settings through `opts`. */ step?: boolean; run?: () => void;
+    /** Its part is off: grey, still settable. */ off?: boolean; /** Nothing to set right now. */ dead?: boolean; hint?: string;
+    /** Stepping: where the value is in `opts` when the marked one is Auto, and the first real step. */ pos?: number; min?: number } = $props();
+  let at = $state<DOMRect | null>(null);
+  const i = $derived(pos ?? opts?.findIndex((o) => o.on) ?? -1);
+  const open = (e: MouseEvent) => (at = (e.currentTarget as HTMLElement).getBoundingClientRect());
+</script>
+
+{#if toggle}
+  <button type="button" class="st tg" class:on class:off disabled={dead} aria-pressed={on} title={hint} onclick={toggle}><span class="nm">{name}</span><span class="v">{value || (on ? 'On' : 'Off')}</span></button>
+{:else if step && opts}
+  <div class="st sp" class:off class:dead title={hint} role="group" aria-label={name}>
+    <button type="button" class="pm" aria-label="Smaller" disabled={dead || i <= min} onclick={() => opts[i - 1].run()}>−</button>
+    <button type="button" class="mid" disabled={dead} aria-haspopup="listbox" onclick={open}><span class="nm">{name}</span><span class="v">{value}</span></button>
+    <button type="button" class="pm" aria-label="Bigger" disabled={dead || i >= opts.length - 1} onclick={() => opts[i + 1].run()}>+</button>
+  </div>
+{:else if run}
+  <button type="button" class="st red" class:off disabled={dead} title={hint} onclick={run}><span class="nm">{name}</span><span class="v">{value}</span></button>
+{:else}
+  <button type="button" class="st" class:off disabled={dead} title={hint} aria-haspopup="listbox" onclick={open}><span class="nm">{name}</span><span class="v">{value}</span><span class="ch"><Icon n="right" /></span></button>
+{/if}
+{#if at && opts}<PickDropdown {at} spec={{ title: name, numbers: false, choices: opts.map((o, n) => ({ words: String(n), no: '', name: o.label, on: o.on })), onpick: (w) => w != null && opts[Number(w)].run() }} onclose={() => (at = null)} />{/if}
+
+<style>
+  .st { position: relative; min-width: 0; min-height: 64px; height: 100%; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 12.5px; text-align: left; }
+  .nm { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v { max-width: 100%; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch { position: absolute; right: 12px; bottom: 50%; transform: translateY(50%); color: var(--dim); font-size: 14px; }
+  .st:has(.ch) { padding-right: 32px; }
+  .tg .v { color: #8a8a8a; } .tg.on .v { color: #8fd69a; } .tg.on { background: #1d3322; box-shadow: inset 0 0 0 1px #3d6e45; }
+  .red .v { color: #f0a49a; }
+  .sp { flex-direction: row; align-items: stretch; padding: 0; gap: 0; }
+  .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+  .pm { width: 48px; flex: none; border: 0; background: #2d2d2d; color: #fff; font-size: 22px; padding: 0; border-radius: 0; }
+  .pm:disabled { color: #555; }
+  .off .nm, .off .v, .off.tg .v { color: #6f6f6f; } .off .ch { opacity: .4; }
+  .off { background: #1a1a1a; } .off .pm { background: #202020; color: #777; }
+  .st:disabled, .dead { cursor: default; }
+</style>
