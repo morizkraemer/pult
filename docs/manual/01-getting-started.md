@@ -132,7 +132,8 @@ the engine dot for Network.
 **Menu > Backup** is the MA3 Backup menu:
 
 - **Save** writes a new version of the show (`shows/<name>/<name>.v0007.json`).
-  Versions are never overwritten.
+  It is always the loaded show, whichever one is selected in the list; the key
+  says which show and version. Versions are never overwritten.
 - **New show** opens the New Show pop-up: a name, and what to keep. As on MA3,
   show data (patch, groups, presets, cues) is cleared by default; you can keep
   the patch, views, local settings, controller mappings and DMX protocol

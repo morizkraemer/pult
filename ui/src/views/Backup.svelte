@@ -31,6 +31,8 @@
   /** The loaded show with its unsaved changes, not a saved file. */
   const now = $derived(mine && pickV === null);
   let sure = $state(false);
+  /** The version Save writes: always the loaded show's next one, whatever is picked. */
+  const next = $derived((shows.find((s) => s.name === show?.name)?.latest ?? 0) + 1);
   let newShow = $state(false);
   let msg = $state<{ text: string; error: boolean } | null>(null);
   let fileInput: HTMLInputElement;
@@ -147,7 +149,7 @@
       <div class="state" class:err={msg?.error} class:ok={msg && !msg.error}>{#if msg}{msg.text}{:else if !loaded}Never saved{:else}{vname(loaded)}{#if dirty}<b>Unsaved changes</b>{:else}<i>All saved</i>{/if}{/if}</div>
       <div class="has">{#each [['Fixtures', show?.fixtures.length], ['Groups', show?.groups.length], ['Presets', show?.presets.length], ['Sequences', show?.sequences.length], ['Executors', show?.executors.length]] as [n, v] (n)}<span><b>{v}</b> {n}</span>{/each}</div>
     </div>
-    <div class="keys">{@render key('save', 'Save', save, false, 'save')}</div>
+    <div class="keys">{@render key('save', `Save ${show?.name ?? ''} as ${vname(next)}`, save, false, 'save')}</div>
     <div class="list" use:scrollbar>
       {#each shows as s (s.slug)}
         <div class="sh">
@@ -186,6 +188,7 @@
   .r.on { background: #3a3215; } .r.on b { color: var(--sel); }
   .keys { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   .k { height: 56px; min-width: 0; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 0; background: #232323; color: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.15; }
+  .k span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .k:disabled { background: #171717; color: #5c5c5c; }
   .k.save { background: #4a3e14; color: var(--sel); font-size: 18px; }
   .k.sure { background: var(--sel); color: #111; }
