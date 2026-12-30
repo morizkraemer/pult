@@ -18,6 +18,8 @@
   import { extra, references, refSpec, refText, setExtra } from '../lib/editorMock';
   import { actionLabel, poolActions } from '../lib/poolAction';
   import { staticContent } from '../lib/presetSteps';
+  import { isMagic, magicOf, oneSet, setMagic } from '../lib/presetMagic';
+  import PresetMagic from './PresetMagic.svelte';
   import BigPop, { type PopCell } from './BigPop.svelte';
 
   let { p, onClose }: { p: Preset; onClose: () => void } = $props();
@@ -55,7 +57,10 @@
     choices: poolActions('presets').map((a) => ({ words: a, no: '', name: actionLabel('presets', a), on: act === a })), onpick: (w: string | null) => setExtra(`preset${p.id}`, { action: w ?? undefined }) });
   const refs = $derived(references(show, { preset: p.id }));
   const mName = $derived(presetMode(p)[0].toUpperCase() + presetMode(p).slice(1));
-  const cells = $derived<PopCell[]>([{ k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
+  // MAgic on: the points replace the Values; the first one is what the preset held.
+  const magic = $derived(isMagic(show, p));
+  const toMagic = () => setMagic(p, { on: !magic, points: magicOf(show, p)?.points ?? (src ? [{ preset: src.id }] : Object.keys(oneSet(p)).length ? [{ values: oneSet(p) }] : []) });
+  const cells = $derived<PopCell[]>([{ k: 'MAgic', v: magic ? 'On' : 'Off', on: magic, off: kind === 'phaser', run: toMagic }, { k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
 </script>
 
 {#snippet kinds()}
@@ -76,11 +81,12 @@
 
 <BigPop no="Preset {presetAddress(p)}" name={p.name} color="#55407a" words="Preset {presetAddress(p)}" look={p.appearance ?? null} {cells} {onClose}>
   <div class="ed" class:slim>
-    {#if slim}<div class="kinds tabs"><button type="button" class:on={part === 'values'} onclick={() => (part = 'values')}>Values</button><button type="button" class:on={part === 'matricks'} onclick={() => (part = 'matricks')}>MAtricks</button></div>{/if}
-    <div class="body" class:wide={kind === 'phaser'}>
+    {#if slim}<div class="kinds tabs"><button type="button" class:on={part === 'values'} onclick={() => (part = 'values')}>{magic ? 'Points' : 'Values'}</button><button type="button" class:on={part === 'matricks'} onclick={() => (part = 'matricks')}>MAtricks</button></div>{/if}
+    <div class="body" class:wide={kind === 'phaser'} class:mg={magic}>
       {#if !slim || part === 'values'}<section>
-        <h3><i>{slim ? '' : 'Values'}</i>{@render kinds()}<i></i></h3>
-        {#if kind === 'phaser' && full}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div><button type="button" class="less" onclick={() => (full = false)}>Back to the steps</button>
+        {#if !magic}<h3><i>{slim ? '' : 'Values'}</i>{@render kinds()}<i></i></h3>{/if}
+        {#if magic}<PresetMagic {p} m={source.m} {slim} />
+        {:else if kind === 'phaser' && full}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div><button type="button" class="less" onclick={() => (full = false)}>Back to the steps</button>
         {:else if kind === 'phaser'}<PhaserSteps kind={p.kind} onfull={() => (full = true)} />
         {:else if kind === 'own'}<PresetValues {p} put={(f) => void put(f)} />{:else}{@render pool()}{/if}
       </section>{/if}
@@ -95,6 +101,7 @@
   .ed { --v: #55407a; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #000; }
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
   .body.wide { grid-template-columns: 1.9fr 1fr; }
+  .body.mg { grid-template-columns: 1.15fr 1fr; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #0b0b0b; }
   h3 { margin: 0; flex: none; height: 51px; display: flex; align-items: center; gap: 2px; padding: 0; background: #1e1e1e; border-top: 3px solid var(--v); font-size: 15px; font-weight: 700; color: #fff; }
   h3 i { flex: 1 1 0; font-style: normal; } h3 i:first-child:not(:empty) { padding-left: 14px; } h3 button { align-self: stretch; padding: 0 14px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }

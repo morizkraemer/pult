@@ -12,7 +12,7 @@
   import { presetMatricks } from '../lib/presetMatricks';
   import { presetPhaser } from '../lib/phaser';
   import Pool from '../components/Pool.svelte';
-  import { presetPicture } from '../lib/presetPicture';
+  import { isMagic, magicPicture } from '../lib/presetMagic';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import { presetFits, presetFixtures } from '../lib/presetFits';
   import type { SwipeTarget } from '../lib/swipey.svelte';
@@ -30,9 +30,9 @@
   // MA3: presets with nothing for the selection are greyed out (the engine refuses them).
   const sel = $derived(prog?.selection ?? []);
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !magicPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), magic: isMagic(show, p), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
   // The picture in each tile's middle (MA3 draws one on every preset).
-  const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
+  const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? magicPicture(show, p) : undefined])));
   const picture = (n: number) => pics.get(n);
   // MA3 shows the pool's default preset mode as one letter in the title's top right.
   const modeLetter = $derived((storePrefs.get().presetMode ?? 'selective')[0].toUpperCase());
