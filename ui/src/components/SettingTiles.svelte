@@ -11,8 +11,6 @@
   type Value = string | number | boolean;
   let { sections, value, set, slide, done }: { sections: { name: string; defs: SettingDef[] }[]; value: (d: SettingDef) => Value; set: (key: string, v: Value) => void;
     /** While a slider is dragged, and when it is let go. */ slide?: (key: string, v: number) => void; done?: () => void } = $props();
-  // Mock-up: ?st=a shows the list look.
-  const look = new URLSearchParams(location.search).get('st') ?? 'b';
   let list = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
   const opts = (d: SettingDef) => d.choices(engine.show);
   const isToggle = (d: SettingDef) => { const o = opts(d); return o.length === 2 && o.every((c) => typeof c.value === 'boolean'); };
@@ -29,7 +27,7 @@
   }
 </script>
 
-<div class="sts" class:cells={look === 'b'}>
+<div class="sts">
   {#each sections as s, i (s.name)}
     <div class="sh">{s.name || (i ? 'Settings' : 'This window')}</div>
     <div class="g">
@@ -55,21 +53,15 @@
 <style>
   .sts { padding: 0 20px 2px; }
   .sh { padding: 12px 0 6px; font-size: 12px; font-weight: 600; color: #a8a8a8; }
-  .g { display: flex; flex-direction: column; gap: 2px; }
-  /* A list: names in one column, values in the next, so the eye runs down the values. */
-  .st { height: 48px; display: grid; grid-template-columns: minmax(110px, 2fr) 3fr 20px; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 14px; text-align: left; }
-  .v { min-width: 0; font-size: 17px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ch { color: var(--dim); font-size: 14px; }
-  .tg .v { color: #8a8a8a; } .tg.on .v { color: #8fd69a; } .tg.on { box-shadow: inset 3px 0 0 #57a864; }
-  .wide { grid-template-columns: minmax(110px, 2fr) 3fr auto; }
-  .num { height: 48px; border: 0; background: none; padding: 0; font-family: inherit; }
+  /* Cells like the pop-up's top row: small name, big value. */
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px; }
+  .st { position: relative; height: 72px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 12.5px; text-align: left; }
+  .v { max-width: 100%; font-size: 18px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch { position: absolute; right: 12px; bottom: 14px; color: var(--dim); font-size: 14px; }
+  .tg .v { color: #8a8a8a; } .tg.on .v { color: #8fd69a; } .tg.on { background: #1d3322; box-shadow: inset 0 0 0 1px #3d6e45; }
+  .wide { grid-column: 1 / -1; height: 84px; }
+  .num { position: absolute; right: 14px; top: 0; height: 44px; border: 0; background: none; padding: 0; font-family: inherit; }
   input { appearance: none; width: 100%; height: 34px; margin: 0; background: none; }
   input::-webkit-slider-runnable-track { height: 10px; background: linear-gradient(90deg, var(--sel) var(--at), #101010 var(--at)); border: 1px solid #444; }
   input::-webkit-slider-thumb { appearance: none; width: 26px; height: 30px; margin-top: -11px; background: #d8d8d8; border: 0; border-radius: 2px; }
-  /* Cells like the pop-up's top row: small name, big value. */
-  .cells .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px; }
-  .cells .st { position: relative; height: 72px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; font-size: 12.5px; }
-  .cells .st .ch { position: absolute; right: 12px; bottom: 14px; } .cells .v { font-size: 18px; max-width: 100%; }
-  .cells .tg.on { background: #1d3322; box-shadow: inset 0 0 0 1px #3d6e45; }
-  .cells .wide { grid-column: 1 / -1; height: 84px; } .cells .wide .num { position: absolute; right: 14px; top: 0; height: 44px; }
 </style>
