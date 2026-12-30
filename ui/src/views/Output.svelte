@@ -133,7 +133,7 @@
         <label class="f half"><span class="n">Name in sACN tools</span><input value={out.sacn_source_name ?? ''} placeholder="Pult" maxlength="63" autocomplete="off" spellcheck="false" onchange={(e) => { const t = e.currentTarget.value.trim(); change((o) => { if (t) o.sacn_source_name = t; else delete o.sacn_source_name; }); }} /></label>
       </div>
       <div class="list" use:scrollbar>
-        {#if by === 'node'}{#each nodes as n (n)}<h4>{n}</h4>{#each routes.filter((r) => r.to === n) as r (r.kind + r.i)}{@render row(r, true)}{/each}{/each}
+        {#if by === 'node'}{#each nodes as n (n)}<h4>{n === 'Multicast' ? n : `Node ${n}`}</h4>{#each routes.filter((r) => r.to === n) as r (r.kind + r.i)}{@render row(r, true)}{/each}{/each}
         {:else}{#each routes as r (r.kind + r.i)}{@render row(r, false)}{/each}{/if}
       </div>
       <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a route</span></button></div>
