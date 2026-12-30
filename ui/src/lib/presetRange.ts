@@ -5,10 +5,11 @@
 import { places, row } from './matricks';
 import { movesAbsolute } from './phaser';
 import { fixedLevels } from './presetSteps';
-import { rgbOf } from './color';
+import { rgbOf, unitWith } from './color';
+import { fixtureOf, mainOf, parseFid } from './fixtureId';
 import { groupOf } from './attributes';
 import type { Picture } from './presetPicture';
-import type { AttributeValues, Matricks, PhaserStep, Preset, PresetKind, PresetRange, RangePoint } from './types';
+import type { AttributeValues, FixtureId, Matricks, PhaserStep, Preset, PresetKind, PresetRange, RangePoint, Show } from './types';
 
 export const isRange = (p: Preset | undefined) => !!p?.range?.on;
 
@@ -63,14 +64,35 @@ export function valuesAt(points: AttributeValues[], t: number): AttributeValues 
 /** What each of `n` fixtures in a row gets, with the preset's own MAtricks. */
 export const spreadOver = (points: AttributeValues[], m: Matricks, n: number): AttributeValues[] => places(m, row(n)).map(([x]) => valuesAt(points, x.t));
 
-export const css = (v: AttributeValues): string | undefined => { const c = rgbOf(v); return c && `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`; };
+const isWheel = (a: string) => a === 'ColorWheel' || /^Color\d+$/.test(a);
+/** The unit the pictures are drawn for: wheel values only mean a colour on a fixture. One that
+ *  most points hold values for, else the first of a stored type, else any with the wheel. */
+export function rangeUnit(show: Show, points: RangePoint[]): FixtureId | undefined {
+  const count = new Map<string, number>();
+  for (const q of points) for (const id of Object.keys(q.step.fixtures ?? {})) count.set(id, (count.get(id) ?? 0) + 1);
+  let best: string | undefined;
+  for (const [id, n] of count) if (best === undefined || n > count.get(best)!) best = id;
+  if (best !== undefined) return parseFid(best);
+  const type = points.flatMap((q) => Object.keys(q.step.types ?? {}))[0];
+  const wheels = [...new Set(points.flatMap((q) => Object.keys(pointValues(q)).filter(isWheel)))];
+  return (type === undefined ? undefined : show.fixtures.find((f) => f.fixture_type === type)?.id) ?? (wheels.length ? unitWith(show, wheels) : undefined);
+}
+/** What a point gives that unit (its own values win over its type's and the shared ones, as in the engine). */
+export function unitValues(show: Show, q: RangePoint, id: FixtureId | undefined): AttributeValues {
+  if (id === undefined) return pointValues(q);
+  const { values, types, fixtures } = q.step, main = mainOf(id);
+  const v = { ...values, ...types?.[fixtureOf(show, main)?.fixture_type ?? ''], ...fixtures?.[String(main)], ...fixtures?.[String(id)] };
+  return Object.keys(v).length ? v : pointValues(q);
+}
+export const css = (v: AttributeValues, show: Show, id: FixtureId | undefined): string | undefined => { const c = rgbOf(v, id === undefined ? undefined : { show, id }); return c && `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`; };
 
 /** The tile picture: the run of colours, beams fanned out, or a level curve. */
-export function rangePicture(p: Preset): Picture | undefined {
-  const vals = p.range!.points.map(pointValues).filter((v) => Object.keys(v).length);
+export function rangePicture(show: Show, p: Preset): Picture | undefined {
+  const points = p.range!.points, unit = rangeUnit(show, points);
+  const vals = points.map((q) => unitValues(show, q, unit)).filter((v) => Object.keys(v).length);
   if (!vals.length) return undefined;
   const steps = Array.from({ length: 24 }, (_, i) => valuesAt(vals, i / 23));
-  const bands = steps.map(css);
+  const bands = steps.map((v) => css(v, show, unit));
   if (bands.every(Boolean)) return { kind: 'color', bands: bands as string[] };
   const a = mainAttr(vals);
   if (!a) return undefined;

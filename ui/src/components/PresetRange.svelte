@@ -6,7 +6,7 @@
   import { calc } from '../lib/calc.svelte';
   import { FEATURE_GROUPS, SHORT } from '../lib/attributes';
   import { presetPicture } from '../lib/presetPicture';
-  import { beam, canLink, css, emptyPoint, mainAttr, partValues, pointValues, setPart, spreadOver } from '../lib/presetRange';
+  import { beam, canLink, css, emptyPoint, mainAttr, partValues, pointValues, rangeUnit, setPart, spreadOver, unitValues } from '../lib/presetRange';
   import { presetAddress, presetNumber, type AttributeValues, type Matricks, type Preset, type PresetKind, type PresetRange, type RangePoint } from '../lib/types';
   import { scrollbar } from '../lib/scrollbar';
   import Icon from './Icon.svelte';
@@ -64,10 +64,13 @@
   }
 
   let n = $state(12);
-  const out = $derived(vals.length ? spreadOver(vals, m, n) : []);
-  const main = $derived(mainAttr(vals));
+  // Drawn for one fixture, so wheel slots show their colour.
+  const unit = $derived(rangeUnit(show, points));
+  const seen = $derived(points.map((q) => unitValues(show, q, unit)));
+  const out = $derived(seen.length ? spreadOver(seen, m, n) : []);
+  const main = $derived(mainAttr(seen));
   // Position draws a beam (in its colour and brightness, for All presets).
-  const swings = $derived(mainAttr(vals.map((v) => Object.fromEntries(Object.entries(v).filter(([a]) => a === 'Pan' || a === 'Tilt')))));
+  const swings = $derived(mainAttr(seen.map((v) => Object.fromEntries(Object.entries(v).filter(([a]) => a === 'Pan' || a === 'Tilt')))));
 </script>
 
 <div class="pm">
@@ -79,7 +82,7 @@
           <tr class:drag={g?.i === i} style={g?.i === i ? `transform:translateY(${g.dy}px)` : ''}>
             <td class="w">{place(i)}</td>
             {#each all ? groups : groups1 as f (f.kind)}
-              {@const v = partValues(q, f.kind)}{@const s = from(q, f.kind)}{@const pic = s && presetPicture(show, s)}{@const c = v && css(v)}
+              {@const v = partValues(q, f.kind)}{@const s = from(q, f.kind)}{@const pic = s && presetPicture(show, s)}{@const c = v && css(v, show, unit)}
               <td class="f"><button type="button" class:blank={!v} title={v ? undefined : 'Runs from the point before to the point after'} onclick={(e) => pick(e, i, f.kind)}>
                 {#if pic}<span class="pp"><PresetPicture {pic} uid="rg{i}{f.kind}" fill /></span>{:else if c}<span class="pp sw" style="background:{c}"></span>{/if}
                 <span class="nm" class:own={v && !s}>{#if s}{#if !all}<b>{presetAddress(s)}</b>{/if}{s.name}{:else if !v}runs through{:else if all}{Object.values(v).map((x) => Math.round(x * 100)).join(' ')}{:else}Own values{/if}</span>{#if !all}<Icon n="down" size={12} />{/if}</button></td>
@@ -97,7 +100,7 @@
   <h3 class="ph"><i>Preview</i>{#each [4, 8, 12, 24] as k (k)}<button type="button" class:on={n === k} aria-pressed={n === k} onclick={() => (n = k)}>{k}</button>{/each}<i class="r">fixtures</i></h3>
   <div class="prev" class:many={n > 12}>
     {#each out as v, i (i)}
-      {@const c = css(v)}{@const a = swings ?? main}{@const lit = v.Dimmer ?? 1}
+      {@const c = css(v, show, unit)}{@const a = swings ?? main}{@const lit = v.Dimmer ?? 1}
       <div class="fx">
         <span class="box" style={c && !swings && v.Dimmer === undefined ? `background:${c}` : ''}>
           {#if swings}{@const [x, y] = beam(v[swings], 62)}<svg viewBox="0 0 100 74" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M50 8L{50 + x} {8 + y}" style={c ? `stroke:${c}` : ''} opacity={0.12 + 0.88 * lit} /><circle cx="50" cy="8" r="7" /></svg>

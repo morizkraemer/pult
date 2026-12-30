@@ -80,7 +80,7 @@ export function pathPicture(ph: Phaser): Picture {
 }
 
 export function presetPicture(show: Show, p: Preset): Picture | undefined {
-  if (isRange(p)) return rangePicture(p);
+  if (isRange(p)) return rangePicture(show, p);
   const ph = presetPhaser(p);
   if (!ph) {
     const dim = staticValue(p, 'Dimmer');
