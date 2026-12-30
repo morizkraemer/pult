@@ -30,6 +30,23 @@ pub enum ShowFileError {
 pub struct VersionInfo {
     pub version: u32,
     pub path: PathBuf,
+    /// When the file was written, in seconds since 1970.
+    pub saved: Option<u64>,
+}
+
+impl VersionInfo {
+    fn new(version: u32, path: PathBuf) -> VersionInfo {
+        let saved = fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
+        VersionInfo {
+            version,
+            path,
+            saved,
+        }
+    }
 }
 
 /// One show in the store: its folder, latest version and display name.
@@ -39,6 +56,8 @@ pub struct ShowInfo {
     pub name: String,
     pub latest: u32,
     pub versions: usize,
+    /// When the latest version was saved, in seconds since 1970.
+    pub saved: Option<u64>,
 }
 
 /// What pultd writes to `autosave.json`: enough to come back exactly where
@@ -125,7 +144,7 @@ impl ShowStore {
                 continue;
             };
             if let Ok(version) = num.parse() {
-                out.push(VersionInfo { version, path });
+                out.push(VersionInfo::new(version, path));
             }
         }
         out.sort_by_key(|v| v.version);
@@ -167,6 +186,7 @@ impl ShowStore {
                 name,
                 latest: last.version,
                 versions: versions.len(),
+                saved: last.saved,
             });
         }
         out.sort_by(|a, b| a.slug.cmp(&b.slug));
@@ -194,7 +214,7 @@ impl ShowStore {
                 Ok(mut f) => {
                     f.write_all(&json)?;
                     f.sync_all()?;
-                    return Ok(VersionInfo { version, path });
+                    return Ok(VersionInfo::new(version, path));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => version += 1,
                 Err(e) => return Err(e.into()),

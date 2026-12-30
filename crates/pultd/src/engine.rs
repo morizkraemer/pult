@@ -1865,7 +1865,7 @@ fn exec_sequence(show: &Show, st: &EngineState, at: &ExecRef) -> Result<Sequence
 }
 
 fn version_json(v: &VersionInfo) -> Value {
-    json!({ "version": v.version, "path": v.path })
+    json!({ "version": v.version, "path": v.path, "saved": v.saved })
 }
 
 #[cfg(test)]
