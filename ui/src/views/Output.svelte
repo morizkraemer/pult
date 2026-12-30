@@ -16,7 +16,7 @@
   type Output = Show['output'];
   type Kind = 'artnet' | 'sacn';
   /** The routes `at` (places in the show's list) that go to one address, all on or all off. */
-  type Node = { kind: Kind; to: string; on: boolean; at: number[]; universes: number[] };
+  type Node = { kind: Kind; to: string; on: boolean; at: number[]; universes: number[]; /** Each universe and where it goes in the node. */ ways: [number, string][] };
   /** One universe of a node while it is edited: both protocols' fields, so switching keeps what was typed. */
   type Line = { universe: number; net: number; sub: number; uni: number; sacn: number; priority: number };
   type Draft = { kind: Kind; to: string; lines: Line[] };
@@ -35,15 +35,15 @@
     const all = new Map<string, Node>();
     for (const kind of ['artnet', 'sacn'] as const) (out[kind] ?? []).forEach((r, i) => {
       const to = r.destination ?? 'Multicast', on = lit(r), key = `${kind} ${on} ${to}`;
-      const n = all.get(key) ?? { kind, to, on, at: [], universes: [] };
+      const n = all.get(key) ?? { kind, to, on, at: [], universes: [], ways: [] };
       n.at.push(i);
       n.universes.push(r.universe);
+      n.ways.push([r.universe, 'sacn_universe' in r ? `${r.sacn_universe}` : `${r.port_address >> 8}.${(r.port_address >> 4) & 15}.${r.port_address & 15}`]);
       all.set(key, n);
     });
     return [...all.values()].sort((a, b) => Math.min(...a.universes) - Math.min(...b.universes));
   });
   const live = (n: Node) => n.on && kindOn(n.kind);
-  const list = (n: Node) => { const u = [...new Set(n.universes)].sort((a, b) => a - b); return `Universe${u.length > 1 ? 's' : ''} ${u.join(', ')}`; };
   /** Universes with fixtures that go to no node. */
   const lost = $derived([...new Set((engine.show?.fixtures ?? []).flatMap((f) => (f.patch ? [f.patch.universe] : [])))]
     .filter((u) => !nodes.some((n) => n.universes.includes(u) && live(n))).sort((a, b) => a - b));
@@ -152,7 +152,7 @@
         {#each nodes as n (`${n.kind} ${n.at[0]}`)}
           <div class="rt" class:off={!live(n)}>
             <button type="button" class="on" class:lit={n.on} aria-pressed={n.on} aria-label="{NAME[n.kind]} to {n.to}" onclick={() => flip(n)}>{n.on ? 'On' : 'Off'}</button>
-            <button type="button" class="r" onclick={() => edit(n)}><b>{n.to}</b><span>{NAME[n.kind]}</span><span class="us">{list(n)}</span><Icon n="right" /></button>
+            <button type="button" class="r" onclick={() => edit(n)}><b>{n.to}</b><span>{NAME[n.kind]}</span><span class="us">{#each n.ways as [u, way], i (i)}<span>Universe {u}</span><Icon n="right" size={9} /><span class="way">{way}</span>{/each}</span><Icon n="right" /></button>
           </div>
         {/each}
       </div>
@@ -174,8 +174,8 @@
   .f input::-webkit-inner-spin-button { appearance: none; } .f input::placeholder { color: #6f6f6f; } .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
-  .r { flex: 1; min-width: 0; height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
-  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .r b { overflow: hidden; text-overflow: ellipsis; } .us { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r { flex: 1; min-width: 0; min-height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
+  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .r b { overflow: hidden; text-overflow: ellipsis; } .us { padding: 14px 0; display: grid; grid-template-columns: auto auto minmax(52px, auto); justify-content: end; align-items: center; gap: 6px 10px; line-height: 24px; white-space: nowrap; } .way { font-weight: 600; color: #eee; } .off .way { color: #7a7a7a; }
   .off .r, .off .r b { color: #7a7a7a; } .off .lit { background: #1e1e1e; color: #6b8f70; }
   .uni { flex-shrink: 1; } .l { display: grid; grid-template-columns: 1.2fr 24px 1fr 1fr 1fr 52px; align-items: center; gap: 8px; height: 52px; padding-left: 16px; border-bottom: 1px solid #232323; color: #a8a8a8; }
   .sacn .l { grid-template-columns: 1.2fr 24px 1.54fr 1.54fr 52px; } .hd { height: 34px; font-size: 12.5px; background: #1b1b1b; }
