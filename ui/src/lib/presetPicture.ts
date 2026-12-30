@@ -7,6 +7,7 @@ import type { FixtureId, Phaser, Preset, Show } from './types';
 import { isIntensity, layerValue, moving, presetPhaser } from './phaser';
 import { fixedLevels } from './presetSteps';
 import { presetColor, rgbOf, unitWith } from './color';
+import { isRange, rangePicture } from './presetRange';
 import { channelOf, rangeAt } from './channels';
 
 export type Picture =
@@ -79,6 +80,7 @@ export function pathPicture(ph: Phaser): Picture {
 }
 
 export function presetPicture(show: Show, p: Preset): Picture | undefined {
+  if (isRange(p)) return rangePicture(p);
   const ph = presetPhaser(p);
   if (!ph) {
     const dim = staticValue(p, 'Dimmer');

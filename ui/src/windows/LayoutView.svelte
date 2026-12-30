@@ -6,6 +6,7 @@
   // drag direction). Setup (MA3 Setup): tap / lasso picks elements, drag
   // moves them, the encoder bar moves / sizes / rotates them, Edit opens
   // the element editor (General, Arrangement, Text).
+  import { isRange } from '../lib/presetRange';
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { startDrag } from '../lib/drag';
@@ -762,6 +763,7 @@
   /** Preset b holds everything preset a has (into.rs preset_holds). */
   const presetHolds = (a?: Preset, b?: Preset) => {
     if (!a || !b || presetIsEmpty(a)) return false;
+    if (isRange(a) || isRange(b)) return isRange(a) && isRange(b) && JSON.stringify(a.range) === JSON.stringify(b.range);
     const fa = fixedLevels(a), fb = fixedLevels(b);
     return holdsVals(fa.shared, fb.shared) && holdsMap(fa.types, fb.types) && holdsMap(fa.fixtures, fb.fixtures)
       && (!presetPhaser(a) || movingPart(a) === movingPart(b));

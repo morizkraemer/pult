@@ -671,14 +671,7 @@ impl EngineState {
             .targets()
             .into_iter()
             .flat_map(|target| {
-                crate::render::line_values(
-                    show,
-                    &CueLine {
-                        target,
-                        content: LineContent::Preset(preset),
-                        ..Default::default()
-                    },
-                )
+                crate::render::line_values(show, &self.preset_line(show, target, preset))
             })
             .filter(|(u, _, _)| units.contains(u) || units.contains(&u.main()))
             .collect()

@@ -849,7 +849,7 @@ fn split_fade_out_takes_intensity_down() {
     assert_eq!(dmx(&show, &st, 12.0, WASH1 + 4), 255);
     assert_eq!(dmx(&show, &st, 14.0, WASH1 + 4), 0);
     assert_eq!(
-        pult_core::state::cue_duration(&show.sequences[0].cues[2]),
+        pult_core::state::cue_duration(&show, &show.sequences[0].cues[2]),
         4.0
     );
 }

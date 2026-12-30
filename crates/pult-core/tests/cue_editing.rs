@@ -466,7 +466,7 @@ fn programmer_fade_eases_changes_in_and_out() {
     let before = st.programmer_on_stage(&show);
     st.select(fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
-    st.start_programmer_fade(&show, &before, &frame0, 10.0);
+    st.start_programmer_fade(&show, &before, &frame0, 10.0, None);
     assert_eq!(dmx(&show, &st, 10.0, DIM1), 0);
     assert_eq!(dmx(&show, &st, 11.0, DIM1), 128);
     assert_eq!(dmx(&show, &st, 12.0, DIM1), 255);
@@ -478,7 +478,7 @@ fn programmer_fade_eases_changes_in_and_out() {
     let before = st.programmer_on_stage(&show);
     st.clear_all();
     st.programmer_fade = 2.0;
-    st.start_programmer_fade(&show, &before, &frame, 20.0);
+    st.start_programmer_fade(&show, &before, &frame, 20.0, None);
     assert_eq!(dmx(&show, &st, 21.0, DIM1), 128);
     assert_eq!(dmx(&show, &st, 22.0, DIM1), 0);
 
@@ -487,7 +487,7 @@ fn programmer_fade_eases_changes_in_and_out() {
     let before = st.programmer_on_stage(&show);
     st.select(fids([31]));
     st.set_attribute(&show, Attribute::Pan, 1.0).unwrap();
-    st.start_programmer_fade(&show, &before, &frame, 30.0);
+    st.start_programmer_fade(&show, &before, &frame, 30.0, None);
     let mid = dmx(&show, &st, 31.0, SPOT1_PAN);
     assert!((190..=192).contains(&mid), "{mid}");
 }

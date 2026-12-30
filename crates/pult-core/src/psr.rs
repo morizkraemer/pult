@@ -276,12 +276,16 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
                 .iter()
                 .find(|p| p.kind == theirs.kind && p.pool_number() == theirs.pool_number())
                 .is_some_and(|p| {
-                    Preset {
-                        id: theirs.id,
-                        number: theirs.number,
-                        lock: theirs.lock,
-                        ..p.clone()
-                    } == *theirs
+                    let loose = |p: &Preset| p.range.as_ref().map(|r| r.unlinked());
+                    loose(p) == loose(theirs)
+                        && Preset {
+                            range: theirs.range.clone(),
+                            id: theirs.id,
+                            number: theirs.number,
+                            lock: theirs.lock,
+                            follows: theirs.follows,
+                            ..p.clone()
+                        } == *theirs
                 })
         }
         Pool::Sequence => {
@@ -311,7 +315,8 @@ fn fixtures_of(src: &Show, pool: Pool, id: u32) -> Vec<u32> {
         }
         Pool::Preset => {
             if let Some(p) = src.preset(id) {
-                for st in &p.content.steps {
+                let points = p.range.iter().flat_map(|r| &r.points).map(|q| &q.step);
+                for st in p.content.steps.iter().chain(points) {
                     out.extend(st.fixtures.keys().map(|f| f.fixture));
                 }
             }
@@ -400,6 +405,9 @@ pub fn read(
     for p in &mut src.presets {
         p.forget_fixtures(&gone);
         forget_types(&mut p.content);
+        for st in p.range.iter_mut().flat_map(|r| r.steps_mut()) {
+            st.types.retain(|t, _| types.contains(t));
+        }
     }
     for s in &mut src.sequences {
         for c in &mut s.cues {
@@ -471,6 +479,8 @@ pub fn read(
                 PoolObject::Preset(mut pr) => {
                     pr.appearance = maps.appearance(show, pr.appearance);
                     pr.content.shape = maps.shape(show, pr.content.shape);
+                    pr.follows = None; // set below, once all presets are in
+                    pr.range = pr.range.map(|r| r.unlinked()); // likewise
                     PoolObject::Preset(pr)
                 }
                 PoolObject::Sequence(mut s) => {
@@ -484,6 +494,37 @@ pub fn read(
                 maps.presets.insert(p.from, id);
             }
             read += 1;
+        }
+    }
+    // A preset read together with the one it follows goes on following it,
+    // and a range's points stay linked to the presets read with it.
+    for (from, to) in &maps.presets {
+        let theirs = src.preset(*from).and_then(|p| p.range.clone());
+        let ours = show.presets.iter_mut().find(|p| p.id == *to);
+        if let (Some(mut r), Some(p)) = (theirs, ours) {
+            if p.range.as_ref() == Some(&r.unlinked()) {
+                for point in &mut r.points {
+                    point.from.retain(|_, id| match maps.presets.get(id) {
+                        Some(new) => {
+                            *id = *new;
+                            true
+                        }
+                        None => false,
+                    });
+                }
+                p.range = Some(r);
+            }
+        }
+        let first = src.preset(*from).and_then(|p| p.follows);
+        let Some(first) = first.and_then(|f| maps.presets.get(&f)).copied() else {
+            continue;
+        };
+        let content = show.preset(first).map(|p| p.content.clone());
+        if let Some(p) = show.presets.iter_mut().find(|p| p.id == *to) {
+            // Merged into other values, it has its own now.
+            if content.is_some_and(|c| c.steps == p.content.steps) {
+                p.follows = Some(first);
+            }
         }
     }
     Ok(Report {

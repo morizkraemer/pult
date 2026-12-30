@@ -8,8 +8,8 @@ import type { Rgb } from './color';
 
 export type WheelMix = 'prefer_mix' | 'mix_only' | 'wheel_only';
 export type PickerMode = 'hsb' | 'fader' | 'gels' | 'wheels';
-export const PICKER_MODES: { id: PickerMode; name: string }[] = [
-  { id: 'hsb', name: 'HSB' }, { id: 'fader', name: 'Fader' }, { id: 'gels', name: 'Gels' }, { id: 'wheels', name: 'Wheels' },
+export const PICKER_MODES: { id: PickerMode; name: string; hint: string }[] = [
+  { id: 'hsb', name: 'HSB', hint: 'Colour field' }, { id: 'fader', name: 'Fader', hint: 'Per colour' }, { id: 'gels', name: 'Gels', hint: 'Filter book' }, { id: 'wheels', name: 'Wheels', hint: 'Slots' },
 ];
 export const WHEEL_MIX: { id: WheelMix; name: string }[] = [
   { id: 'prefer_mix', name: 'Prefer mix' }, { id: 'mix_only', name: 'Mix only' }, { id: 'wheel_only', name: 'Wheel only' },

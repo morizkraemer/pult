@@ -16,6 +16,7 @@ pub mod model;
 pub mod newshow;
 pub mod phaser;
 pub mod psr;
+pub mod range;
 pub mod recipe;
 pub mod render;
 pub mod sample;

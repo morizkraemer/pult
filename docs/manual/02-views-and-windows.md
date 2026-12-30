@@ -33,8 +33,9 @@ views, recalled from view buttons.
 - **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own
-  settings (pool kind, columns, which sequence a sheet follows…) and
-  **Delete window**.
+  settings (pool kind, columns, which sequence a sheet follows…). Each one is
+  a cell with its value in large letters: tap it to switch or pick. **Delete**
+  in the title row takes the window away.
   The settings pop-up, like most pop-ups, moves by its title bar if it covers
   what you want to see; it opens in its usual place again next time.
 - **Save and load settings** (MA3 window preferences): **Save** in the title
@@ -54,6 +55,15 @@ keeps the same layout on a laptop, a touchscreen and a big monitor; a bigger
 screen only draws it bigger. Only when the cells are much smaller than on a
 1440 × 900 screen does a window step down to a smaller layout. Pools can be one
 cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
+
+### Editors
+
+Groups, presets, sequences, macros, MAtricks and executors all open their editor
+in the same frame: `Edit Group 3`, or hold the tile and pick **Edit**. The title
+cell has the pool's colour (tap the name to rename), the object's own settings
+are cells beside it, and the big **X** or Escape closes it. The view behind goes
+dark, while the command line and the encoder bar stay in use. On narrow screens
+the two halves of an editor become two tabs.
 
 ### Window types
 
@@ -97,8 +107,9 @@ names it.
 and **Temp** the tile plays while you hold it, so it has no long-press menu and
 doesn't scroll the pool.
 
-> **Differs from MA3:** SelFix / Extract and an own action per object (Use
-> Object Action) are not built; MA3's Presets pool starts on SelFix/At, Pult's on At.
+> **Differs from MA3:** SelFix / Extract and an own action (Use Object Action) on other objects than presets
+> are not built (a preset can have its own action:
+> [preset editor](05-presets.md#preset-editor)); MA3's Presets pool starts on SelFix/At, Pult's on At.
 
 **First index** (as on MA3): every pool window can start at another object
 number than 1. Open the pool's settings (tap its title block), tap **Type…**
@@ -220,7 +231,7 @@ settings.
 | Renumber a view in the Views pool | `Move View 3 At 9`, or **Move** and tap two tiles in the Views pool. Its view buttons keep showing it, so the view bar looks the same |
 | Rename | **Label** then tap the view button, or `Label View 7 "Busk"` |
 | Clear a button | **Delete** then tap the view button (a locked view's button stays and just switches to the view) |
-| Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **View 7 settings** in Store view) > Lock, or `Lock View 7` / `Unlock View 7` |
+| Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **Settings** at the top of Store view) > **Lock** at the top, or `Lock View 7` / `Unlock View 7` |
 | Clear the screen | Tap an empty view button |
 
 A `*` after the view name on its button means the screen was changed since
@@ -420,13 +431,17 @@ Yellow = selected, red = programmer values, green = running.
 
 An appearance is a look for a tile: a background colour and a symbol. Make
 them in the *Appearances* pool (Add window › Pools). Press **Store** and tap an empty slot, or
-type `Appearance 3`, to open the editor: Name, Image (294 built-in symbols in
-groups: fixtures, beams, attributes, effects, moves, MAtricks, align and
-selections, playback, atmosphere and general icons,
-with group tabs and **Find**),
-Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image
-colour and the background colour with alpha (transparent by default). Changes
-show at once; **Revert** undoes them.
+type `Appearance 3`, to open the editor. Tap the name to change it. Along the top sit Image mode
+(Stretch, Bar, Crop, Tile, Center), Rotation, Mirror and **Revert**. The left
+side previews the look on tiles, the right side switches between:
+
+- **Background**: colour with alpha (transparent by default).
+- **Image**: 294 built-in symbols in groups (fixtures, beams, attributes,
+  effects, moves, MAtricks, align and selections, playback, atmosphere and
+  general icons) with **Find**.
+- **Image colour**: the colour of the symbol, once an image is picked.
+
+Changes show at once; **Revert** undoes them.
 
 Give an appearance to a group, preset, sequence, cue, MAtricks, page, macro,
 view or layout:

@@ -733,7 +733,16 @@ impl Engine {
             (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
         let loads = matches!(cmd, Command::LoadShow { .. } | Command::NewShow { .. });
         // Programmer time: what the programmer showed before this command.
-        let fading = self.state.programmer_fade > 0.0;
+        let called = match &cmd {
+            Command::ApplyPreset { preset } => self.show.resolve_preset(preset),
+            _ => None,
+        }
+        .filter(|p| p.matricks.is_some())
+        .map(|p| p.id);
+        // A fade still running ends where the command sets a new value.
+        let fading = self.state.programmer_fade > 0.0
+            || called.is_some()
+            || !self.state.transitions.is_empty();
         let mut before = fading.then(|| self.state.programmer_on_stage(&self.show));
         // Phasers that stop with this command may fade out or finish their cycle.
         let t0 = self.now();
@@ -749,12 +758,10 @@ impl Engine {
             self.state.end_phasers(&self.show, phasers, t0);
         }
         if let (Some(before), Some(frame)) = (&before, &self.last_frame) {
-            if self.state.programmer_fade > 0.0 {
-                let t = self.now();
-                let current = frame.fixtures.clone();
-                self.state
-                    .start_programmer_fade(&self.show, before, &current, t);
-            }
+            let t = self.now();
+            let current = frame.fixtures.clone();
+            self.state
+                .start_programmer_fade(&self.show, before, &current, t, called);
         }
         if loads {
             return result;

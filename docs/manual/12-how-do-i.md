@@ -190,6 +190,11 @@ Universal in the Store settings first. → [Preset modes](05-presets.md#preset-m
 Select them, then **Next** / **Prev** step through them; the encoder edits only
 the current one. **All** goes back to all.
 
+### …fan a position or run a color gradient over any group?
+
+Make a [range preset](05-presets.md#range-presets): `Edit Preset 2.4`, **Range**, and
+pick a preset for each end. It fits any number of fixtures.
+
 ## Phasers and speed
 
 ### …make a chase?

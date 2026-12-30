@@ -586,7 +586,86 @@ impl Show {
                 }
             }
         }
+        self.sync_followers();
         out
+    }
+
+    /// Brings every preset that follows another one up to date with it. A
+    /// preset followed through another follows the first one; the link
+    /// goes (the values stay) when that preset is gone, is in a pool whose
+    /// values don't fit, or the links run in a circle.
+    pub fn sync_followers(&mut self) {
+        self.copy_followed();
+        self.sync_ranges();
+        // Once more: a range just worked out goes on to its followers.
+        self.copy_followed();
+    }
+
+    fn copy_followed(&mut self) {
+        for i in 0..self.presets.len() {
+            let Some(first) = self.presets[i].follows else {
+                continue;
+            };
+            let mut src = self.preset(first);
+            for _ in 0..self.presets.len() {
+                match src.and_then(|p| p.follows) {
+                    Some(next) => src = self.preset(next),
+                    None => break,
+                }
+            }
+            let p = &self.presets[i];
+            let src = src
+                .filter(|s| s.follows.is_none() && s.id != p.id)
+                .filter(|s| p.kind == PresetKind::All || p.kind == s.kind)
+                .map(|s| (s.id, s.content.clone(), s.spread.clone(), s.range.clone()));
+            let p = &mut self.presets[i];
+            p.follows = src.as_ref().map(|s| s.0);
+            if let Some((_, content, spread, range)) = src {
+                p.content = Phaser {
+                    name: std::mem::take(&mut p.content.name),
+                    ..content
+                };
+                p.spread = spread;
+                p.range = range;
+            }
+        }
+    }
+
+    /// Presets whose own values were changed since `before` stop following
+    /// (call before [`Self::sync_followers`]).
+    pub(crate) fn unlink_changed(&mut self, before: &Show) {
+        let same = |a: &Preset, b: &Preset| {
+            a.spread == b.spread
+                && a.range == b.range
+                && a.content
+                    == Phaser {
+                        name: a.content.name.clone(),
+                        ..b.content.clone()
+                    }
+        };
+        let changed: Vec<PresetId> = self
+            .presets
+            .iter()
+            .filter(|p| {
+                let Some(src) = p.follows else { return false };
+                // A link just made takes the values; it does not break.
+                before
+                    .preset(p.id)
+                    .is_some_and(|old| old.follows == Some(src) && !same(p, old))
+                    && !self.preset(src).is_some_and(|s| same(p, s))
+            })
+            .map(|p| p.id)
+            .collect();
+        for p in self.presets.iter_mut().filter(|p| changed.contains(&p.id)) {
+            p.follows = None;
+        }
+        // Values stored into a preset that plays a range: they play now.
+        for p in self.presets.iter_mut().filter(|p| p.is_range()) {
+            let same = |o: &Preset| o.range != p.range || o.content.steps == p.content.steps;
+            if !before.preset(p.id).is_none_or(same) {
+                p.range_off();
+            }
+        }
     }
 
     /// Checks references and the patch. Returns every problem found, so a UI
@@ -1342,6 +1421,24 @@ pub struct Preset {
     /// the per-fixture result of MAtricks and Change Phase in the preset).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spread: Option<PresetSpread>,
+    /// The MAtricks the preset plays with: its Fade and Delay fan over the
+    /// fixtures it is called on (programmer and cue lines), its grid,
+    /// Phase and Speed place a phaser where `spread` does not. A cue line's
+    /// own MAtricks win (see [`crate::CueLine::live`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matricks: Option<crate::matricks::Matricks>,
+    /// Takes its values from this preset: `content` and `spread` are a
+    /// copy, kept up to date by [`Show::sync_followers`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<PresetId>,
+    /// Points the values run through over the fixtures (MA3 MAgic). While
+    /// it is on, `content` holds the first point's values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<crate::range::PresetRange>,
+    /// What a tap on its tile does (a console's Pool action), instead of
+    /// what the pool window is set to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
     /// MA3 Lock: refuses Store, Update, Label, Move and Delete until it is
     /// unlocked. It can still be called.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1368,6 +1465,14 @@ struct PresetIn {
     mode: Option<crate::edit::PresetScope>,
     #[serde(default)]
     spread: Option<PresetSpread>,
+    #[serde(default)]
+    matricks: Option<crate::matricks::Matricks>,
+    #[serde(default)]
+    follows: Option<PresetId>,
+    #[serde(default)]
+    range: Option<crate::range::PresetRange>,
+    #[serde(default)]
+    action: Option<String>,
     #[serde(default)]
     lock: bool,
     #[serde(default)]
@@ -1401,9 +1506,21 @@ impl From<PresetIn> for Preset {
             content,
             mode: f.mode,
             spread: f.spread,
+            matricks: f.matricks,
+            follows: f.follows,
+            range: f.range,
+            action: f.action,
             lock: f.lock,
         }
     }
+}
+
+/// Each fixture's place in a phaser: (slot, slots), own phase, own BPM.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PhaserPlaces {
+    pub spread: BTreeMap<FixtureId, (u32, u32)>,
+    pub phase: BTreeMap<FixtureId, f32>,
+    pub speed: BTreeMap<FixtureId, f32>,
 }
 
 /// How a phaser preset's phaser spreads over the fixtures, kept from the
@@ -1482,8 +1599,45 @@ impl Preset {
             content: Preset::empty_content(),
             mode: None,
             spread: None,
+            matricks: None,
+            follows: None,
+            range: None,
+            action: None,
             lock: false,
         }
+    }
+
+    /// Where its phaser puts these fixtures (in target order, on these
+    /// selection grid cells): the spread kept at Store, else its MAtricks.
+    pub fn place(&self, ids: &[FixtureId], cells: &[(i32, i32, i32)]) -> PhaserPlaces {
+        let m = self.matricks.filter(|m| !m.is_off());
+        let mut out = PhaserPlaces::default();
+        if let Some(sp) = &self.spread {
+            (out.spread, out.phase) = sp.for_fixtures(ids);
+        } else if let Some(m) = m {
+            let lm = crate::recipe::LineMatricks {
+                matricks: m,
+                ..Default::default()
+            };
+            out.spread = lm
+                .slots(ids, cells)
+                .into_iter()
+                .map(|(f, s, _)| (f, s))
+                .collect();
+        }
+        let Some(m) = m.filter(|m| m.has_layers()) else {
+            return out;
+        };
+        use crate::matricks::Layer;
+        for (f, p) in ids.iter().zip(&m.places(cells)) {
+            if let (None, Some(d)) = (&self.spread, m.layer(p, Layer::Phase)) {
+                out.phase.insert(*f, d.rem_euclid(360.0));
+            }
+            if let Some(bpm) = m.layer(p, Layer::Speed) {
+                out.speed.insert(*f, bpm.max(0.0));
+            }
+        }
+        out
     }
 
     /// One empty step.
@@ -1672,7 +1826,8 @@ impl Preset {
                 })
                 .collect();
         }
-        for st in &mut self.content.steps {
+        let points = self.range.iter_mut().flat_map(|r| r.steps_mut());
+        for st in self.content.steps.iter_mut().chain(points) {
             keys(&mut st.fixtures, re);
         }
         if let Some(sp) = &mut self.spread {
@@ -1683,7 +1838,8 @@ impl Preset {
 
     /// Drops per-fixture values and spread of units that are gone.
     pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
-        for st in &mut self.content.steps {
+        let points = self.range.iter_mut().flat_map(|r| r.steps_mut());
+        for st in self.content.steps.iter_mut().chain(points) {
             st.fixtures.retain(|f, _| !gone(f));
         }
         if let Some(sp) = &mut self.spread {
@@ -1760,6 +1916,10 @@ impl Preset {
     /// (MA3 greys out presets that don't). A phaser preset runs on any
     /// selection; an empty preset fits nothing.
     pub fn fits(&self, show: &Show, fixtures: &[FixtureId]) -> bool {
+        if self.is_range() {
+            let places = vec![0.0; fixtures.len()];
+            return !self.range_values(show, fixtures, &places).is_empty();
+        }
         self.phaser().is_some() || !self.resolve(show, fixtures).is_empty()
     }
 
@@ -3010,7 +3170,17 @@ impl CueLine {
         )
     }
     /// Longest fade + delay of the line's fixtures, given the cue's.
-    pub fn duration(&self, cue: (f32, f32)) -> f32 {
+    pub fn duration(&self, show: &Show, cue: (f32, f32)) -> f32 {
+        if self.preset_matricks(show).is_some() {
+            // The fan is in the live line's timing, fixture by fixture.
+            let live = self.live(show);
+            return show
+                .line_targets(self)
+                .into_iter()
+                .map(|f| live.timing_of(f, cue))
+                .map(|(fade, delay)| fade + delay)
+                .fold(0.0, f32::max);
+        }
         let line = (self.fade.unwrap_or(cue.0), self.delay.unwrap_or(cue.1));
         // Line MAtricks fans: fade + delay is linear along the fan, so its
         // longest is at one end.

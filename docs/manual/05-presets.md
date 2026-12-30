@@ -31,8 +31,10 @@ programmer, not to one screen: pick Position on any screen and the encoder
 bars and dynamic pools on every screen go to Position too (as on MA3, where
 it is part of the user profile).
 
-Tiles show the preset's mode letter (S, G or U, see below) and ∿ when the
-preset holds a phaser. The pool title shows the Store settings' default mode
+Tiles show the preset's mode letter (S, G or U, see below), ∿ when the
+preset holds a phaser, a line with two dots when it is a
+[range](#range-presets) and the MAtricks sign when it plays with
+[its own MAtricks](#presets-with-matricks-and-fades). The pool title shows the Store settings' default mode
 ("Dyn G").
 
 ## Store a preset
@@ -47,6 +49,9 @@ everything.
 With an empty programmer, Store makes an empty preset in a free slot (MA3
 stores anything empty); a preset that exists is left alone. Empty presets are
 handy as targets for Layout elements with **Copy into**.
+
+With only a preset called in the programmer, Store makes a preset that
+[follows it](#a-preset-that-follows-another-one).
 
 Storing into a preset that already holds something asks (Store options
 pop-up): **Merge** (add the programmer), **Overwrite** (replace),
@@ -89,7 +94,7 @@ As on MA3, a preset stores values at one of three levels:
   mode.
 - Type `/selective`, `/global` or `/universal` to use another mode for one
   Store.
-- Change a preset's mode: hold its tile, **Settings**.
+- Change a preset's mode: `Edit Preset 4.5`, tap **Preset Mode**.
 - A preset with nothing for the selection is greyed out and a call is
   refused, as on MA3: a Selective preset needs one of its stored fixtures, a
   Global one a fixture of a stored type. A Selective colour preset colours
@@ -98,9 +103,104 @@ As on MA3, a preset stores values at one of three levels:
 Every list that picks a preset (cue line Values cell, Layout and Add >
 Preset, menu elements, Copy into) has a tab per preset pool.
 
+## Preset editor
+
+`Edit Preset 4.5`, or hold the tile and pick **Edit**. The programmer and the
+selection stay as they are; every change goes into the preset at once, and
+**Oops** takes it back.
+
+Along the top: the name (tap it to rename), **Appearance**, **Tap does**,
+**Preset Mode**, **Lock** and **References** (the cues, layouts and presets that
+use it; tap one to go there).
+
+On the left are the values, one of four kinds:
+
+- **Own values**: a table with a column per attribute and a row for all
+  fixtures, each fixture type or each fixture. Tap a value to type it.
+- **From a preset**: pick the preset it follows (see below).
+- **Range**: points the values run through over the fixtures (see below).
+- **Phaser** (or **New phaser**): the curve and a block per step. **Own
+  values** turns a phaser back into the fixed values of its first step.
+
+On the right are the MAtricks the preset plays with.
+
+**Tap does** gives this one preset its own
+[Pool action](02-views-and-windows.md#windows): At, SelFix / At or None. "As the
+pool is set" follows the window.
+
+## A preset that follows another one
+
+A preset can take its values from another preset of the same pool: change the
+first one and the follower changes with it. Use it for two versions of one look,
+such as "Crowd" and "Crowd fan" with a fade over the fixtures.
+
+- In the editor: **From a preset**, tap the preset.
+- By Store: call the preset, then `Store Preset 2.9`. MAtricks with a Fade or
+  Delay that are set go in too.
+
+Storing, updating or typing other values into the follower gives it its own
+values and ends the link. When the first preset is deleted, the follower keeps
+its last values.
+
+## Range presets
+
+A range preset is made of a few points. The first fixture gets the first
+point, the last fixture the last one, and the fixtures between them get the
+values in between, however many there are: "-45 thru 45" on any group, or blue
+to magenta to yellow.
+
+1. `Edit Preset 2.4`, tap **Range**. What the preset held is the first point.
+2. **+ Add point**: pick a preset of the pool, or **Own values**. Tap a number to
+   type it; that turns a linked point into own values (yellow).
+3. Drag a point by its grip to move it, × removes it.
+
+The **Preview** shows what a row of 4, 8, 12 or 24 fixtures gets.
+
+A point that uses a preset stays linked: change that preset and the range, and
+every cue using it, changes too. If it is deleted, the point keeps its values. A
+point can't use a phaser or another range.
+
+**All pool:** there is a column per feature group, and each cell picks a preset
+of that pool. An empty cell says "runs through": the value goes straight from
+the point before to the point after. **+ Type** adds a feature group.
+
+**Order:** the fixtures count in the order of the group or selection, or along its
+selection grid (columns; rows when there is only one column). MAtricks shape
+it, so X Wings 2 mirrors it: MAtricks on the cue line win over the preset's own. Cells sit where their fixture sits;
+select the cells to run a range across them.
+
+Gobo and color wheels and control channels don't blend: each fixture takes the
+nearest point.
+
+Store into a range preset turns the range off and stores the values. The points
+stay, tap **Range** to get them back. **Update** is refused; change the points
+in the editor. Copy into (Layout) can only overwrite with or over a range.
+
+> **Differs from MA3:** MA3 calls this MAgic, a button in the preset editor, where
+> each recipe line is a point. In MA3 a called MAgic preset leaves hard values in
+> the programmer; in Pult it stays linked to the preset.
+
+## Presets with MAtricks and fades
+
+A preset can keep MAtricks, so it always comes in the same way: its **Fade**
+and **Delay** fan over the fixtures you call it on, and Blocks, Groups and
+Wings shape the fan. A phaser preset also takes its places, Phase and Speed
+from them.
+
+- In the editor: the MAtricks on the right.
+- By Store: MAtricks with a Fade or Delay set in the programmer are stored with
+  the preset.
+
+Tapped in the pool, the preset fades in by them right away. In a cue line they
+show grey in the MAtricks column; MAtricks on the line itself win.
+
+> **Differs from MA3:** MA3 does this with recipe lines inside the preset,
+> which also hold a group. A Pult preset has no group: it plays on the fixtures
+> you call it on.
+
 ## Locking a preset
 
-Hold a preset tile > **Settings** > **Locked**, or type `Lock Preset 4.1 Thru 4.6`
+`Edit Preset 4.1` and tap **Lock**, or type `Lock Preset 4.1 Thru 4.6`
 (`Unlock Preset 4.1` opens it again). A locked preset shows a padlock. It can
 still be called, but Store, Update, Label, Move, Delete and a changed Preset
 Mode are refused. A copy starts unlocked.
@@ -122,7 +222,7 @@ sequences, see [chapter 7](07-cues-and-sequences.md#update).)
 | Move | `Move Preset 4.5 At 4.9` | **Move**, tap, tap (objects in the way shift one on) |
 | Move several | `Move Preset 4.1 Thru 4.5 At 4.11`, `Move Preset 4.3 Thru At 4.20` (to the end), `Copy Preset 4.1 + 4.3 At 4.10` | **Move**, tap first, **Thru**, tap last, tap target |
 | Delete | `Delete Preset 4.5` (`/force` if cues use it: they keep its values as hard values, as on MA3) | **Delete**, tap |
-| Edit its phaser (changes go straight into the preset) | `Edit Preset 2.3` | hold tile, **Edit** |
+| Edit its values, phaser and settings | `Edit Preset 2.3` | hold tile, **Edit** |
 
 A preset stays in its pool: `Copy Preset 4.5 At 2.1` is refused. Several
 presets keep their spacing; see [several objects at once](11-command-line.md#every-pool-works-the-same).
@@ -148,5 +248,4 @@ the type's default.
 > Command line only; no window shows fixture defaults yet.
 
 > **Not built yet (MA3 has):** Auto and Force Global preset modes, the short
-> options `/S /G /U`, the Preset Mode Conflict pop-up, embedded presets
-> (preset referencing a preset), preset filters.
+> options `/S /G /U`, the Preset Mode Conflict pop-up, preset filters.

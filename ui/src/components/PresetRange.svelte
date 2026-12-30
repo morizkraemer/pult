@@ -1,25 +1,25 @@
 <script lang="ts">
-  // MAgic points of a preset: first row = first fixture, last row = last
+  // The points of a range preset (MA3 MAgic): first row = first fixture, last row = last
   // fixture. A point is another preset (white values, linked) or own values
   // (yellow). Below: what a row of fixtures gets, with the preset's MAtricks.
   import { engine } from '../lib/engine.svelte';
   import { calc } from '../lib/calc.svelte';
   import { FEATURE_GROUPS, SHORT } from '../lib/attributes';
-  import { followed } from '../lib/presetMatricks';
   import { presetPicture } from '../lib/presetPicture';
-  import { beam, css, isMagic, magicOf, mainAttr, oneSet, partsOf, pointValues, setMagic, spreadOver, type Parts, type Point, type Src } from '../lib/presetMagic';
-  import { presetAddress, presetNumber, type AttributeValues, type Matricks, type Preset, type PresetKind } from '../lib/types';
+  import { beam, canLink, css, emptyPoint, mainAttr, partValues, pointValues, setPart, spreadOver } from '../lib/presetRange';
+  import { presetAddress, presetNumber, type AttributeValues, type Matricks, type Preset, type PresetKind, type PresetRange, type RangePoint } from '../lib/types';
   import { scrollbar } from '../lib/scrollbar';
   import Icon from './Icon.svelte';
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import PresetPicture from './PresetPicture.svelte';
 
-  let { p, m }: { p: Preset; m: Matricks } = $props();
+  let { p, m, put }: { p: Preset; m: Matricks; put: (r: PresetRange) => void } = $props();
   const show = $derived(engine.show!);
-  const points = $derived(magicOf(show, p)?.points ?? []);
-  const vals = $derived(points.map((q) => pointValues(show, q)));
-  const set = (list: Point[]) => setMagic(p, { on: true, points: list });
-  const swap = (i: number, q: Point) => set(points.map((x, k) => (k === i ? q : x)));
+  const points = $derived(p.range?.points ?? []);
+  const vals = $derived(points.map(pointValues));
+  const set = (list: RangePoint[]) => put({ on: true, points: $state.snapshot(list) as RangePoint[] });
+  const put1 = (i: number, k: PresetKind, to: number | AttributeValues | null) => set(points.map((q, j) => (j === i ? setPart(q, k, to) : q)));
+  const from = (q: RangePoint, k: PresetKind) => { const id = q.from?.[k]; return id === undefined ? undefined : show.presets.find((x) => x.id === id); };
 
   const every = FEATURE_GROUPS.flatMap((g) => g.attributes);
   const attrs = $derived.by(() => {
@@ -27,39 +27,32 @@
     return used.length ? used : (FEATURE_GROUPS.find((g) => g.kind === p.kind)?.attributes.slice(0, 2) ?? ['Dimmer']);
   });
   const place = (i: number) => (i === 0 ? 'First' : i === points.length - 1 ? 'Last' : `${Math.round((i * 100) / (points.length - 1))} %`);
-  const src = (q: Point | Src) => ('preset' in q ? show.presets.find((x) => x.id === q.preset) : undefined);
   const pct = (v: number) => String(Math.round(v * 1000) / 10);
-  const edit = (i: number, a: string, el: Element) => calc.open({ title: a, context: `Point ${i + 1}`, value: vals[i][a] === undefined ? null : +pct(vals[i][a]), min: 0, max: 100, unit: '%', anchor: el.getBoundingClientRect(),
-    apply: (v) => swap(i, { values: { ...vals[i], [a]: v / 100 } }) });
+  const edit = (i: number, k: PresetKind, a: string, now: AttributeValues, at: DOMRect) => calc.open({ title: a, context: `Point ${i + 1}`, value: now[a] === undefined ? null : +pct(now[a]), min: 0, max: 100, unit: '%', anchor: at,
+    apply: (v) => put1(i, k, { ...now, [a]: v / 100 }) });
 
-  let pick = $state<{ at: DOMRect; i: number | null } | null>(null);
-  const spec = (i: number | null): PickSpec => {
-    const q = i === null ? undefined : points[i];
-    const from: AttributeValues = i === null ? (vals.length ? { ...vals[vals.length - 1] } : Object.fromEntries(attrs.map((a) => [a, 0.5]))) : { ...vals[i] };
-    return { title: i === null ? 'Add point' : `Point ${i + 1}`, none: true, noneLabel: 'Own values', noneOn: !!q && 'values' in q, tiles: true,
-      choices: show.presets.filter((x) => x.kind === p.kind && x.id !== p.id && !isMagic(show, x) && !followed(show, x)).sort((a, b) => presetNumber(a) - presetNumber(b))
-        .map((x) => ({ words: String(x.id), no: presetAddress(x), name: x.name, on: !!q && 'preset' in q && q.preset === x.id, pic: presetPicture(show, x) })),
-      onpick: (w) => { const n: Point = w === null ? { values: from } : { preset: Number(w) }; if (i === null) set([...points, n]); else swap(i, n); } };
-  };
-
-  // All pool: a column per feature group, each point picks a preset of that pool.
+  // All pool: a column per feature group, each cell a preset of that pool, own values, or empty (runs through).
   const all = $derived(p.kind === 'all');
-  const parts = $derived(all ? points.map((q) => partsOf(show, q)) : []);
-  const groups = $derived(FEATURE_GROUPS.filter((f) => parts.some((x) => x[f.kind])));
-  const setPart = (i: number, k: PresetKind, s: Src | null) => { const x: Parts = { ...parts[i] }; if (s) x[k] = s; else delete x[k]; swap(i, { parts: x }); };
-  let cell = $state<{ at: DOMRect; i: number; k: PresetKind } | null>(null);
+  const groups1 = $derived(FEATURE_GROUPS.filter((f) => f.kind === p.kind));
+  const groups = $derived(FEATURE_GROUPS.filter((f) => points.some((q) => partValues(q, f.kind))));
   const start = (k: PresetKind): AttributeValues => Object.fromEntries((k === 'color' ? ['ColorR', 'ColorG', 'ColorB'] : FEATURE_GROUPS.find((f) => f.kind === k)!.attributes.slice(0, k === 'position' ? 2 : 1)).map((a) => [a, 0.5]));
-  const cellSpec = (i: number, k: PresetKind): PickSpec => {
-    const q = parts[i]?.[k], name = FEATURE_GROUPS.find((f) => f.kind === k)!.name;
-    return { title: `${name}, point ${i + 1}`, none: true, noneLabel: 'Own values', noneOn: !!q && 'values' in q, tiles: true, actions: q ? [{ label: 'Leave empty', run: () => { cell = null; setPart(i, k, null); } }] : [],
-      choices: show.presets.filter((x) => x.kind === k && !isMagic(show, x) && Object.keys(oneSet(x)).length).sort((a, b) => presetNumber(a) - presetNumber(b))
-        .map((x) => ({ words: String(x.id), no: presetAddress(x), name: x.name, on: !!q && 'preset' in q && q.preset === x.id, pic: presetPicture(show, x) })),
-      onpick: (w) => setPart(i, k, w === null ? { values: q ? pointValues(show, q) : start(k) } : { preset: Number(w) }) };
+
+  // One list for every cell: `i` null = a new point.
+  let cell = $state<{ at: DOMRect; i: number | null; k: PresetKind } | null>(null);
+  const pick = (e: MouseEvent & { currentTarget: Element }, i: number | null, k: PresetKind) => (cell = { at: e.currentTarget.getBoundingClientRect(), i, k });
+  const spec = (i: number | null, k: PresetKind, at: DOMRect): PickSpec => {
+    const q = i === null ? undefined : points[i], now = q && partValues(q, k), on = q?.from?.[k], name = FEATURE_GROUPS.find((f) => f.kind === k)?.name;
+    const to = (v: number | AttributeValues) => (i === null ? set([...points, setPart(emptyPoint(), k, v)]) : put1(i, k, v));
+    return { title: i === null ? 'Add point' : all ? `${name}, point ${i + 1}` : `Point ${i + 1}`, none: true, noneLabel: 'Own values', noneOn: !!now && on === undefined, tiles: true,
+      actions: all && now && i !== null ? [...(on === undefined ? Object.keys(now).map((a) => ({ label: `Change ${a} (${pct(now[a])})`, run: () => edit(i, k, a, now, at) })) : []), { label: 'Leave empty', run: () => put1(i, k, null) }] : [],
+      choices: show.presets.filter((x) => x.kind === k && x.id !== p.id && canLink(x)).sort((a, b) => presetNumber(a) - presetNumber(b))
+        .map((x) => ({ words: String(x.id), no: presetAddress(x), name: x.name, on: on === x.id, pic: presetPicture(show, x) })),
+      onpick: (w) => to(w !== null ? Number(w) : now && Object.keys(now).length ? now : points.length && i === null && Object.keys(vals[points.length - 1]).length ? { ...vals[points.length - 1] } : start(k)) };
   };
   let more = $state<DOMRect | null>(null);
   const moreSpec = (): PickSpec => ({ title: 'Add to the range', numbers: false, choices: FEATURE_GROUPS.filter((f) => !groups.includes(f)).map((f) => ({ words: f.kind, no: '', name: f.name, on: false })),
-    onpick: (w) => { const k = w as PresetKind; if (!w) return; set((points.length ? parts : [{}, {}] as Parts[]).map((x) => ({ parts: { ...x, [k]: { values: start(k) } } }))); } });
-  const addAll = () => set([...points, { parts: { ...(parts[parts.length - 1] ?? { dimmer: { values: { Dimmer: 1 } } }) } }]);
+    onpick: (w) => { if (!w) return; const k = w as PresetKind; set((points.length ? points : [emptyPoint(), emptyPoint()]).map((q) => setPart(q, k, start(k)))); } });
+  const addAll = () => set([...points, points.length ? points[points.length - 1] : setPart(emptyPoint(), 'dimmer', { Dimmer: 1 })]);
 
   const H = 49;
   let g = $state<{ i: number; y: number; dy: number } | null>(null);
@@ -83,19 +76,15 @@
       <thead>{#if all}<tr><th class="w">Place</th>{#each groups as f (f.kind)}<th class="f">{f.name}</th>{/each}<th class="p2" colspan="2"><button type="button" onclick={(e) => (more = e.currentTarget.getBoundingClientRect())}>+ Type</button></th></tr>{:else}<tr><th class="w">Place</th><th class="f">Point</th>{#each attrs as a (a)}<th>{SHORT[a] ?? a}</th>{/each}<th class="k"></th><th class="k"></th></tr>{/if}</thead>
       <tbody>
         {#each points as q, i (i)}
-          {@const s = src(q)}{@const pic = s && presetPicture(show, s)}{@const c = css(vals[i])}
           <tr class:drag={g?.i === i} style={g?.i === i ? `transform:translateY(${g.dy}px)` : ''}>
             <td class="w">{place(i)}</td>
-            {#if all}{#each groups as f (f.kind)}
-              {@const t = parts[i][f.kind]}{@const s = t && src(t)}{@const pic = s && presetPicture(show, s)}{@const tv = t ? pointValues(show, t) : {}}{@const c = css(tv)}
-              <td class="f"><button type="button" class:blank={!t} title={t ? undefined : 'Runs from the point before to the point after'} onclick={(e) => (cell = { at: e.currentTarget.getBoundingClientRect(), i, k: f.kind })}>
-                {#if pic}<span class="pp"><PresetPicture {pic} uid="mg{i}{f.kind}" fill /></span>{:else if c}<span class="pp sw" style="background:{c}"></span>{/if}
-                <span class="nm" class:own={t && !s}>{s ? s.name : t ? Object.values(tv).map((x) => Math.round(x * 100)).join(' ') : 'runs through'}</span></button></td>
-            {/each}{:else}
-            <td class="f"><button type="button" onclick={(e) => (pick = { at: e.currentTarget.getBoundingClientRect(), i })}>
-              {#if pic}<span class="pp"><PresetPicture {pic} uid="mg{i}" fill /></span>{:else if c}<span class="pp sw" style="background:{c}"></span>{/if}
-              <span class="nm" class:own={!s}>{#if s}<b>{presetAddress(s)}</b>{s.name}{:else}Own values{/if}</span><Icon n="down" size={12} /></button></td>
-            {#each attrs as a (a)}<td class="v"><button type="button" class:own={!s} aria-label="Point {i + 1} {a}" onclick={(e) => edit(i, a, e.currentTarget)}>{vals[i][a] === undefined ? '' : pct(vals[i][a])}</button></td>{/each}{/if}
+            {#each all ? groups : groups1 as f (f.kind)}
+              {@const v = partValues(q, f.kind)}{@const s = from(q, f.kind)}{@const pic = s && presetPicture(show, s)}{@const c = v && css(v)}
+              <td class="f"><button type="button" class:blank={!v} title={v ? undefined : 'Runs from the point before to the point after'} onclick={(e) => pick(e, i, f.kind)}>
+                {#if pic}<span class="pp"><PresetPicture {pic} uid="rg{i}{f.kind}" fill /></span>{:else if c}<span class="pp sw" style="background:{c}"></span>{/if}
+                <span class="nm" class:own={v && !s}>{#if s}{#if !all}<b>{presetAddress(s)}</b>{/if}{s.name}{:else if !v}runs through{:else if all}{Object.values(v).map((x) => Math.round(x * 100)).join(' ')}{:else}Own values{/if}</span>{#if !all}<Icon n="down" size={12} />{/if}</button></td>
+              {#if !all}{#each attrs as a (a)}<td class="v"><button type="button" class:own={!s} aria-label="Point {i + 1} {a}" onclick={(e) => edit(i, p.kind, a, v ?? {}, e.currentTarget.getBoundingClientRect())}>{v?.[a] === undefined ? '' : pct(v[a])}</button></td>{/each}{/if}
+            {/each}
             <td class="k"><button type="button" aria-label="Remove point {i + 1}" onclick={() => set(points.filter((_, k) => k !== i))}><Icon n="close" size={14} /></button></td>
             <td class="k"><button type="button" class="gr" aria-label="Move point {i + 1}" onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); g = { i, y: e.clientY, dy: 0 }; }}
               onpointermove={(e) => { if (g) g = { ...g, dy: e.clientY - g.y }; }} onpointerup={drop} onpointercancel={() => (g = null)}><Icon n="menu" /></button></td>
@@ -103,7 +92,7 @@
         {/each}
       </tbody>
     </table>
-    <button type="button" class="add" onclick={(e) => (all ? addAll() : (pick = { at: e.currentTarget.getBoundingClientRect(), i: null }))}>+ Add point</button>
+    <button type="button" class="add" onclick={(e) => (all ? addAll() : pick(e, null, p.kind))}>+ Add point</button>
   </div>
   <h3 class="ph"><i>Preview</i>{#each [4, 8, 12, 24] as k (k)}<button type="button" class:on={n === k} aria-pressed={n === k} onclick={() => (n = k)}>{k}</button>{/each}<i class="r">fixtures</i></h3>
   <div class="prev" class:many={n > 12}>
@@ -118,9 +107,8 @@
     {:else}<p>Add two or more points.</p>{/each}
   </div>
 </div>
-{#if cell}<PickDropdown at={cell.at} spec={() => (cell ? cellSpec(cell.i, cell.k) : moreSpec())} onclose={() => (cell = null)} />{/if}
+{#if cell}<PickDropdown at={cell.at} spec={() => (cell ? spec(cell.i, cell.k, cell.at) : moreSpec())} onclose={() => (cell = null)} />{/if}
 {#if more}<PickDropdown at={more} spec={moreSpec} onclose={() => (more = null)} />{/if}
-{#if pick}<PickDropdown at={pick.at} spec={() => spec(pick?.i ?? null)} onclose={() => (pick = null)} />{/if}
 
 <style>
   .pm { container-type: size; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }

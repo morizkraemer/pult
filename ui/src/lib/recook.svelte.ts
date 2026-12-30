@@ -17,6 +17,14 @@ class Recook {
   ask = $state<StaleCue[] | null>(null);
   choosing = $state(false);
   chosen = $state<string[]>([]);
+  /** Open editors: a group or preset takes many small changes there, so the question waits until it closes. */
+  private editing = $state(0);
+  private waiting = false;
+  /** An editor opens; returns what to call when it closes. */
+  hold() {
+    this.editing++;
+    return () => { this.editing--; };
+  }
 
   get stale(): StaleCue[] { return engine.snap?.stale_cues ?? []; }
   isStale(seq: number, num: number) { return this.stale.some((c) => c.sequence === seq && c.number === num); }
@@ -28,8 +36,15 @@ class Recook {
    * before). Other screens only show the markers (Moriz, 12 Dec). */
   check() {
     const fresh = this.stale.filter((c) => !this.answered.has(sig(c)));
+    const editing = this.editing > 0;
     if (!fresh.length || this.ask) return;
-    if (performance.now() - engine.lastChange > 2000) {
+    if (editing) {
+      if (performance.now() - engine.lastChange <= 2000) this.waiting = true;
+      return;
+    }
+    const waited = this.waiting;
+    this.waiting = false;
+    if (!waited && performance.now() - engine.lastChange > 2000) {
       for (const c of fresh) this.answered.add(sig(c));
       return;
     }

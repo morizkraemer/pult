@@ -16,7 +16,8 @@
   import Icon from '../components/Icon.svelte';
 
   // plain: Layers first, only X until another axis is used (a preset's settings).
-  let { source, plain = false, title }: { source?: MatricksSource; plain?: boolean; title?: string } = $props();
+  // turns: it has an Align (how an encoder turn spreads); a preset has no use for one.
+  let { source, plain = false, title, turns = true }: { source?: MatricksSource; plain?: boolean; title?: string; turns?: boolean } = $props();
   const src = $derived<MatricksSource>(source ?? matricks);
   const m = $derived(src.m);
   const prog = $derived(engine.snap?.state.programmer);
@@ -135,6 +136,16 @@
   let alignAt = $state<DOMRect | null>(null);
 </script>
 
+{#snippet aligner()}
+    <span class="alw">
+      <button type="button" class="tile c al" class:sel={align !== 'off'} aria-haspopup="listbox" onclick={(e) => (alignAt = e.currentTarget.getBoundingClientRect())}
+        oncontextmenu={(e) => { e.preventDefault(); alignAt = e.currentTarget.getBoundingClientRect(); }}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
+      {#if alignAt}
+        <PickDropdown at={alignAt} onclose={() => (alignAt = null)} spec={() => ({ title: 'Align', choices: ALIGNS.map((x) => ({ words: x.id, no: x.sym, name: x.name, on: align === x.id })),
+          onpick: (w) => w && setAlign(w as Align) })} />
+      {/if}
+    </span>
+{/snippet}
 <div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="bar" class:big={title !== undefined}>
     {#if title}<b class:s={size === 'small'}>{title}</b>{/if}
@@ -156,6 +167,7 @@
         <button type="button" class="tile c ax" class:on={shown[a]} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (shown[a] = !shown[a])} aria-pressed={shown[a]}>{a.toUpperCase()}</button>
       {/each}
     {/if}
+    {#if stored && turns && size !== 'small'}{@render aligner()}{/if}
     {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
   </div>
 
@@ -227,21 +239,15 @@
     {/if}
   </div>
 
-  {#if !plain}
+  <!-- A pool object or preset has no steps: its keys are all above, the rows get the height. -->
+  {#if !plain && (!stored || size === 'small')}
   <div class="foot">
     {#if !stored}<button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', -1)}>Prev</button>
     <button type="button" class="k f" class:go={!anyStep} onclick={allSteps}>All</button>
     <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', 1)}>Next</button>{/if}
     <span class="sp"></span>
     {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}>Shuffle</button>
-    <span class="alw">
-      <button type="button" class="tile c al" class:sel={align !== 'off'} aria-haspopup="listbox" onclick={(e) => (alignAt = e.currentTarget.getBoundingClientRect())}
-        oncontextmenu={(e) => { e.preventDefault(); alignAt = e.currentTarget.getBoundingClientRect(); }}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
-      {#if alignAt}
-        <PickDropdown at={alignAt} onclose={() => (alignAt = null)} spec={() => ({ title: 'Align', choices: ALIGNS.map((x) => ({ words: x.id, no: x.sym, name: x.name, on: align === x.id })),
-          onpick: (w) => w && setAlign(w as Align) })} />
-      {/if}
-    </span>{:else}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
+{@render aligner()}{:else}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
   </div>
   {/if}
 </div>
@@ -257,7 +263,7 @@
   .sk { min-width: 62px; }
   .ax { width: 34px; padding: 0 !important; color: var(--dim); font-weight: 700; }
   .ax.on { background: color-mix(in srgb, var(--ac) 30%, #1a1a1a); border-color: var(--ac); color: #fff; }
-  .tbl { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+  .tbl { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
   .hd, .r { display: grid; grid-template-columns: minmax(64px, 1.1fr) repeat(var(--n), minmax(0, 1fr)); gap: 2px; }
   .hd { flex: none; }
   .ah { background: color-mix(in srgb, var(--ac) 35%, #141414); border-top: 2px solid var(--ac); color: #fff; font-weight: 700; font-size: 12px; text-align: center; padding: 3px 0; display: flex; justify-content: center; gap: 8px; align-items: baseline; }
@@ -301,4 +307,5 @@
   .mx .bar.big > .tile { height: 48px; border-radius: 0; font-size: 13px; font-weight: 600; }
   .bar.big b.s { flex-basis: 148px; }
   .mx .bar.big > .ax { width: 48px; }
+  .bar.big .al { height: 48px; white-space: nowrap; border-radius: 0; font-size: 13px; font-weight: 600; }
 </style>

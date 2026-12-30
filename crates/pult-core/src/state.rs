@@ -231,7 +231,8 @@ pub struct PreviewCue {
     pub cue: f64,
 }
 
-/// One attribute fading after a programmer change.
+/// One attribute fading after a programmer change (`started_at` lies ahead
+/// while its delay runs).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transition {
     pub from: f32,
@@ -437,10 +438,10 @@ impl Playback {
     /// Remaining output level while releasing (1.0 when not releasing).
     /// Seconds into the current cue's timing, after rate masters; a manual
     /// crossfade maps its progress onto the cue's whole duration.
-    pub fn cue_elapsed(&self, cue: Option<&Cue>, now: f64) -> f32 {
+    pub fn cue_elapsed(&self, show: &Show, cue: Option<&Cue>, now: f64) -> f32 {
         match (self.manual, cue) {
             (Some(m), Some(c)) => {
-                let d = cue_duration(c) as f32;
+                let d = cue_duration(show, c) as f32;
                 if m.progress >= 1.0 {
                     f32::MAX
                 } else {
@@ -454,9 +455,9 @@ impl Playback {
     /// A crossfade fader on a cue with no time at all (fade and delay 0):
     /// the fader itself is the fade, so every value and phaser line moves
     /// by its position (MA3 X-Fade). `None` otherwise.
-    pub fn manual_share(&self, cue: &Cue) -> Option<f32> {
+    pub fn manual_share(&self, show: &Show, cue: &Cue) -> Option<f32> {
         let m = self.manual?;
-        (cue_duration(cue) <= 0.0).then(|| m.progress.clamp(0.0, 1.0))
+        (cue_duration(show, cue) <= 0.0).then(|| m.progress.clamp(0.0, 1.0))
     }
 
     pub fn release_level(&self, now: f64) -> f32 {
@@ -1080,7 +1081,11 @@ impl EngineState {
                 progress: v,
             });
         } else if p.manual.take().is_some() {
-            let d = s.cues.get(p.cue).map(cue_duration).unwrap_or(0.0);
+            let d = s
+                .cues
+                .get(p.cue)
+                .map(|c| cue_duration(show, c))
+                .unwrap_or(0.0);
             p.started_at = p.time(now) - d / p.rate.max(MIN_RATE) as f64;
         }
     }
@@ -1126,7 +1131,11 @@ impl EngineState {
         if progress >= 1.0 {
             // Done: hand back to the clock with the fade complete.
             p.manual = None;
-            let d = s.cues.get(p.cue).map(cue_duration).unwrap_or(0.0);
+            let d = s
+                .cues
+                .get(p.cue)
+                .map(|c| cue_duration(show, c))
+                .unwrap_or(0.0);
             p.started_at = p.time(now) - d / p.rate.max(MIN_RATE) as f64;
             if d <= 0.0 {
                 // The fader already faded the old cue's phasers out; a
@@ -1872,7 +1881,10 @@ impl EngineState {
                 continue;
             }
             let cue = show.sequence(*id).and_then(|s| s.cues.get(p.cue));
-            let (elapsed, share) = (p.cue_elapsed(cue, now), cue.and_then(|c| p.manual_share(c)));
+            let (elapsed, share) = (
+                p.cue_elapsed(show, cue, now),
+                cue.and_then(|c| p.manual_share(show, c)),
+            );
             p.taken
                 .retain(|e| e.keys.values().any(|k| k.weight_at(elapsed, share) > 0.0));
         }
@@ -1902,7 +1914,7 @@ impl EngineState {
                 // Last cue: the OffCue trigger (MA3) turns the sequence off by itself.
                 let due = match s.off_trigger {
                     Trigger::Go => None,
-                    Trigger::Follow => Some(p.started_at + cue_duration(cur) / rate),
+                    Trigger::Follow => Some(p.started_at + cue_duration(show, cur) / rate),
                     Trigger::Wait { seconds } => Some(p.started_at + seconds as f64 / rate),
                 };
                 if due.is_some_and(|t| now >= t) && !s.wrap {
@@ -1913,7 +1925,7 @@ impl EngineState {
             };
             let due = match next_cue.trigger {
                 Trigger::Go => None,
-                Trigger::Follow => Some(p.started_at + cue_duration(cur) / rate),
+                Trigger::Follow => Some(p.started_at + cue_duration(show, cur) / rate),
                 Trigger::Wait { seconds } => Some(p.started_at + seconds as f64 / rate),
             };
             if let Some(t) = due {
@@ -2628,7 +2640,8 @@ impl EngineState {
         let slots = self.programmer.phaser_slots();
         let targets = self.programmer.targets();
         for l in &mut self.programmer.lines {
-            if l.phaser(show).is_none() || !targets.contains(&l.target) {
+            let spreads = l.phaser(show).is_some() || l.range(show).is_some();
+            if !spreads || !targets.contains(&l.target) {
                 continue;
             }
             let fixtures: BTreeSet<FixtureId> = show.line_targets(l).into_iter().collect();
@@ -2998,6 +3011,18 @@ impl EngineState {
         p.lines.push(line);
     }
 
+    /// A line that calls a static preset; a range takes the places the
+    /// selection's MAtricks and grid give its fixtures, like a phaser.
+    pub(crate) fn preset_line(&self, show: &Show, target: Target, preset: PresetId) -> CueLine {
+        let mut l = CueLine::new(target, LineContent::Preset(preset));
+        if l.range(show).is_some() {
+            let on: BTreeSet<FixtureId> = show.line_targets(&l).into_iter().collect();
+            l.spread = self.programmer.phaser_slots();
+            l.spread.retain(|f, _| on.contains(f));
+        }
+        l
+    }
+
     /// Applies a preset to the selection as recipe lines: one per selected
     /// group, one for loose fixtures.
     pub fn apply_preset(&mut self, show: &Show, preset: PresetId) -> Result<(), StateError> {
@@ -3073,7 +3098,8 @@ impl EngineState {
             };
             self.programmer.lines.retain(|l| !same_kind(l));
             self.programmer.inactive_lines.retain(|l| !same_kind(l));
-            self.call_line(show, CueLine::new(target, LineContent::Preset(preset)));
+            let line = self.preset_line(show, target, preset);
+            self.call_line(show, line);
         }
         Ok(())
     }
@@ -3420,7 +3446,7 @@ impl EngineState {
         let key = phaser_key(&probe);
         let slots = self.programmer.phaser_slots();
         let stored = match &content {
-            LineContent::Preset(id) => show.preset(*id).and_then(|p| p.spread.clone()),
+            LineContent::Preset(id) => show.preset(*id),
             _ => None,
         };
         self.programmer.fresh = true;
@@ -3460,12 +3486,14 @@ impl EngineState {
                 .filter(|(f, _)| fixtures.contains(f))
                 .map(|(f, s)| (*f, *s))
                 .collect();
-            let mut phase = BTreeMap::new();
+            let (mut phase, mut speed) = (BTreeMap::new(), BTreeMap::new());
             // No MAtricks or grid set now: a phaser preset brings the spread
             // it was stored with (MA3: the phase per fixture is in the preset).
             if slots.is_empty() {
-                if let Some(st) = stored.as_ref() {
-                    (spread, phase) = st.for_fixtures(&ids);
+                if let Some(p) = stored {
+                    let probe = CueLine::new(target.clone(), content.clone());
+                    let at = p.place(&ids, &show.line_cells(&probe));
+                    (spread, phase, speed) = (at.spread, at.phase, at.speed);
                 }
             }
             self.call_line(
@@ -3475,6 +3503,7 @@ impl EngineState {
                     content: content.clone(),
                     spread,
                     phase,
+                    speed,
                     ..Default::default()
                 },
             );
@@ -3674,7 +3703,7 @@ impl EngineState {
         if !p.matricks.is_off() {
             for l in &mut lines {
                 if matches!(l.target, Target::Group(_))
-                    && l.phaser(show).is_some()
+                    && (l.phaser(show).is_some() || l.range(show).is_some())
                     && l.matricks.is_none()
                     && show.line_targets(l) == p.selection
                     && p.matricks.places(&show.line_cells(l)) == p.places()
@@ -3684,6 +3713,38 @@ impl EngineState {
                         ..Default::default()
                     });
                     l.spread.clear();
+                }
+            }
+        }
+        // A phaser preset with MAtricks that sits where these put it stays
+        // free to follow them.
+        for l in &mut lines {
+            if l.preset_matricks(show).is_none() {
+                continue;
+            }
+            let LineContent::Preset(id) = l.content else {
+                continue;
+            };
+            let at = show
+                .preset(id)
+                .map(|p| p.place(&show.line_targets(l), &show.line_cells(l)));
+            if at.is_some_and(|at| {
+                (at.spread, at.phase, at.speed)
+                    == (l.spread.clone(), l.phase.clone(), l.speed.clone())
+            }) {
+                l.spread.clear();
+                l.phase.clear();
+                l.speed.clear();
+            }
+        }
+        // A range that sits where it would sit anyway follows its group.
+        for l in lines.iter_mut().filter(|l| !l.spread.is_empty()) {
+            if l.range(show).is_some() {
+                let ids = show.line_targets(l);
+                let mut free = l.clone();
+                free.spread.clear();
+                if free.range_places(show, &ids) == l.range_places(show, &ids) {
+                    *l = free;
                 }
             }
         }
@@ -3991,18 +4052,26 @@ impl EngineState {
 
     /// Starts programmer fades for everything that changed on stage since
     /// `before` (from [`Self::programmer_on_stage`]), from what the stage
-    /// showed (`current`, the last frame).
+    /// showed (`current`, the last frame). A preset just `called` brings
+    /// the fade and delay of its MAtricks for the fixtures it is on.
     pub fn start_programmer_fade(
         &mut self,
         show: &Show,
         before: &BTreeMap<(FixtureId, Attribute), f32>,
         current: &crate::render::FixtureValues,
         now: f64,
+        called: Option<PresetId>,
     ) {
-        let fade = self.programmer_fade;
-        if fade.is_nan() || fade <= 0.0 {
-            self.transitions.clear();
-            return;
+        let time = self.programmer_fade.max(0.0); // also NaN → 0
+        let mut own = BTreeMap::new();
+        for l in &self.programmer.lines {
+            if called.is_none_or(|id| l.content != LineContent::Preset(id)) {
+                continue;
+            }
+            let live = l.live(show);
+            for (f, a, _) in crate::render::line_values(show, l) {
+                own.insert((f, a), live.timing_of(f, (time, 0.0)));
+            }
         }
         let after = self.programmer_on_stage(show);
         let keys: BTreeSet<&(FixtureId, Attribute)> = before.keys().chain(after.keys()).collect();
@@ -4015,12 +4084,15 @@ impl EngineState {
                 .and_then(|v| v.get(&k.1))
                 .copied()
                 .or_else(|| channel_default(show, k.0, &k.1));
-            if let Some(from) = from {
+            let (fade, delay) = own.get(k).copied().unwrap_or((time, 0.0));
+            if fade + delay <= 0.0 {
+                self.transitions.remove(k);
+            } else if let Some(from) = from {
                 self.transitions.insert(
                     k.clone(),
                     Transition {
                         from,
-                        started_at: now,
+                        started_at: now + delay as f64,
                         fade,
                     },
                 );
@@ -4573,13 +4645,13 @@ fn same_phaser_line(a: &CueLine, b: &CueLine) -> bool {
     a.target == b.target && phaser_key(a).is_some() && phaser_key(a) == phaser_key(b)
 }
 
-pub fn cue_duration(cue: &Cue) -> f64 {
+pub fn cue_duration(show: &Show, cue: &Cue) -> f64 {
     // In and out timing (MA3 split fade): the cue ends when both are done.
     [cue.in_timing(), cue.out_timing()]
         .into_iter()
         .flat_map(|t| {
             std::iter::once((t.0 + t.1) as f64)
-                .chain(cue.lines.iter().map(move |l| l.duration(t) as f64))
+                .chain(cue.lines.iter().map(move |l| l.duration(show, t) as f64))
         })
         .fold(0.0, f64::max)
 }
@@ -5039,6 +5111,44 @@ pub fn store_preset(
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
 ) -> Result<PresetId, StateError> {
+    let id = write_preset(show, state, preset, name, kind, scope, mode)?;
+    show.sync_followers();
+    Ok(id)
+}
+
+/// Update and Store /Remove work on single values; a range has points.
+fn not_a_range(p: &Preset) -> Result<(), StateError> {
+    match p.is_range() {
+        true => Err(StateError::Invalid(format!(
+            "Preset {} is a range: change its points with Edit Preset {}",
+            p.address(),
+            p.address()
+        ))),
+        false => Ok(()),
+    }
+}
+
+/// A preset called on its own: the programmer holds no values and only
+/// lines of this one static preset.
+fn only_preset(show: &Show, p: &Programmer) -> Option<PresetId> {
+    let LineContent::Preset(id) = p.lines.first()?.content else {
+        return None;
+    };
+    let same = |l: &CueLine| l.content == LineContent::Preset(id);
+    let fixed = show.preset(id).is_some_and(|p| p.phaser().is_none());
+    (fixed && p.values.is_empty() && p.lines.iter().all(same)).then_some(id)
+}
+
+/// [`store_preset`] without passing the change on to its followers.
+fn write_preset(
+    show: &mut Show,
+    state: &EngineState,
+    preset: &PresetRef,
+    name: Option<String>,
+    kind: Option<crate::attribute::PresetKind>,
+    scope: Option<crate::edit::PresetScope>,
+    mode: Option<crate::edit::StoreMode>,
+) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
     use crate::edit::{PresetScope, StoreMode};
     if mode == Some(StoreMode::Release) {
@@ -5071,7 +5181,23 @@ pub fn store_preset(
     // made empty; an existing one is left alone. A programmer that holds
     // only other features still stores nothing (see below).
     let empty = state.programmer.values.is_empty() && prog_phaser.is_none();
-    if empty && existing.is_some() {
+    // MAtricks with a Fade or Delay layer are part of what is stored: set
+    // now, else the ones a called phaser preset plays with.
+    let timed = |m: &crate::matricks::Matricks| {
+        m.active
+            && m.axes()
+                .iter()
+                .any(|a| a.fade.is_some() || a.delay.is_some())
+    };
+    let matricks = Some(state.programmer.matricks)
+        .filter(timed)
+        .or_else(|| prog_line.and_then(|l| l.preset_matricks(show)));
+    // Only a preset called: the new one follows it instead of being empty.
+    let follow = only_preset(show, &state.programmer)
+        .and_then(|id| show.preset(id))
+        .map(|p| (p.id, p.kind));
+    let overwrite = mode == Some(StoreMode::Overwrite);
+    if empty && existing.is_some() && (follow.is_none() || !overwrite) {
         return Err(StateError::EmptyProgrammer);
     }
     // MA3: a feature pool only takes its own feature group's attributes
@@ -5145,7 +5271,14 @@ pub fn store_preset(
         }
     };
     if empty {
-        return Ok(show.presets[idx].id);
+        let p = &mut show.presets[idx];
+        if let Some((id, _)) =
+            follow.filter(|(id, k)| *id != p.id && (p.kind == PresetKind::All || p.kind == *k))
+        {
+            p.follows = Some(id);
+            p.matricks = matricks;
+        }
+        return Ok(p.id);
     }
     let types: BTreeMap<FixtureId, FixtureTypeId> = show
         .fixtures
@@ -5167,9 +5300,16 @@ pub fn store_preset(
         PresetScope::Global => types.get(&fid.main()).map(|t| Level::Type(t.clone())),
         PresetScope::Universal => Some(Level::Shared),
     };
-    if mode == Some(StoreMode::Overwrite) {
+    p.follows = None;
+    p.range_off();
+    if overwrite {
+        p.range = None;
         p.content = Preset::empty_content();
         p.spread = None;
+        p.matricks = None;
+    }
+    if matricks.is_some() {
+        p.matricks = matricks;
     }
     if let Some(mut ph) = prog_phaser {
         // Only the attributes the pool takes (all for the All pool).
@@ -5296,6 +5436,7 @@ fn remove_from_preset(
         .iter_mut()
         .find(|p| p.id == id)
         .expect("resolved");
+    not_a_range(p)?;
     let scope = scope.unwrap_or_else(|| p.effective_mode());
     let kind = p.kind;
     let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
@@ -5319,6 +5460,7 @@ fn remove_from_preset(
     if removed == 0 {
         return Err(StateError::NothingToRemove(p.address()));
     }
+    p.follows = None;
     Ok(id)
 }
 
@@ -5510,6 +5652,7 @@ pub fn update_preset(
         .iter_mut()
         .find(|p| p.id == id)
         .expect("resolved");
+    not_a_range(p)?;
     let mut changed = 0;
     // MA3: Update writes in the preset's mode (selective = per fixture).
     let mode = p.effective_mode();
@@ -5591,6 +5734,8 @@ pub fn update_preset(
     if changed == 0 {
         return Err(StateError::NothingToUpdate);
     }
+    p.follows = None;
+    show.sync_followers();
     Ok(changed)
 }
 

@@ -110,7 +110,18 @@ pub fn copy_into(
                     src.kind
                 )));
             }
-            if mode == IntoMode::Overwrite {
+            let range = src.is_range() || dst.is_range();
+            if range && mode != IntoMode::Overwrite && !dst.is_empty() && !same_values(&src, dst) {
+                return Err(EditError::Invalid(format!(
+                    "preset {} is a range and can't be merged; overwrite it instead",
+                    if src.is_range() {
+                        src.address()
+                    } else {
+                        dst.address()
+                    }
+                )));
+            }
+            if range || mode == IntoMode::Overwrite {
                 let held = same_values(&src, dst);
                 overwrite(if held { None } else { Some(&src) }, dst);
                 return finish(show, pool, to, !held);
@@ -232,7 +243,8 @@ fn same_values(src: &Preset, dst: &Preset) -> bool {
     let mut a = src.content.clone();
     a.name = dst.content.name.clone();
     a.id = dst.content.id;
-    !src.is_empty() && a == dst.content
+    let points = |p: &Preset| p.range.clone().filter(|r| r.on);
+    !src.is_empty() && a == dst.content && points(src) == points(dst)
 }
 
 /// The target's values and phaser become the source's (None: emptied).
@@ -241,6 +253,7 @@ fn overwrite(src: Option<&Preset>, dst: &mut Preset) {
         .map(|s| s.content.clone())
         .unwrap_or_else(Preset::empty_content);
     dst.spread = src.and_then(|s| s.spread.clone());
+    dst.range = src.and_then(|s| s.range.clone());
 }
 
 /// What a MAtricks object sets: (axis or "", field) → value, for every field

@@ -163,7 +163,9 @@ impl<'de> Deserialize<'de> for Attribute {
 }
 
 /// Preset families (MA's preset pools).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum PresetKind {
     Dimmer,

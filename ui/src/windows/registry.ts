@@ -2,6 +2,7 @@ import { screens } from '../lib/screen.svelte';
 // Every window that can be placed on a screen: its name, where it sits in
 // its minimum size and its settings. Where it sits in the Add window dialog: PICKER below.
 
+import { POOL_COLOR } from '../lib/poolColors';
 import type { Component } from 'svelte';
 import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
 import { PRESET_POOLS, type Show } from '../lib/types';
@@ -93,7 +94,6 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e', features: '#2f6350' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR): WindowDef =>
   ({ type, name, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 

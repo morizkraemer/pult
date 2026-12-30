@@ -169,11 +169,11 @@ pub fn cook(show: &Show, line: &CueLine) -> Option<Cooked> {
     let values = match line.content {
         LineContent::Preset(p) if line.phaser(show).is_none() => {
             let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
-            if let Some(p) = show.preset(p) {
-                for (f, a, v) in p.resolve(show, &fixtures) {
-                    if !line.excepts(f, &a) {
-                        per.entry(f).or_default().insert(a, v);
-                    }
+            if show.preset(p).is_some() {
+                let mut fresh = line.clone();
+                fresh.cooked = None;
+                for (f, a, v) in crate::render::line_values(show, &fresh) {
+                    per.entry(f).or_default().insert(a, v);
                 }
             }
             Some(per)
@@ -245,7 +245,12 @@ fn keys_on<'a>(
 /// on stage; returns why it is still out of date (empty = it matches).
 fn refresh_line(show: &Show, line: &mut CueLine, fresh: Option<&Cooked>) -> BTreeSet<StaleReason> {
     let mut why = BTreeSet::new();
-    let matricks = line.line_matricks(show).map(|m| m.matricks);
+    let matricks = line
+        .line_matricks(show)
+        .map(|m| m.matricks)
+        .or_else(|| line.preset_matricks(show))
+        // A range runs along the grid without MAtricks too.
+        .or_else(|| line.range(show).map(|_| Matricks::default()));
     let (Some(fresh), Some(old)) = (fresh, line.cooked.as_mut()) else {
         // Never cooked, or no longer a recipe.
         line.cooked = fresh.cloned();

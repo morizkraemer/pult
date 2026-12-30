@@ -59,7 +59,7 @@
   // update (pools with hundreds of slots cost a third of a core before).
   let kept = new Map<string, Tile>();
   const same = (a: Tile, b: Tile) => a.label === b.label && a.look === b.look && a.state === b.state && a.swatch === b.swatch
-    && a.phaser === b.phaser && a.matricks === b.matricks && a.magic === b.magic && a.locked === b.locked && a.running === b.running && a.cls === b.cls && a.modes?.mode === b.modes?.mode && a.modes?.data === b.modes?.data
+    && a.phaser === b.phaser && a.action === b.action && a.matricks === b.matricks && a.range === b.range && a.locked === b.locked && a.running === b.running && a.cls === b.cls && a.modes?.mode === b.modes?.mode && a.modes?.data === b.modes?.data
     && (a.cols ?? []).join('\u0001') === (b.cols ?? []).join('\u0001');
   function stable(list: Tile[]): Tile[] {
     const next = new Map<string, Tile>();
@@ -161,8 +161,8 @@
   // MA3 Pool Action. A typed command, or a box waiting for an object, takes the tile first (onTap).
   const waits = () => !!ui.line.trim() || !!ui.pick;
   const held = $derived(!!head?.action && isHeld(head.action));
-  function tap(e: MouseEvent, id: number, empty: boolean) {
-    const a = head?.action;
+  function tap(e: MouseEvent, { id, action }: Tile, empty: boolean) {
+    const a = action ?? head?.action;
     if (!a || empty || waits()) { onTap(id, empty); return; }
     if (a !== 'none' && !held) act?.(id, a, (e.currentTarget as Element).getBoundingClientRect(), true);
   }
@@ -194,8 +194,8 @@
       {@const rc = virtual ? cellOf(i) : null}
       {@const pic = t.label && !t.look?.image ? picture?.(t.id) : undefined}
       <button type="button" data-key={t.id} data-vrow={rc?.[0]} style:grid-row={rc ? rc[0] + 1 : null} style:grid-column={rc ? rc[1] + 1 : null} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
-        class:held class:inert={head?.action === 'none'} onpointerdown={(e) => down(e, t.id, !t.label && !t.look)} onclick={(e) => tap(e, t.id, !t.label && !t.look)} use:swipeTile={() => swipeOf(t, !t.label && !t.look)}>
-        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if pic}<PresetPicture {pic} uid="{uid}-{t.id}" />{/if}<span class="n">{t.id}</span>{#if t.phaser || t.matricks || t.magic || t.modes || t.running || t.locked}<span class="ph">{#if t.running}<span class="dot" title="Running"></span>{/if}{#if t.phaser}<span title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.magic}<span class="mxm" title="Range: runs from point to point over the fixtures"><Icon n="range" /></span>{/if}{#if t.matricks}<span class="mxm" title="Keeps MAtricks and fades"><Icon n="matricks" /></span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}</span>{/if}<span class="l">{t.label}</span>
+        class:held class:inert={(t.action ?? head?.action) === 'none'} onpointerdown={(e) => down(e, t.id, !t.label && !t.look)} onclick={(e) => tap(e, t, !t.label && !t.look)} use:swipeTile={() => swipeOf(t, !t.label && !t.look)}>
+        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if pic}<PresetPicture {pic} uid="{uid}-{t.id}" />{/if}<span class="n">{t.id}</span>{#if t.phaser || t.matricks || t.range || t.modes || t.running || t.locked}<span class="ph">{#if t.running}<span class="dot" title="Running"></span>{/if}{#if t.phaser}<span title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.range}<span class="mxm" title="Range: runs from point to point over the fixtures"><Icon n="range" /></span>{/if}{#if t.matricks}<span class="mxm" title="Keeps MAtricks and fades"><Icon n="matricks" /></span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -226,8 +226,8 @@
     {#each shown as { t, i } (t.id)}
       {@const pic = t.label && !t.look?.image ? picture?.(t.id) : undefined}
       <button type="button" data-key={t.id} data-vrow={virtual ? i : undefined} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
-        class:held class:inert={head?.action === 'none'} onpointerdown={(e) => down(e, t.id, !t.label)} onclick={(e) => tap(e, t.id, !t.label)} use:swipeTile={() => swipeOf(t, !t.label)}>
-        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if pic}<span class="lpic"><PresetPicture {pic} uid="{uid}-{t.id}" fill /></span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.magic}<span class="mxm" title="Range: runs from point to point over the fixtures"><Icon n="range" /></span>{/if}{#if t.matricks}<span class="mxm" title="Keeps MAtricks and fades"><Icon n="matricks" /></span>{/if}{/if}</span>
+        class:held class:inert={(t.action ?? head?.action) === 'none'} onpointerdown={(e) => down(e, t.id, !t.label)} onclick={(e) => tap(e, t, !t.label)} use:swipeTile={() => swipeOf(t, !t.label)}>
+        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if pic}<span class="lpic"><PresetPicture {pic} uid="{uid}-{t.id}" fill /></span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.range}<span class="mxm" title="Range: runs from point to point over the fixtures"><Icon n="range" /></span>{/if}{#if t.matricks}<span class="mxm" title="Keeps MAtricks and fades"><Icon n="matricks" /></span>{/if}{/if}</span>
         <span class="l">{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}{t.label}{#if t.running} <span class="dot" style="display:inline-block" title="Running"></span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
       </button>

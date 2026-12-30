@@ -307,7 +307,8 @@ When you change an ingredient so that a cooked line no longer matches its
 recipe (fixtures added to or removed from a group, the group's selection grid
 changed under a line with MAtricks, attributes added to or
 removed from a preset, a fixture re-patched to another type), the screen that
-made the change asks **Update cues?**:
+made the change asks **Update cues?** (changes made in an editor: once, when it
+closes):
 
 - **Update all**: every listed cue follows the change.
 - **Choose…**: tick the cues that follow; **Update n**.
@@ -332,10 +333,11 @@ per-fixture values.
 ## Sequence settings
 
 Set in the sequence settings pop-up (**Settings** above the *Sequence sheet*'s
-cue list, a tap on the Off row's name, or `Edit Sequence 2`, as in MA3) or in
+cue list, a tap on the Off row's name, or **Settings** in the sequence editor,
+`Edit Sequence 2`, which opens on the cues) or in
 [executor settings](08-executors-and-pages.md#executor-settings). In the
-pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
-(Priority, Off fade, masters) show the value under the name; tap to change it.
+pop-up each setting is one cell with its value in large letters, lit when on; tap
+it to switch or to change the value.
 
 | Setting | Meaning |
 |---------|---------|
