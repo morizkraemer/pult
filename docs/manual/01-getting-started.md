@@ -131,22 +131,27 @@ the engine dot for Network.
 
 **Menu > Backup** is the MA3 Backup menu:
 
+- The top shows the loaded show, its version and whether it has unsaved
+  changes. The keys below it act on that show or open their own step.
 - **Save** writes a new version of the show (`shows/<name>/<name>.v0007.json`).
-  It sits with the loaded show at the top and has nothing to do with the list
-  below. Versions are never overwritten.
-- **New show** opens the New Show pop-up: a name, and what to keep. As on MA3,
-  show data (patch, groups, presets, cues) is cleared by default; you can keep
-  the patch, views, local settings, controller mappings and DMX protocol
-  settings.
-- The list holds the saved shows with the time of their last save. Tap one to
+  Versions are never overwritten.
+- **Save as** asks for a name and saves the show under it, starting at v0001.
+  You go on in the new show: playback, the programmer and Oops carry on. The
+  old show stays as it was last saved. A name that is taken can't be used.
+- **Load** lists the saved shows with the time of their last save. Tap one to
   select it, then **Load** loads its latest version. The arrow in front of a
   show opens its older versions; they load the same way. Loading resets
   playback and the programmer. With unsaved changes Load turns into **Load
   without saving**: tap it again to go on.
-- **Download** saves the selected show or version as a file on the device the
-  browser runs on (the loaded show with its unsaved changes); **Upload** sends a
-  show file to Pult as a new version without loading it. MA3's Save/Load to USB.
-- **Import parts** (of the selected show) and **Parts from file** open
+- **New show** opens the New Show pop-up: a name, and what to keep. As on MA3,
+  show data (patch, groups, presets, cues) is cleared by default; you can keep
+  the patch, views, local settings, controller mappings and DMX protocol
+  settings.
+- **Download** saves the loaded show with its unsaved changes as a file on the
+  device the browser runs on. In the Load step, **Download** does the same for
+  the selected show or version, and **Upload** sends a show file to Pult as a
+  new version without loading it. MA3's Save/Load to USB.
+- **Import parts** asks for a show (or **From a file**) and opens
   **Partial show read** (MA3 Show Creator > Partial Show Read): tap groups,
   presets, sequences, MAtricks, shapes or appearances of the other show to
   pick them. What a pick uses comes along (purple); tap one to leave it
@@ -170,7 +175,7 @@ was playing, unless you start with `--fresh` or a saved version is newer than
 the autosave.
 
 > **Differs from MA3:** MA3 saves the show file over itself; Pult keeps every
-> saved version. There is no Save As, rename or delete of shows in the UI yet.
+> saved version. There is no rename or delete of shows in the UI yet.
 
 ## Screens and rights
 

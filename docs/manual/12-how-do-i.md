@@ -160,7 +160,7 @@ then the next bump plays the last colour again.
 
 ### …take presets or a sequence from another show?
 
-**Menu > Backup**, tap that show, then **Import parts** (or **Parts from file**).
+**Menu > Backup > Import parts**, tap that show, then **Import parts** (or **From a file**).
 Tap what you want, check where it lands on the right, then **Read**. See
 Partial show read in chapter 1.
 
@@ -264,7 +264,7 @@ then drag them where they hang. → [3D](02-views-and-windows.md#3d)
 
 ### …go back to an older version?
 
-Menu > Backup, tap the arrow in front of the show, tap the version, then **Load**.
+Menu > Backup > **Load**, tap the arrow in front of the show, tap the version, then **Load**.
 
 ### …play the F1's pads on my button executors?
 

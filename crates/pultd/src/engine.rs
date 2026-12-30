@@ -635,6 +635,20 @@ impl Engine {
         })
     }
 
+    /// The trimmed name for a new show file, if no saved show has it yet.
+    fn free_show_name(&self, name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("a new show needs a name".into());
+        }
+        let slug = pult_core::showfile::slug(name);
+        let shows = self.store.list_shows().map_err(|e| e.to_string())?;
+        if shows.iter().any(|s| s.slug == slug) {
+            return Err(format!("a show called \"{name}\" already exists"));
+        }
+        Ok(name.to_string())
+    }
+
     fn show_changed(&mut self) {
         self.fill_looks();
         self.dirty = true;
@@ -836,8 +850,25 @@ impl Engine {
                 self.show = *show;
                 self.show_changed();
             }
-            Command::SaveShow => {
-                let info = self.store.save(&self.show).map_err(|e| e.to_string())?;
+            Command::SaveShow { name } => {
+                let info = match name {
+                    None => self.store.save(&self.show).map_err(|e| e.to_string())?,
+                    Some(name) => {
+                        let name = self.free_show_name(&name)?;
+                        let old = std::mem::replace(&mut self.show.name, name.clone());
+                        let info = self.store.save(&self.show).map_err(|e| {
+                            self.show.name = old;
+                            e.to_string()
+                        })?;
+                        // No undo step, and Oops must not bring the old name back.
+                        for step in &mut self.history {
+                            step.show.name.clone_from(&name);
+                        }
+                        self.ui_changed = true;
+                        self.show_rev += 1;
+                        info
+                    }
+                };
                 self.version = Some(info.version);
                 self.dirty = false;
                 return Ok(version_json(&info));
@@ -1153,18 +1184,10 @@ impl Engine {
                 return Ok(json!(r));
             }
             Command::NewShow { name, keep } => {
-                let name = name.trim();
-                if name.is_empty() {
-                    return Err("a new show needs a name".into());
-                }
-                let slug = pult_core::showfile::slug(name);
-                let shows = self.store.list_shows().map_err(|e| e.to_string())?;
-                if shows.iter().any(|s| s.slug == slug) {
-                    return Err(format!("a show called \"{name}\" already exists"));
-                }
+                let name = self.free_show_name(&name)?;
                 // MA3 writes the new show file straight away; like Load Show,
                 // Oops cannot bring the old show back (save it first).
-                let show = self.show.new_keeping(name, &keep);
+                let show = self.show.new_keeping(&name, &keep);
                 let info = self.store.save(&show).map_err(|e| e.to_string())?;
                 self.show = show;
                 self.state = EngineState::default();
@@ -3216,6 +3239,37 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"load_show","version":1}"#).unwrap();
         assert_eq!(e.show.sequences[0].cues.len(), 3);
         assert_eq!(e.version, Some(1));
+    }
+
+    #[test]
+    fn save_as_renames_and_keeps_playing() {
+        let mut e = engine();
+        let old = e.show.name.clone();
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"executor_go","slot":101}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select_group","group":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"apply_preset","preset":3}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"name":"New"}"#).unwrap();
+        let depth = e.history.len();
+        // A name that is taken is refused and changes nothing.
+        let taken = json!({"cmd": "save_show", "name": old}).to_string();
+        assert!(cmd(&mut e, &taken).unwrap_err().contains("already exists"));
+        assert!(cmd(&mut e, r#"{"cmd":"save_show","name":"  "}"#).is_err());
+        assert!(e.dirty);
+
+        let r = cmd(&mut e, r#"{"cmd":"save_show","name":" Copy "}"#).unwrap();
+        assert_eq!(r["version"], 1);
+        assert_eq!(
+            (e.show.name.as_str(), e.version, e.dirty),
+            ("Copy", Some(1), false)
+        );
+        assert!(e.state.playbacks.contains_key(&1));
+        assert_eq!(e.history.len(), depth);
+        assert_eq!(e.store.versions(&old).unwrap().len(), 1);
+        // Oops undoes the cue, not the name.
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.sequences[0].cues.len(), 3);
+        assert_eq!(e.show.name, "Copy");
     }
 
     #[test]

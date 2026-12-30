@@ -4,11 +4,8 @@
   // Output Stations, DMX Protocols); Pult shows the same segments as
   // Keep / Clear tiles and splits Patch and Views out of Show Data.
   // Engine: new_show {name, keep[]} writes v0001 of the new show at once.
-  import { onDestroy, tick } from 'svelte';
   import { engine } from '../lib/engine.svelte';
-  import { keyboard } from '../lib/keyboard.svelte';
-  import { device } from '../lib/device.svelte';
-  import ScreenKeyboard from './ScreenKeyboard.svelte';
+  import NameField from './NameField.svelte';
   import Icon from './Icon.svelte';
 
   let { onclose, ondone }: { onclose: () => void; ondone: (text: string) => void } = $props();
@@ -31,8 +28,7 @@
   let keep = $state<Part[]>(initialKeep());
   let error = $state<string | null>(null);
   let busy = $state(false);
-  let input = $state<HTMLInputElement>();
-  let vw = $state(typeof innerWidth === 'number' ? innerWidth : 1440);
+  let dock = $state(false);
 
   const has = (p: Part) => keep.includes(p) || (p === 'patch' && keep.includes('show_data'));
   function toggle(p: Part) {
@@ -84,38 +80,14 @@
     } catch (e) { error = (e as Error).message; }
     busy = false;
   }
-
-  // Screen keyboard, as in the Label pop-up.
-  const mode = $derived(keyboard.mode);
-  const phone = $derived(vw < 600);
-  const inPop = $derived(mode === 'compact' && !phone);
-  const dock = $derived(mode === 'full' || (mode === 'compact' && phone));
-  $effect(() => {
-    const el = input;
-    if (!el) return;
-    keyboard.attach(el, { dock, onEnter: () => {}, onClose: () => {} });
-  });
-  tick().then(() => { input?.focus(); input?.select(); });
-  onDestroy(() => keyboard.detach(input));
-  function kb() { keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden'; input?.focus(); }
 </script>
-
-<svelte:window bind:innerWidth={vw} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onclick={onclose}></div>
 <div class="pop" class:top={dock} role="dialog" aria-label="New Show">
   <div class="pt"><b>New Show</b><span class="dim">from {show?.name}</span>
     <button type="button" class="x" aria-label="Cancel" onclick={onclose}><Icon n="close" /></button></div>
-  <div class="name">
-    <input bind:this={input} type="text" bind:value={name} aria-label="Name of the new show" data-osk="off" autocomplete="off" spellcheck="false"
-      inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'}
-      onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onclose(); } }} />
-    <button type="button" class="btn kbt" class:on={mode !== 'hidden'} onpointerdown={(e) => e.preventDefault()} onclick={kb}
-      aria-label={mode === 'hidden' ? 'Show the screen keyboard' : 'Hide the screen keyboard'} aria-pressed={mode !== 'hidden'}>
-      <Icon n="keyboard" size={20} /></button>
-  </div>
-  {#if inPop}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}
+  <NameField bind:value={name} bind:dock label="Name of the new show" onescape={onclose} />
   <div class="head"><span>Keep from {show?.name}</span><button type="button" class="btn sm" onclick={all}>Clear all</button></div>
   <div class="rows">
     {#each rows as r (r.part)}
@@ -152,11 +124,6 @@
     color: #d6d6d6; white-space: nowrap; overflow: hidden; }
   .pt .x { margin-left: auto; width: 40px; height: 31px; border: 0; border-left: 1px solid #3a3a3a; background: #2a2a2a; color: #d6d6d6; font: inherit; }
   .dim { color: #8f8f8f; }
-  .name { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 6px; padding: 8px; }
-  input { height: 40px; box-sizing: border-box; min-width: 0; background: #0b0b0b; border: 1px solid var(--sel); color: #f2f2f2; border-radius: 2px;
-    font-family: var(--mono, ui-monospace, monospace); font-size: 16px; padding: 0 10px; user-select: text; outline: none; }
-  input::selection { background: #5a4a14; color: #fff; }
-  .kbin { height: 220px; border-top: 1px solid #3a3a3a; border-bottom: 1px solid #3a3a3a; flex: none; }
   .head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 10px; color: #8f8f8f; font-size: 11px; }
   .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 0 8px; }
   .row { min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: #191919; border: 1px solid #2e2e2e; border-radius: 2px;
@@ -176,9 +143,7 @@
   .btn { height: 44px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 14px; font: inherit; font-size: 12px; }
   .btn.sm { height: 28px; padding: 0 10px; font-size: 11px; }
   .btn.ok { background: #3a3212; border-color: var(--sel); color: #f0d77a; font-weight: 600; }
-  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .btn:disabled { opacity: .5; }
-  .kbt { display: flex; align-items: center; justify-content: center; padding: 0; }
   @media (max-width: 600px) {
     .rows { grid-template-columns: 1fr; }
     .foot { flex-wrap: wrap; }

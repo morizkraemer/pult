@@ -29,7 +29,13 @@ pub enum Command {
     PutShow {
         show: Box<Show>,
     },
-    SaveShow,
+    /// Saves the next version of the loaded show. With `name`, Save As: from
+    /// here on the show has that name, starting at v0001; what is playing and
+    /// Oops carry on, and the old show's files stay as they are.
+    SaveShow {
+        #[serde(default)]
+        name: Option<String>,
+    },
     ListVersions {
         name: Option<String>,
     },
