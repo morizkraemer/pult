@@ -6,8 +6,7 @@
   import Backup from '../views/Backup.svelte';
   import PartialShowRead from '../views/PartialShowRead.svelte';
   import Output from '../views/Output.svelte';
-  import Network from '../views/Network.svelte';
-  import InputDevices from '../views/InputDevices.svelte';
+  import Connections from '../views/Connections.svelte';
   import Shortcuts from '../views/Shortcuts.svelte';
   import Controllers from '../views/Controllers.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
@@ -20,7 +19,7 @@
   const TABS: { id: Exclude<Menu, null>; name: string; icon: IconName }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
     { id: 'backup', name: 'Backup', icon: 'backup' }, { id: 'patch', name: 'Patch', icon: 'plug' }, { id: 'output', name: 'Output configuration', icon: 'dmx' },
-    { id: 'mapping', name: 'Input devices', icon: 'input' }, { id: 'controllers', name: 'Surfaces', icon: 'surface' }, { id: 'shortcuts', name: 'Keyboard shortcuts', icon: 'keyboard' }, { id: 'network', name: 'Network', icon: 'network' }, { id: 'display', name: 'Configure display', icon: 'display' },
+    { id: 'network', name: 'Connections', icon: 'network' }, { id: 'controllers', name: 'Surfaces', icon: 'surface' }, { id: 'shortcuts', name: 'Keyboard shortcuts', icon: 'keyboard' }, { id: 'display', name: 'Configure display', icon: 'display' },
     // Pult addition: the manual as a Menu page too (MA3 has Help key, Help window and pop-up).
     { id: 'help', name: 'Help', icon: 'help' },
   ];
@@ -44,8 +43,7 @@
     {:else if screens.menu === 'backup'}<Backup />
     {:else if screens.menu === 'psr'}<PartialShowRead />
     {:else if screens.menu === 'output'}<Output />
-    {:else if screens.menu === 'network'}<Network />
-    {:else if screens.menu === 'mapping'}<InputDevices />
+    {:else if screens.menu === 'network'}<Connections />
     {:else if screens.menu === 'controllers'}<Controllers />
     {:else if screens.menu === 'shortcuts'}<Shortcuts />
     {:else if screens.menu === 'help'}<section class="win"><Help /></section>

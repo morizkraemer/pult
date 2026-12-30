@@ -177,7 +177,7 @@
     {#if !outputSwitch.on}<button type="button" class="mode err" onclick={() => outputSwitch.ask()}>OUTPUT OFF</button>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     </div>
-    {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
+    {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'network')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
     <button type="button" class="hl" onclick={() => (screens.menu = 'output')}><span class="m">{#if snap && engine.connected}{snap.output.fps.toFixed(0)} Hz{:else}– Hz{/if}</span></button>
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>

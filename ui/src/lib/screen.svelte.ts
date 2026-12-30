@@ -76,7 +76,7 @@ export type Routed = {
 };
 /** A preset (by id) or shape whose own settings are open. */
 export type PoolSettings = { pool: 'preset' | 'shape'; id: number };
-export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
+export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };
