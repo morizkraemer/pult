@@ -124,7 +124,7 @@
   .tab { flex: 1; height: 34px; background: none; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; font-size: 12px; }
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
   .list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 4px 0; }
-  .ch, .hd, .hit { text-align: left; background: none; border: 0; color: #d0d0d0; padding: 7px 10px; font-size: 12.5px; line-height: 1.3; }
+  .ch, .hd, .hit { flex: none; text-align: left; background: none; border: 0; color: #d0d0d0; padding: 7px 10px; font-size: 12.5px; line-height: 1.3; }
   .ch { display: flex; gap: 8px; min-height: 34px; align-items: center; }
   .ch .n { width: 16px; color: #777; text-align: right; flex: none; }
   .ch.on { color: var(--sel); }

@@ -19,6 +19,7 @@
   import { references, refSpec, refText } from '../lib/references';
   import { actionLabel, poolActions } from '../lib/poolAction';
   import { staticContent } from '../lib/presetSteps';
+  import { POOL_COLOR } from '../lib/poolColors';
   import BigPop, { type PopCell } from './BigPop.svelte';
 
   let { p, onClose }: { p: Preset; onClose: () => void } = $props();
@@ -78,7 +79,7 @@
   </div>
 {/snippet}
 
-<BigPop no="Preset {presetAddress(p)}" name={p.name} color="#55407a" words="Preset {presetAddress(p)}" look={p.appearance ?? null} {cells} {onClose}>
+<BigPop no="Preset {presetAddress(p)}" name={p.name} color={POOL_COLOR.presets} words="Preset {presetAddress(p)}" look={p.appearance ?? null} {cells} {onClose}>
   <div class="ed" class:slim>
     {#if slim}<div class="kinds tabs"><button type="button" class:on={part === 'values'} onclick={() => (part = 'values')}>Values</button><button type="button" class:on={part === 'matricks'} onclick={() => (part = 'matricks')}>MAtricks</button></div>{/if}
     <div class="body" class:wide={kind === 'phaser'}>

@@ -10,6 +10,7 @@
   // side, the view behind goes dark, and the bars below stay usable.
   //   full: editors, the same place and size every time
   //   fit:  settings, as wide but only as high as they need
+  //   card: small ones with a few settings, in the middle
   //   side: beside the thing it changes (window settings)
   import type { Snippet } from 'svelte';
   import { movable } from '../lib/movable';
@@ -22,10 +23,11 @@
   import Look from './Look.svelte';
   import Icon from './Icon.svelte';
 
-  let { no, name, color = '#3d4148', words, look, cells = [], size = 'full', side = 'right', onClose, children }: {
+  let { no, name, color = '#3d4148', words, look, cells = [], size = 'full', side = 'right', onrename, onClose, children }: {
     no: string; name: string; color?: string; /** Command words of the object: gives Rename and Appearance. */ words?: string;
     /** Its appearance (pool number); leave out when it can't have one. */ look?: number | null; cells?: PopCell[];
-    size?: 'full' | 'fit' | 'side'; side?: 'left' | 'right'; onClose: () => void; children: Snippet } = $props();
+    /** Renames it, for what has no Label command. */ onrename?: (name: string) => void;
+    size?: 'full' | 'fit' | 'card' | 'side'; side?: 'left' | 'right'; onClose: () => void; children: Snippet } = $props();
 
   // The area the view's windows fill.
   const area = () => document.querySelector('.gw')?.parentElement?.getBoundingClientRect() ?? new DOMRect(0, 36, innerWidth, innerHeight - 36);
@@ -34,13 +36,14 @@
   const mx = $derived(small ? 10 : Math.round(g.width * 0.045)), my = $derived(small ? 10 : 24);
   const box = $derived.by(() => {
     if (size === 'side' && !small) return `${side}:${side === 'left' ? g.left + mx : innerWidth - g.right + mx}px;top:${g.top + my}px;width:${Math.min(560, g.width * 0.45)}px;max-height:${g.height - 2 * my}px`;
+    if (size === 'card' && !small) return `left:${g.left + (g.width - 600) / 2}px;top:${g.top + my}px;width:600px;max-height:${g.height - 2 * my}px`;
     return `left:${g.left + mx}px;top:${g.top + my}px;width:${g.width - 2 * mx}px;${size === 'full' ? 'height' : 'max-height'}:${g.height - 2 * my}px`;
   });
   onMount(() => (size === 'full' ? recook.hold() : undefined));
   let naming = $state(false);
   let list = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
-  function rename(v: string) { if (!naming) return; naming = false; if (v.trim() && v !== name) void ui.run(`Label ${words} "${v.trim()}"`, true); }
+  function rename(v: string) { if (!naming) return; naming = false; if (!v.trim() || v === name) return; if (onrename) onrename(v.trim()); else void ui.run(`Label ${words} "${v.trim()}"`, true); }
   const cur = $derived(look == null ? undefined : engine.show?.appearances?.find((a) => a.id === look));
   const lookSpec = () => appearanceSpec(engine.show, 'Appearance', look, 'None', (n) => void ui.run(`Assign Appearance ${n ?? 0} At ${words}`, true));
   const tap = (c: PopCell, el: Element) => (c.dd ? (list = { spec: c.dd(), at: el.getBoundingClientRect() }) : c.run?.(el));
@@ -55,7 +58,7 @@
     <div class="ti">
       <span class="no">{no}</span>
       {#if naming}<input use:focus value={name} onkeydown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') naming = false; }} onblur={(e) => rename(e.currentTarget.value)} />
-      {:else if words}<button type="button" class="nm" title="Tap to rename" onclick={() => (naming = true)}><span>{name}</span><Icon n="edit" size={16} /></button>
+      {:else if words || onrename}<button type="button" class="nm" title="Tap to rename" onclick={() => (naming = true)}><span>{name}</span><Icon n="edit" size={16} /></button>
       {:else}<b class="nm">{name}</b>{/if}
     </div>
     {#if small}<button type="button" class="hc x" onclick={onClose} aria-label="Close"><Icon n="close" /></button><span class="brk"></span>{/if}
@@ -94,9 +97,9 @@
   .fill { flex: 1; background: #181818; }
   .bd { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #111; overflow: auto; }
   .full > .bd { overflow: hidden; }
-  .side > .bd > :global(*), .fit > .bd > :global(*) { flex: none; }
+  .side > .bd > :global(*), .fit > .bd > :global(*), .card > .bd > :global(*) { flex: none; }
   .small .ti { min-width: 0; max-width: none; flex: 1; } .small .hd { height: auto; flex-wrap: wrap; } .small .hd > * { height: 56px; } .small .hd > .fill { min-width: 0; } .brk { flex-basis: 100%; height: 0 !important; margin-top: -2px; }
-  .side .ti { min-width: 0; flex: 1; max-width: none; } .side .fill { display: none; } .side .hc { width: 74px; padding: 9px 10px; } .side .hc.x { width: 54px; padding: 0; } .side .nm { font-size: 18px; }
+  .side .ti, .card .ti { min-width: 0; flex: 1; max-width: none; } .side .fill, .card .fill { display: none; } .side .hc { width: 74px; padding: 9px 10px; } .side .hc.x { width: 54px; padding: 0; } .side .nm { font-size: 18px; }
   /* Editors that still bring their own pop-up box and title bar. */
   .bd :global(.pop) { position: static; transform: none; width: 100%; height: 100%; max-height: none; border: 0; box-shadow: none; background: none; }
   .bd :global(.pop > .ph), .bd :global(.ec > .top) { display: none; }

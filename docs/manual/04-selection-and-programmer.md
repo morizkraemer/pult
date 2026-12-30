@@ -400,7 +400,7 @@ the [3D window](02-views-and-windows.md#3d), seen from above.
 
 ## Colour picker
 
-*Color picker* window, or **Picker** on the encoder bar. Modes:
+*Color picker* window, or **Picker** on the encoder bar. Modes, along the top of the pop-up:
 
 - **HSB**: colour field and brightness/saturation.
 - **Fader**: RGB, CMY, HSB faders and Quality (how much white is added on

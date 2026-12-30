@@ -231,7 +231,7 @@ settings.
 | Renumber a view in the Views pool | `Move View 3 At 9`, or **Move** and tap two tiles in the Views pool. Its view buttons keep showing it, so the view bar looks the same |
 | Rename | **Label** then tap the view button, or `Label View 7 "Busk"` |
 | Clear a button | **Delete** then tap the view button (a locked view's button stays and just switches to the view) |
-| Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **View 7 settings** in Store view) > Lock, or `Lock View 7` / `Unlock View 7` |
+| Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **Settings** at the top of Store view) > **Lock** at the top, or `Lock View 7` / `Unlock View 7` |
 | Clear the screen | Tap an empty view button |
 
 A `*` after the view name on its button means the screen was changed since
@@ -431,13 +431,17 @@ Yellow = selected, red = programmer values, green = running.
 
 An appearance is a look for a tile: a background colour and a symbol. Make
 them in the *Appearances* pool (Add window › Pools). Press **Store** and tap an empty slot, or
-type `Appearance 3`, to open the editor: Name, Image (294 built-in symbols in
-groups: fixtures, beams, attributes, effects, moves, MAtricks, align and
-selections, playback, atmosphere and general icons,
-with group tabs and **Find**),
-Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image
-colour and the background colour with alpha (transparent by default). Changes
-show at once; **Revert** undoes them.
+type `Appearance 3`, to open the editor. Tap the name to change it. Along the top sit Image mode
+(Stretch, Bar, Crop, Tile, Center), Rotation, Mirror and **Revert**. The left
+side previews the look on tiles, the right side switches between:
+
+- **Background**: colour with alpha (transparent by default).
+- **Image**: 294 built-in symbols in groups (fixtures, beams, attributes,
+  effects, moves, MAtricks, align and selections, playback, atmosphere and
+  general icons) with **Find**.
+- **Image colour**: the colour of the symbol, once an image is picked.
+
+Changes show at once; **Revert** undoes them.
 
 Give an appearance to a group, preset, sequence, cue, MAtricks, page, macro,
 view or layout:
