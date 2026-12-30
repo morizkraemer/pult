@@ -15,6 +15,7 @@
   import { openExecutor } from '../lib/executorPopup';
   import { recook } from '../lib/recook.svelte';
   import { windowDef } from './registry';
+  import { sequenceAction, type PoolAction } from '../lib/poolAction';
   import { cueNum } from '../lib/execDisplay';
 
   const POOL_OF = { groups: 'group', sequences: 'sequence', views: 'view', layouts: 'layout' } as const;
@@ -88,6 +89,12 @@
   }
 
   const tap = (id: number, empty: boolean) => ui.poolTap(POOL_OF[kind], id, empty);
+
+  // Pool action (window setting): what a tap does instead of the pool's default.
+  function act(id: number, a: PoolAction, at: DOMRect, on: boolean) {
+    if (kind === 'groups') engine.fire({ cmd: 'select_group', group: id, mode: 'toggle' });
+    else if (kind === 'sequences') sequenceAction(id, a, at, on);
+  }
 </script>
 
-<Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} {colNames} />
+<Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {act} {swipe} {colNames} />

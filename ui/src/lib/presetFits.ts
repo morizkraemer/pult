@@ -7,7 +7,7 @@
 import type { FixtureId, Preset, Show } from './types';
 import { presetPhaser } from './phaser';
 import { fixedLevels } from './presetSteps';
-import { fixtureOf, mainOf, parseFid, reachableAttributes } from './fixtureId';
+import { fixtureOf, mainOf, parseFid, reachableAttributes, withCells } from './fixtureId';
 import { CANDIDATES, isColorSource } from './color';
 
 type Vals = Record<string, number> | undefined;
@@ -30,4 +30,28 @@ export function presetFits(show: Show, p: Preset, selection: FixtureId[]): boole
     if (convertible && CANDIDATES.some((a) => attrs.has(a))) return true;
   }
   return false;
+}
+
+/** The fixtures MA3's SelFix picks for a preset: the ones its values are stored for, and for shared
+ * or per-type values every fixture that has the attribute. */
+export function presetFixtures(show: Show, p: Preset): FixtureId[] {
+  const out = new Set<FixtureId>();
+  for (const s of p.content.steps) for (const [k, v] of Object.entries(s.fixtures ?? {})) {
+    const id = parseFid(k);
+    if (id !== undefined && fixtureOf(show, mainOf(id)) && Object.keys(v).length) out.add(id);
+  }
+  const { fixtures: _, ...levels } = fixedLevels(p);
+  const colour = [levels.shared, ...Object.values(levels.types)].some((v) => Object.keys(v).some(isColorSource));
+  for (const f of show.fixtures) {
+    const attrs = new Set(reachableAttributes(show, f.id));
+    const has = (v: Vals) => Object.keys(v ?? {}).some((a) => attrs.has(a));
+    if (p.content.steps.some((s) => has(s.values) || has(s.relative) || has(s.types?.[f.fixture_type]))
+      || (colour && CANDIDATES.some((a) => attrs.has(a)))) out.add(f.id);
+  }
+  // Fixtures in number order; one whose cells are all in goes in whole (else its cells stay cells).
+  return show.fixtures.map((f) => f.id).sort((a, b) => a - b).flatMap((id) => {
+    const cells = withCells(show, id).filter((c) => c !== id);
+    if (out.has(id) || (cells.length && cells.every((c) => out.has(c)))) return [id];
+    return cells.filter((c) => out.has(c));
+  });
 }

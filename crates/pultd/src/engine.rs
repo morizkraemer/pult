@@ -1464,6 +1464,13 @@ impl Engine {
                 let id = exec_id(show, st, &at)?;
                 st.key_function(show, id, func, pressed, now).map_err(e)?
             }
+            Command::SequenceFn {
+                sequence,
+                func,
+                pressed,
+            } => st
+                .sequence_function(show, sequence, func, pressed, now)
+                .map_err(e)?,
             Command::Fader { at, value } => {
                 let id = exec_id(show, st, &at)?;
                 st.set_fader(show, id, value, now).map_err(e)?
@@ -2867,6 +2874,31 @@ mod tests {
         assert_eq!(e.state.speed_levels[&1], 0.5);
         assert_eq!(e.state.speed_bpm[&1], 128.0);
         assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Link);
+    }
+
+    /// Pool action of a Sequences pool: no executor needed.
+    #[test]
+    fn sequence_functions_without_an_executor() {
+        let mut e = engine();
+        let seq = e.show.sequences[0].id;
+        e.show.executors.clear();
+        let mut key = |func: &str, pressed: bool| {
+            let c = format!(
+                r#"{{"cmd":"sequence_fn","sequence":{seq},"func":"{func}","pressed":{pressed}}}"#
+            );
+            cmd(&mut e, &c).unwrap();
+            e.state
+                .playbacks
+                .get(&seq)
+                .is_some_and(|p| p.release.is_none())
+        };
+        assert!(key("flash", true));
+        assert!(!key("flash", false));
+        assert!(key("temp", true));
+        assert!(!key("temp", false));
+        assert!(key("toggle", true));
+        assert!(key("toggle", false));
+        assert!(!key("toggle", true));
     }
 
     #[test]

@@ -474,6 +474,13 @@ pub enum Command {
         func: pult_core::KeyFunction,
         pressed: bool,
     },
+    /// The same on a sequence, on an executor or not (Pool action of a
+    /// Sequences pool: Go+, Toggle, Flash, Temp ...).
+    SequenceFn {
+        sequence: SequenceId,
+        func: pult_core::KeyFunction,
+        pressed: bool,
+    },
     Fader {
         #[serde(flatten)]
         at: ExecRef,

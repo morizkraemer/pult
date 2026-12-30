@@ -13,7 +13,7 @@
   import Pool from '../components/Pool.svelte';
   import { presetPicture } from '../lib/presetPicture';
   import { storePrefs } from '../lib/storePrefs.svelte';
-  import { presetFits } from '../lib/presetFits';
+  import { presetFits, presetFixtures } from '../lib/presetFits';
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { id, settings = {}, head }: { id: string; settings?: WindowSettings; head?: PoolHead } = $props();
@@ -51,6 +51,13 @@
   function tap(n: number, empty: boolean) {
     ui.object(`Preset ${pool!.pool}.${n}`, empty ? () => {} : undefined);
   }
+  // Pool action SelFix / At (MA3): nothing selected = select the fixtures the preset fits; the next tap calls it.
+  function act(n: number) {
+    const p = show?.presets.find((x) => x.kind === kind && presetNumber(x) === n);
+    const fixtures = show && p && !sel.length ? presetFixtures(show, p) : [];
+    if (fixtures.length) engine.fire({ cmd: 'select', fixtures, mode: 'add' });
+    else tap(n, false);
+  }
 </script>
 
 {#if !head}
@@ -59,7 +66,7 @@
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
 </div>
 {/if}
-<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} {picture} />
+<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {act} {swipe} {picture} />
 
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }

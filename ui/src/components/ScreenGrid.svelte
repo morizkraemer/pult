@@ -10,6 +10,7 @@
   import { screens } from '../lib/screen.svelte';
   import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
+  import { changedAction } from '../lib/poolAction';
   import { rights } from '../lib/rights.svelte';
   import WinCells from './WinCells.svelte';
   import Icon from './Icon.svelte';
@@ -154,7 +155,7 @@
       <div class="wb" class:pool={tile} use:scrollbar data-keep={`${s.view ?? '-'}:${w.id}:${w.type}`} use:keepScroll={`${s.view ?? '-'}:${w.id}:${w.type}`} style="zoom:{zoom(w)}">
         {#if def}
           <WinCells w={w.w} h={w.h} cols={g.cols} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
-            <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
+            <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', action: changedAction(w.type, w.settings?.action), first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
           </WinCells>
         {:else}
           <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>

@@ -46,6 +46,7 @@ import ButtonExecutors from './ButtonExecutors.svelte';
 import { gridWidth, ringFirst, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
+import { actionLabel, poolActions } from '../lib/poolAction';
 import Help from '../components/Help.svelte';
 import AppearancesPool from './AppearancesPool.svelte';
 
@@ -308,7 +309,13 @@ const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles'
 const FIRST_INDEX: SettingDef = { key: 'firstIndex', label: 'First index', default: 1, number: { min: 1, max: 9999 },
   hint: 'The pool starts at this number. Search still finds every object.',
   choices: () => [{ value: 1, label: '1' }] };
-for (const d of WINDOWS) if (d.header === 'tile' && d.type !== 'features') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
+// MA3 pool window setting Default Pool Action: what a tap on a tile does with an empty command line.
+const poolAction = (t: WindowType): SettingDef[] => {
+  const a = poolActions(t);
+  return a.length ? [{ key: 'action', label: 'Pool action', default: a[0], hint: 'What a tap on a tile does when nothing is typed.',
+    choices: () => a.map((x) => ({ value: x, label: actionLabel(t, x) })) }] : [];
+};
+for (const d of WINDOWS) if (d.header === 'tile' && d.type !== 'features') d.settings = [...poolAction(d.type), DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
 
 export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
 

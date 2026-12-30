@@ -7,15 +7,20 @@
   // A pool window: numbered tiles, empty slots up to the next full row.
   import type { Tile } from '../lib/types';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
+  import type { PoolAction } from '../lib/poolAction';
   import type { PoolHead } from '../lib/layout';
   import type { Picture } from '../lib/presetPicture';
   import PresetPicture from './PresetPicture.svelte';
   import Icon from './Icon.svelte';
+  import { ACTION_MARK, isHeld, press } from '../lib/poolAction';
+  import { ui } from '../lib/ui.svelte';
   const MAX_ID = 9999;
   // columns 0 = as many as fit; showEmpty false = only stored objects.
   // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
-  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, head, picture, colNames = [] }:
+  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, act, swipe, style = '', bare = false, showEmpty = true, head, picture, colNames = [] }:
     { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void;
+      /** Runs a Pool action other than the pool's default (head.action) on a stored object; `pressed` = false when a held one is let go. */
+      act?: (id: number, action: PoolAction, at: DOMRect, pressed: boolean) => void;
       swipe?: (t: Tile, empty: boolean) => SwipeTarget | null; style?: string; bare?: boolean; showEmpty?: boolean;
       /** List display: names of the extra columns (values in Tile.cols); wider windows show more of them. */
       colNames?: string[];
@@ -153,6 +158,23 @@
     else if (e.key === 'Escape') { e.preventDefault(); q = ''; (e.target as HTMLInputElement).blur(); }
   }
 
+  // MA3 Pool Action. A typed command, or a box waiting for an object, takes the tile first (onTap).
+  const waits = () => !!ui.line.trim() || !!ui.pick;
+  const held = $derived(!!head?.action && isHeld(head.action));
+  function tap(e: MouseEvent, id: number, empty: boolean) {
+    const a = head?.action;
+    if (!a || empty || waits()) { onTap(id, empty); return; }
+    if (a !== 'none' && !held) act?.(id, a, (e.currentTarget as Element).getBoundingClientRect(), true);
+  }
+  function down(e: PointerEvent, id: number, empty: boolean) {
+    const a = head?.action;
+    if (!a || !held || empty || waits() || e.button !== 0) return;
+    const at = (e.currentTarget as Element).getBoundingClientRect();
+    press(e, (on) => act?.(id, a, at, on));
+  }
+  // Held actions (Flash, Temp) have no Swipey keys: holding the tile is the action.
+  const swipeOf = (t: Tile, empty: boolean) => (held && !empty && !waits() ? null : swipe?.(t, empty) ?? null);
+
   // Adds another window of empty rows once the scrolling window comes within one window of the end.
   function grow(node: HTMLElement) {
     const box = node.closest('.wb') as HTMLElement | null;
@@ -172,7 +194,7 @@
       {@const rc = virtual ? cellOf(i) : null}
       {@const pic = t.label && !t.look?.image ? picture?.(t.id) : undefined}
       <button type="button" data-key={t.id} data-vrow={rc?.[0]} style:grid-row={rc ? rc[0] + 1 : null} style:grid-column={rc ? rc[1] + 1 : null} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
-        onclick={() => onTap(t.id, !t.label && !t.look)} use:swipeTile={() => swipe?.(t, !t.label && !t.look) ?? null}>
+        class:held class:inert={head?.action === 'none'} onpointerdown={(e) => down(e, t.id, !t.label && !t.look)} onclick={(e) => tap(e, t.id, !t.label && !t.look)} use:swipeTile={() => swipeOf(t, !t.label && !t.look)}>
         {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if pic}<PresetPicture {pic} uid="{uid}-{t.id}" />{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes || t.running || t.locked}<span class="ph">{#if t.running}<span class="dot" title="Running"></span>{/if}{#if t.phaser}<span title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
@@ -181,7 +203,7 @@
 
 {#snippet titleBlock(h: PoolHead)}
   <button type="button" class="tile title" aria-label="{h.title}: tap for settings, drag to move" onpointerdown={h.move}>
-    <span class="n"><Icon n="menu" />{#if h.mark}<i>{h.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, h.title.length)}">{h.title}</span>
+    <span class="n"><Icon n="menu" />{#if h.mark && !h.action}<i>{h.mark}</i>{/if}{#if h.action}<i class="act">{ACTION_MARK[h.action]}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, h.title.length)}">{h.title}</span>
   </button>
 {/snippet}
 
@@ -204,7 +226,7 @@
     {#each shown as { t, i } (t.id)}
       {@const pic = t.label && !t.look?.image ? picture?.(t.id) : undefined}
       <button type="button" data-key={t.id} data-vrow={virtual ? i : undefined} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
-        onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
+        class:held class:inert={head?.action === 'none'} onpointerdown={(e) => down(e, t.id, !t.label)} onclick={(e) => tap(e, t.id, !t.label)} use:swipeTile={() => swipeOf(t, !t.label)}>
         <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if pic}<span class="lpic"><PresetPicture {pic} uid="{uid}-{t.id}" fill /></span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser"><Icon n="sine" /></span>{/if}{/if}</span>
         <span class="l">{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}{t.label}{#if t.running} <span class="dot" style="display:inline-block" title="Running"></span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
@@ -310,6 +332,10 @@
   .plist.side .lrow { width: calc(100% - var(--cw)); margin-left: var(--cw); }
   /* List rows: at the right end of the name column, whatever the name's length. */
   .lrow .l > .pad { order: 1; margin: 0 14px 0 auto; }
+  /* Pool action Flash / Temp: holding the tile plays it, so it doesn't scroll the pool. */
+  .held:not(.emp) { touch-action: none; }
+  /* Pool action None: greyed out, as on MA3. */
+  .inert:not(.emp) { opacity: .5; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
   /* The padlock stands in the top right corner of the tile, in every pool. */
   .pad { font-size: 9px; color: #d8d8d8; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }

@@ -4199,6 +4199,23 @@ impl EngineState {
                 return Ok(());
             }
         };
+        match (func, pressed) {
+            (KeyFunction::Speed1, true) => self.executor_reset_speed(show, exec, false, now),
+            (KeyFunction::Rate1, true) => self.executor_reset_speed(show, exec, true, now),
+            _ => self.sequence_function(show, seq, func, pressed, now),
+        }
+    }
+
+    /// What a key function does on a sequence, with or without an executor
+    /// (executor keys, and the Pool action of a Sequences pool).
+    pub fn sequence_function(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        func: KeyFunction,
+        pressed: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
         let s = show
             .sequence(seq)
             .ok_or(StateError::Unknown("sequence", seq))?;
@@ -4274,7 +4291,8 @@ impl EngineState {
                 self.select(ids);
             }
             // Select is the screen's (selected executor); the input runtime
-            // and the screen's own key handle it.
+            // and the screen's own key handle it. Speed1 and Rate1 need an
+            // executor (key_function).
             (
                 KeyFunction::Empty
                 | KeyFunction::Select
@@ -4284,11 +4302,11 @@ impl EngineState {
                 | KeyFunction::DoubleSpeed
                 | KeyFunction::Link
                 | KeyFunction::SpeedX1
-                | KeyFunction::Black,
+                | KeyFunction::Black
+                | KeyFunction::Speed1
+                | KeyFunction::Rate1,
                 true,
             ) => {}
-            (KeyFunction::Speed1, true) => self.executor_reset_speed(show, exec, false, now)?,
-            (KeyFunction::Rate1, true) => self.executor_reset_speed(show, exec, true, now)?,
         }
         Ok(())
     }

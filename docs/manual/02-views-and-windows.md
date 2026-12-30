@@ -80,6 +80,26 @@ running cue and executor). Pools always scroll: with empty slots shown, empty
 rows keep coming below the last object as you scroll, like MA3's pools that
 run to 9999.
 
+**Pool action** (as on MA3): what a tap on a stored tile does while nothing
+is typed. It belongs to the window, so one *Sequences* pool can select and the
+one next to it can flash. A typed command (**Store**, **Delete**, **Label** …)
+still takes the tile. When it isn't the pool's usual action, the title block
+names it.
+
+| Pool | Actions (first = usual) |
+|------|------|
+| *Sequences* | Select, Go+, Toggle, Flash, Temp, Off, Goto, Load (the last two open the cue list), None |
+| *Presets* | At, SelFix / At (nothing selected: selects the fixtures the preset fits, the next tap calls it), None |
+| *Groups* | Select, Toggle (a second tap takes the group out again), None |
+| Other pools | their usual action, None |
+
+**None** greys the tiles out: they can't be set off by accident. With **Flash**
+and **Temp** the tile plays while you hold it, so it has no long-press menu and
+doesn't scroll the pool.
+
+> **Differs from MA3:** SelFix / Extract and an own action per object (Use
+> Object Action) are not built; MA3's Presets pool starts on SelFix/At, Pult's on At.
+
 **First index** (as on MA3): every pool window can start at another object
 number than 1. Open the pool's settings (tap its title block), tap **Type…**
 next to *First index* and enter the number, for example 41 for a Sequences

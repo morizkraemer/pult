@@ -10,7 +10,7 @@ import { cueNum } from './execDisplay';
 import type { Executor, KeyFunction } from './types';
 
 class CueList {
-  open = $state<{ executor: number; goto: boolean; at: DOMRect } | null>(null);
+  open = $state<{ sequence: number | null; goto: boolean; at: DOMRect } | null>(null);
 }
 export const cueList = new CueList();
 
@@ -24,7 +24,13 @@ export function screenMiddle(): DOMRect {
 export function openCueList(executor: number, goto: boolean, at: DOMRect = screenMiddle()) {
   // The executor's own knob scrolls the list and its key picks (lib/cursor).
   cursor.openedBy(executor);
-  cueList.open = { executor, goto, at };
+  cueList.open = { sequence: seqOfExec(engine.show?.executors.find((x) => x.id === executor)), goto, at };
+}
+
+/** The same list for a sequence itself (Pool action Load / Goto in a Sequences pool). */
+export function openSequenceCues(sequence: number, goto: boolean, at: DOMRect = screenMiddle()) {
+  cursor.openedBy(null);
+  cueList.open = { sequence, goto, at };
 }
 
 /** Key functions the screen does itself (no executor_key to the engine). */
