@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Group editor (Edit Group n), branch only. Left: the group's selection
-  // grid, which fans and phasers follow (a plain group is one row). Right: every fixture; a tap
+  // Group editor (Edit Group n), branch only. Left: what is in the
+  // group, as a list or as its selection grid, which fans and phasers follow
+  // (a plain group is one row). Right: every fixture; a tap
   // adds it or takes it out. The programmer and the selection stay untouched.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -23,6 +24,9 @@
   function putGrid(c: Cell3[]) { const at = new Map(c.map((x) => [x[0], x])); send({ grid: g!.fixtures.map((f) => { const x = at.get(f)!; return (x[3] ? [x[1], x[2], x[3]] : [x[1], x[2]]) as Cell; }) }); }
   const send = (f: Partial<Group>) => void engine.send({ cmd: 'edit', op: 'put_group', group: { ...$state.snapshot(g), ...f } } as never).catch((e: Error) => (ui.echo = { text: e.message, error: true }));
 
+  /** A new order: the grid places stay, the fixtures move through them. */
+  const reorder = (fixtures: FixtureId[]) => send({ fixtures });
+
   type Cell = NonNullable<Group['grid']>[number];
   /** Writes the fixtures; each keeps its selection grid cell, new ones go to the end of the first row. */
   function put(fixtures: FixtureId[]) {
@@ -41,7 +45,7 @@
     {#if slim}<div class="keys two"><button type="button" class:on={part === 'in'} onclick={() => (part = 'in')}>In the group · {g.fixtures.length}</button><button type="button" class:on={part === 'all'} onclick={() => (part = 'all')}>All fixtures</button></div>{/if}
     <div class="body" class:slim>
       {#if !slim || part === 'in'}<section>
-        <GroupGrid title={slim ? undefined : 'In the group'} {cells} name={nameOf} set={putGrid} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
+        <GroupGrid title={slim ? undefined : 'In the group'} {cells} name={nameOf} set={putGrid} order={reorder} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
       </section>{/if}
       {#if !slim || part === 'all'}<section>
         <h3><i>{slim ? '' : 'All fixtures'}</i><button type="button" class:on={!rows} aria-pressed={!rows} onclick={() => (rows = false)}>Tiles</button><button type="button" class:on={rows} aria-pressed={rows} onclick={() => (rows = true)}>List</button><i></i></h3>

@@ -117,7 +117,7 @@
                 onclick={(e) => (t.tap ? t.tap(e.currentTarget) : t.dd && openList(e.currentTarget, t.dd()))}
                 use:holdAction={t.dd ? () => holdAt && t.dd && (list = { spec: t.dd(), at: holdAt }) : null}
                 onpointerdown={(e) => { if (t.dd) holdAt = e.currentTarget.getBoundingClientRect(); }}>
-                <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch"><Icon n="right" /></span>{/if}</button>
+                <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch"><Icon n="right" /></span>{:else}<span class="sv">{t.on ? 'On' : 'Off'}</span>{/if}</button>
             {/each}
           </div>
         </div>
@@ -128,21 +128,21 @@
 </div>
 
 <style>
-  .ss { padding: 0 12px 12px; }
+  /* Cells like the pop-up's top row and the window settings: small name, big value. */
+  .ss { padding: 0 20px 12px; }
   .pad { padding: 8px; font-size: 11px; }
   .sgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 10px; }
-  .sh { padding: 12px 0 5px; font-size: 12px; font-weight: 600; color: #cfcfcf; }
-  .tiles { display: grid; gap: 3px; }
-  .st { position: relative; height: 66px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 8px 10px;
-    display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; }
-  .st .big { font-size: 16px; font-weight: 600; color: var(--bright); line-height: 1.2; }
-  .st.tg { justify-content: center; }
-  .st.tg .big { color: #cfcfcf; }
-  .st.tg.on { background: #1d3322; border-color: #3d6e45; }
-  .st.tg.on .big { color: #d9f5dc; }
-  .st .sv { font-size: 13px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
-  .st .ch { position: absolute; right: 9px; bottom: 8px; color: var(--dim); font-size: 15px; }
-  .st.sel { border-color: var(--sel-line); background: var(--sel-bg); }
+  .sh { padding: 10px 0 6px; font-size: 12px; font-weight: 600; color: #a8a8a8; }
+  .tiles { display: grid; gap: 4px; }
+  .st { position: relative; min-width: 0; height: 62px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 0 14px;
+    border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; text-align: left; }
+  .st .big { max-width: 100%; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st .sv { max-width: calc(100% - 12px); font-size: 17px; font-weight: 700; line-height: 1.2; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st.tg .sv { color: #8a8a8a; }
+  .st.tg.on { background: #1d3322; box-shadow: inset 0 0 0 1px #3d6e45; }
+  .st.tg.on .sv { color: #8fd69a; }
+  .st .ch { position: absolute; right: 10px; bottom: 12px; color: var(--dim); font-size: 14px; }
+  .st.sel { background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel-line); }
   .wide { grid-column: span 2; }
   .st input { width: 100%; height: 26px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .lkw { position: absolute; right: 26px; top: 8px; width: 46px; height: 32px; overflow: hidden; }
