@@ -1,0 +1,17 @@
+/* Menu pages that don't need the whole screen: the content sits in a centre column
+   (views/Backup, views/Output). Root .cp, column .mid. */
+.cp { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 28px 16px; background: #0d0d0d; border: 1px solid var(--line); }
+.cp .mid { width: 100%; max-width: 620px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.cp .now .nm { font-size: 34px; line-height: 1.1; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp .state { margin-top: 6px; font-size: 15px; color: #a8a8a8; } .cp .state b, .cp .state i { margin-left: 12px; font-style: normal; font-weight: 600; } .cp .state b { color: var(--sel); }
+.cp .state i, .cp .ok { color: #8fd69a; } .cp .err { color: #f0a49a; }
+.cp .now { flex: none; padding: 20px 18px; background: #1b1b1b; }
+.cp header { flex: none; display: flex; align-items: center; gap: 16px; font-size: 15px; font-weight: 500; }
+.cp h3 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; color: #fff; }
+.cp .has { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px; color: #8f8f8f; } .cp .has b { color: #ddd; font-weight: 600; }
+.cp .list { flex: 0 1 auto; min-height: 0; margin: 0; overflow-y: auto; background: #161616; }
+.cp .keys { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.cp .k { height: 56px; min-width: 0; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 0; background: #232323; color: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.15; }
+.cp .k span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cp .k:disabled { background: #171717; color: #5c5c5c; }
+.cp .k.back { flex: none; width: 112px; } .cp .k.dirty:not(:disabled) { background: #4a3e14; color: var(--sel); }

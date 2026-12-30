@@ -2,6 +2,7 @@
   // MA3 Menu > Backup: first the keys (Save, Save as, Load, New show), then a step per key.
   // Download / Upload move show files between pultd and this device (MA3: Save/Load to USB).
   // In the list, tap a show to pick it (its latest version); the arrow opens its older versions.
+  import '../center.css';
   import Icon from '../components/Icon.svelte';
   import type { IconName } from '../lib/icons';
   import { engine } from '../lib/engine.svelte';
@@ -161,7 +162,7 @@
   </button>
 {/snippet}
 
-<div class="page">
+<div class="cp">
   <div class="mid">
     {#if step === 'start'}
       <section class="now">
@@ -211,19 +212,8 @@
 {/if}
 
 <style>
-  /* A page that doesn't need the whole screen keeps its content in the middle. */
-  .page { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 28px 16px; background: #0d0d0d; border: 1px solid var(--line); }
-  .mid { width: 100%; max-width: 620px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-  .nm { font-size: 34px; line-height: 1.1; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .state { margin-top: 6px; font-size: 15px; color: #a8a8a8; } .state b, .state i { margin-left: 12px; font-style: normal; font-weight: 600; } .state b { color: var(--sel); }
-  .state i, .ok { color: #8fd69a; } .err { color: #f0a49a; }
   .state em { float: right; font-style: normal; font-weight: 600; }
-  .now { flex: none; padding: 20px 18px; background: #1b1b1b; }
-  header { flex: none; display: flex; align-items: center; gap: 16px; font-size: 15px; font-weight: 500; }
-  h3 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; color: #fff; }
   .as { flex: none; padding: 8px 8px 14px; background: #1b1b1b; } .hint { padding: 4px 9px 0; font-size: 14px; color: #8f8f8f; } .hint.err { color: #f0a49a; }
-  .has { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px; color: #8f8f8f; } .has b { color: #ddd; font-weight: 600; }
-  .list { flex: 0 1 auto; min-height: 0; margin: 0; overflow-y: auto; background: #161616; }
   .sh { display: flex; }
   .ar { width: 52px; flex: none; border: 0; border-bottom: 1px solid #232323; border-radius: 0; background: #1e1e1e; color: #a8a8a8; font-size: 15px; padding: 0; }
   .r { flex: 1; min-width: 0; width: 100%; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-bottom: 1px solid #232323; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: #a8a8a8; }
@@ -231,11 +221,6 @@
   .sub { padding-left: 52px; } .sub .r { height: 46px; } .sub .r b { font-size: 14.5px; font-weight: 500; }
   .tag { flex: 1; color: #8fd69a; white-space: nowrap; } .d { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .r.on { background: #3a3215; } .r.on b { color: var(--sel); }
-  .keys { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-  .k { height: 56px; min-width: 0; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 0; background: #232323; color: #fff; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.15; }
-  .k span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .k:disabled { background: #171717; color: #5c5c5c; }
   .big { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .big .k { height: 96px; font-size: 20px; gap: 12px; }
-  .k.back { flex: none; width: 112px; } .k.dirty:not(:disabled) { background: #4a3e14; color: var(--sel); }
   .k.sure { background: var(--sel); color: #111; }
 </style>
