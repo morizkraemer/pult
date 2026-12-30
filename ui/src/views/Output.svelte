@@ -169,13 +169,6 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 0 16px; align-items: center; } .has { grid-column: 1 / -1; } .bad, .bad b { color: #f0a49a; }
   .state .fine { margin: 0; } .warn { color: var(--sel); font-weight: 600; line-height: 1.35; }
   .k.stop { color: #f0a49a; background: #2b2b2b; } .k.go { color: #8fd69a; background: #1d3322; } .k.yes:not(:disabled), .k.pick { background: #4a3e14; color: var(--sel); }
-  .cells { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 8px; margin-bottom: 8px; }
-  .half { grid-column: span 2; height: 100%; }
-  /* A field that looks like a SetCell. */
-  .f { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 14px; background: #232323; font-size: 12.5px; color: #b8b8b8; }
-  .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .f input { width: 100%; height: 21.6px; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
-  .f input::-webkit-inner-spin-button { appearance: none; } .f input::placeholder { color: #6f6f6f; } .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
   .r { flex: 1; min-width: 0; min-height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }

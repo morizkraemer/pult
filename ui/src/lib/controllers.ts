@@ -34,6 +34,12 @@ export interface Ctl {
   ring?: RingOut;
   /** Encoder bar encoder (1-5) this knob turns while Encoders mode is on, 0 = the select encoder (focused value), -1 = nothing (switched over with its bank, does nothing); unset = stays its executor. */
   enc?: number;
+  /** Plays its executor on this page only; unset = the current page. */
+  page?: number;
+  /** Motor and lights on or off; unset = Auto (the device profile's). */
+  feedback?: boolean;
+  /** A touch-sensitive fader's touch message (profiles that know theirs need none). */
+  touch?: InputControl;
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
 export type ExtraPlay = string;
@@ -103,6 +109,8 @@ export function readControllers(show: Show | null | undefined): Controller[] {
     .sort((a, b) => a.number! - b.number!);
 }
 export const readSurfaces = readControllers;
+/** The device Menu > Input devices was tapped on: Surfaces opens with its surface. */
+export const openDevice: { name: string | null } = { name: null };
 
 let n = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -294,16 +302,17 @@ export function bindingsFor(c: Controller): Binding[] {
   const add = (k: Ctl, target: InputTarget | null, color: string, alt?: InputTarget) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(alt ? { alt } : k.enc != null ? { alt: k.enc < 0 ? { kind: 'nothing' } : { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(k.feedback != null ? { feedback: k.feedback } : {}), ...(k.touch ? { touch: k.touch } : {}), ...(alt ? { alt } : k.enc != null ? { alt: k.enc < 0 ? { kind: 'nothing' } : { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
+  const onPage = (k: Ctl) => (k.page ? { page: k.page } : {});
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;
-    if (e.main) add(e.main, { kind: 'executor_fader', slot: e.slot }, col);
+    if (e.main) add(e.main, { kind: 'executor_fader', slot: e.slot, ...onPage(e.main) }, col);
     // In Encoders mode a knob's own key (its push) opens that encoder's calculator.
     // The select encoder's push = Calc (the focused value's calculator).
     const enc = e.main?.enc;
     const calc: InputTarget | undefined = enc != null && e.key ? (enc < 0 ? { kind: 'nothing' } : { kind: 'key', key: enc ? `Calc ${enc}` : 'Calc' }) : undefined;
-    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, col, calc);
+    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0, ...onPage(e.key) }, col, calc);
   }
   for (const s of c.sections) {
     if (s.kind !== 'extras') continue;

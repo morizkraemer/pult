@@ -15,3 +15,10 @@
 .cp .k span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cp .k:disabled { background: #171717; color: #5c5c5c; }
 .cp .k.back { flex: none; width: 112px; } .cp .k.dirty:not(:disabled) { background: #4a3e14; color: var(--sel); }
+.cp .cells { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 8px; margin-bottom: 8px; }
+.cp .half { grid-column: span 2; height: 100%; }
+/* A field that looks like a SetCell. */
+.cp .f { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 14px; background: #232323; font-size: 12.5px; color: #b8b8b8; }
+.cp .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp .f input { width: 100%; height: 21.6px; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
+.cp .f input::-webkit-inner-spin-button { appearance: none; } .cp .f input::placeholder { color: #6f6f6f; } .cp .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }

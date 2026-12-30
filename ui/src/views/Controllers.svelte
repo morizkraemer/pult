@@ -15,14 +15,14 @@
   import Select from '../components/Select.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
   import { engine } from '../lib/engine.svelte';
-  import { ringFirst } from '../lib/ring.svelte';
+  import { gridWidth, rings as ringList, RING_COLORS, ringFirst } from '../lib/ring.svelte';
   import { MODES } from '../lib/input';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
     bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
-    learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
+    learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT, openDevice,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
   import Icon from '../components/Icon.svelte';
@@ -30,10 +30,15 @@
   const show = $derived(engine.show);
   const inp = $derived(engine.snap?.input);
   const list = $derived(readControllers(show));
-  let selId = $state<string | null>(null);
+  // Opened from Input devices: the surface of that device, or a new one.
+  const asked = openDevice.name;
+  openDevice.name = null;
+  const askedId = untrack(() => list.find((x) => asked && x.device === asked)?.id ?? null);
+  let selId = $state<string | null>(askedId);
   const c = $derived(list.find((x) => x.id === selId) ?? list[0] ?? null);
   let err = $state('');
-  let picking = $state(false);
+  const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
+  let picking = $state(!!asked && !askedId);
 
   async function saveList(next: Controller[]) {
     try { await engine.send({ cmd: 'set_ui', key: 'controllers', value: next.length ? next : null }); err = ''; }
@@ -85,6 +90,28 @@
   // ones pick up what newer Pult versions add.
   let reapplied = false;
   $effect(() => { if (!reapplied && show) { reapplied = true; untrack(() => list.forEach((k) => apply(k))); } });
+
+  // ---- the ring of this surface's device -----------------------------------
+  const devRing = $derived(c?.device ? ringList(show).find((r) => r.device === c.device) : undefined);
+  const RING_SIZES = ['4x4', '8x8', '8x2', '4x2', '2x2', '8x1', '4x1'];
+  async function putRing(patch: Partial<{ cols: number; rows: number; color: string }>) {
+    if (!devRing) return;
+    // A colour picked by order (none set) stays unset until one is chosen.
+    const { device, area, origin, cols, rows, faders } = devRing, color = show?.input?.rings?.find((r) => r.device === device)?.color;
+    try { await engine.send({ cmd: 'input_ring', ring: { device, area, origin, cols, rows, ...(faders ? { faders } : {}), ...(color ? { color } : {}), ...patch } }); err = ''; }
+    catch (e) { err = (e as Error).message; }
+  }
+
+  // ---- touch ---------------------------------------------------------------
+  // The next note from the device becomes the selected fader's touch message.
+  let touchFor = $state<string | null>(null);
+  const stopTouch = () => { if (touchFor) { touchFor = null; learn(false); } };
+  $effect(() => {
+    const l = inp?.learned, id = touchFor;
+    if (!id || !l || l.device !== c?.device || l.control.type !== 'note') return;
+    untrack(() => { stopTouch(); void setCtl(id, { touch: l.control }); });
+  });
+  $effect(() => { const ids = sel; untrack(() => { if (touchFor && !ids.includes(touchFor)) stopTouch(); }); });
 
   // ---- drawing -----------------------------------------------------------
   const CELL = 54;
@@ -285,6 +312,9 @@
   const setCtl = (id: string, patch: Partial<Ctl>) => setCtls([id], patch);
   // Mode and Range act on every selected control that has them.
   const modeCtls = $derived(c && !c.touch ? c.ctls.filter((k) => sel.includes(k.id) && (k.kind === 'encoder' || k.kind === 'knob')) : []);
+  /** Selected controls that play an executor: they can stay on one page. */
+  const execCtls = $derived((c?.ctls ?? []).filter((k) => sel.includes(k.id) && !extras.has(k.id)));
+  const pagesUpTo = $derived(Array.from({ length: Math.max(8, ...execCtls.map((k) => k.page ?? 0)) }, (_, i) => i + 1));
   const rangeCtls = $derived((c?.ctls ?? []).filter((k) => sel.includes(k.id) && rangeOk(k)));
   /** The value all of them share, else undefined (mixed). */
   const shared = <T,>(list: T[]): T | undefined => (list.every((v) => v === list[0]) ? list[0] : undefined);
@@ -302,7 +332,6 @@
     return !!l && l.settled === false && (k?.kind === 'encoder' || k?.kind === 'knob') && l.device === (c?.device || l.device)
       && !c?.ctls.some((x) => x.control && !queue.includes(x.id) && JSON.stringify(x.control) === JSON.stringify(l.control));
   });
-  const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
   function learnStart(ids: string[]) {
     if (!c || !ids.length) return;
     const pos = new Map(c.ctls.map((k) => [k.id, k]));
@@ -563,6 +592,19 @@
                 onchange={(v) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = order.findIndex((o) => o.id === x.id); if (i < 0) return x; const n = v === 'order' ? (i < 5 ? i + 1 : -1) : v === 'off' ? undefined : Number(v); return { ...x, enc: n != null && n >= -1 && n <= 5 ? n : undefined }; }) }))}
                 options={[{ value: 'off', label: 'Stays executor' }, { value: '-1', label: 'Nothing (switched off)' }, { value: '0', label: 'Select encoder' }, ...(many ? [{ value: 'order', label: modeCtls.length > 5 ? 'Encoders 1-5, left to right, the rest nothing' : `Encoders 1-${modeCtls.length}, left to right` }] : []), ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Encoder ${n}` }))]} />
             {/if}
+            {#if !c.touch && execCtls.length}
+              <Select label="Page" title="Follow the current page, or always play one page" placeholder="Mixed pages"
+                value={shared(execCtls.map((k) => k.page ?? 0))} onchange={(v) => setCtls(execCtls.map((k) => k.id), { page: v || undefined })}
+                options={[{ value: 0, label: 'Follows the page' }, ...pagesUpTo.map((n) => ({ value: n, label: `Page ${n} only` }))]} />
+            {/if}
+            {#if !c.touch}
+              <Select label="Motor and lights" title="What Pult sends back to the control" placeholder="Mixed lights"
+                value={shared(selCtls.map((k) => (k.feedback == null ? 'auto' : k.feedback ? 'on' : 'off')))} onchange={(v) => setCtls(selCtls.map((k) => k.id), { feedback: v === 'auto' ? undefined : v === 'on' })}
+                options={[{ value: 'auto', label: 'Motor and lights: Auto' }, { value: 'on', label: 'Motor and lights: On' }, { value: 'off', label: 'Motor and lights: Off' }]} />
+            {/if}
+            {#if one?.kind === 'fader' && !c.touch && c.device}
+              <button type="button" class="tile c xs" class:sel={touchFor === one.id} title="For motor faders Pult doesn't know: tells it when your hand is on the fader" onclick={() => { if (touchFor) stopTouch(); else if (one.touch) setCtl(one.id, { touch: undefined }); else { touchFor = one.id; learn(true); } }}>{touchFor === one.id ? 'Touch the fader…' : one.touch ? `Forget touch ${controlLabel(one.touch)}` : 'Learn touch'}</button>
+            {/if}
             {#if rangeCtls.length}
               {@const many = rangeCtls.length > 1}
               <span class="rg">
@@ -620,6 +662,12 @@
             {#if show?.input?.rings_off}<span class="row2"><span class="dim">Off: pads play their own executors.</span><button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Turn on, move here</button></span>
             {:else if isRing}<span class="row2"><span>Controller rings (F1 pads mode) move on this surface.</span><button type="button" class="tile c xs" onclick={ringsOff}>Turn off</button></span>
             {:else}<button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Rings move here</button>{/if}
+            <span class="dim">Grid width</span><Select label="Grid width" title="Keys per row, for every ring" value={gridWidth(show?.input)} onchange={(width) => engine.send({ cmd: 'button_grid', width }).catch((e) => (err = e.message))} options={[4, 5, 6, 8, 10, 12, 16].map((n) => ({ value: n, label: `${n} keys per row` }))} />
+            {#if devRing}
+              <span class="dim">Ring size</span><Select label="Ring size" value="{devRing.cols}x{devRing.rows}" onchange={(v) => { const [cols, rows] = v.split('x').map(Number); putRing({ cols, rows }); }}
+                options={[...new Set([...RING_SIZES, `${devRing.cols}x${devRing.rows}`])].map((v) => ({ value: v, label: `${v.replace('x', ' × ')} pads` }))} />
+              <span class="dim">Ring colour</span><span class="row2">{#each RING_COLORS as col (col)}<button type="button" class="rc" class:on={devRing.color === col} style="background:{col}" aria-label="Ring colour {col}" onclick={() => putRing({ color: col })}></button>{/each}</span>
+            {/if}
           </div>
         </div>
         <div class="sec" style="--sc:{EXTRA_COLOR}">
@@ -746,6 +794,7 @@
   .x { background: none; border: 0; color: #888; font-size: 12px; }
   .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; align-items: center; font-size: 12px; }
   .row2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .kv .row2 > .rc { flex: 1; min-width: 0; height: 28px; padding: 0; border: 2px solid transparent; border-radius: 2px; } .kv .row2 > .rc.on { border-color: #fff; }
   .scr { flex: none; width: 82px; }
   .row2 :global(.sel-field), .row2 > :global(button:first-child) { flex: 1; min-width: 0; }
   .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
