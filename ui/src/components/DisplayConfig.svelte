@@ -2,7 +2,7 @@
   // MA3's Configure Display: which screen this browser window is, its grid,
   // its bars, and the layout lock. Kept per screen number in the show.
   import { screens } from '../lib/screen.svelte';
-  import { AUTO_ACROSS, autoAcross, MAX_GRID, maxAcross, type Bars } from '../lib/layout';
+  import { AUTO_ACROSS, autoAcross, MAX_GRID, maxAcross, SCALES, type Bars } from '../lib/layout';
   import { rights } from '../lib/rights.svelte';
   import { engine } from '../lib/engine.svelte';
   import { pickSurface, readControllers } from '../lib/controllers';
@@ -51,6 +51,10 @@
   <div class="row"><span class="k">Screen type</span>
     {#each TYPES as t}<button type="button" class="btn" class:on={stype === t.id} onclick={() => screens.setBars(t.bars)}>{t.label}</button>{/each}
     <span class="dim">{TYPES.find((t) => t.id === stype)?.hint}</span>
+  </div>
+  <div class="row"><span class="k">Scale</span>
+    <span class="scales">{#each SCALES as n}<button type="button" class="btn" class:on={(s.bars.scale ?? 100) === n} onclick={() => screens.setBars({ scale: n === 100 ? undefined : n })}>{n}%</button>{/each}</span>
+    <span class="dim">Everything on this screen: header, command line, windows, bars and pop-ups. A window's own Font size comes on top.</span>
   </div>
   {#if ws}
   <div class="row"><span class="k">Grid</span>
@@ -136,6 +140,8 @@
   .val { min-width: 70px; color: var(--bright); font-size: 14px; }
   .btn { height: 44px; min-width: 44px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
+  .scales { display: flex; flex-wrap: wrap; gap: 6px; }
+  .scales .btn { width: 58px; padding: 0; }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   input { width: 80px; height: 44px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
   .dim { font-size: 11px; flex-basis: 100%; padding-left: 136px; }

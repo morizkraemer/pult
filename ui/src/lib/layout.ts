@@ -91,7 +91,12 @@ export interface Bars {
   /** Pop-ups this screen opens (dialogs, editors, Store/Copy/Delete questions) show on
    *  that screen instead; unset = here. Lists and the calculator stay by the tap. */
   popups?: number;
+  /** Size of everything on this screen in percent (SCALES); unset = 100. */
+  scale?: number;
 }
+
+/** Menu > Configure display > Scale: the steps on offer, in percent. */
+export const SCALES = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
 
 export interface ScreenState {
   /** The grid `windows` are stored on; fitScreen turns both into the grid this device shows. */
@@ -461,6 +466,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       ...(typeof bars.encoderRows === 'number' ? { encoderRows: clampEncoderRows(bars.encoderRows) } : {}),
       ...(bars.playbackFirst === true ? { playbackFirst: true } : {}),
       ...(bars.pageKeys === 'top' || bars.pageKeys === 'off' ? { pageKeys: bars.pageKeys } : {}),
+      ...(typeof bars.scale === 'number' && bars.scale !== 100 && SCALES.includes(bars.scale) ? { scale: bars.scale } : {}),
       ...(typeof bars.popups === 'number' && bars.popups !== n && bars.popups >= 1 && bars.popups <= 99 ? { popups: Math.round(bars.popups) } : {}),
     },
     locked: s.locked === true,
