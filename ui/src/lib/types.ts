@@ -239,6 +239,8 @@ export interface Show {
   pages?: Page[];
   output: {
     artnet: ArtNetRoute[]; sacn?: SacnRoute[];
+    /** Labels of nodes by address ("Multicast" for sACN without one). */
+    node_labels?: Record<string, string>;
     /** Missing = true. */
     artnet_enabled?: boolean; sacn_enabled?: boolean;
     /** Local IPv4 to send from; missing = OS default. */

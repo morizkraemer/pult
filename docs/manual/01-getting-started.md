@@ -123,7 +123,8 @@ with. Start your own with **New Show** (below).
 - The list holds the **nodes**: the devices that turn Art-Net or sACN into DMX.
   **On/Off** in front switches a node at once.
 - **Add a node** asks for its protocol and IP address (Art-Net also takes a
-  broadcast address; sACN left empty is multicast). Then **Add a universe** for
+  broadcast address; sACN left empty is multicast). A **label**
+  (Stage left) is optional and shows under the address. Then **Add a universe** for
   each Pult universe it should get, and set where it goes in the node: net,
   subnet and universe, or the sACN universe and priority (0-200). **Save**
   sends it. Tap a node in the list to change it or **Remove** it.

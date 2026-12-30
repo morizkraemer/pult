@@ -3549,6 +3549,10 @@ pub struct OutputConfig {
     /// Name receivers show for this sACN source (max 63 bytes).
     #[serde(default = "default_source_name")]
     pub sacn_source_name: String,
+    /// Labels of nodes by address, as the routes' `destination` has it
+    /// (`Multicast` for sACN without one). Only for people to read.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub node_labels: BTreeMap<String, String>,
     #[serde(default)]
     pub artnet: Vec<ArtNetRoute>,
     #[serde(default)]
@@ -3571,6 +3575,7 @@ impl Default for OutputConfig {
             interface: None,
             artpoll_reply: false,
             sacn_source_name: default_source_name(),
+            node_labels: BTreeMap::new(),
             artnet: vec![ArtNetRoute {
                 universe: 1,
                 port_address: 0,

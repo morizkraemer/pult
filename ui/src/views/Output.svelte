@@ -19,7 +19,7 @@
   type Node = { kind: Kind; to: string; on: boolean; at: number[]; universes: number[]; /** Each universe and where it goes in the node. */ ways: [number, string][] };
   /** One universe of a node while it is edited: both protocols' fields, so switching keeps what was typed. */
   type Line = { universe: number; net: number; sub: number; uni: number; sacn: number; priority: number };
-  type Draft = { kind: Kind; to: string; lines: Line[] };
+  type Draft = { kind: Kind; to: string; label: string; lines: Line[] };
   type Iface = { name: string; ip: string; loopback: boolean };
 
   const out = $derived(engine.show?.output ?? { artnet: [], sacn: [] });
@@ -77,7 +77,7 @@
   function edit(n: Node | null) {
     was = n;
     error = '';
-    draft = { kind: n?.kind ?? 'artnet', to: n && n.to !== 'Multicast' ? n.to : '', lines: !n ? [line(lost[0] ?? 1, 0, lost[0] ?? 1)]
+    draft = { kind: n?.kind ?? 'artnet', to: n && n.to !== 'Multicast' ? n.to : '', label: n ? out.node_labels?.[n.to] ?? '' : '', lines: !n ? [line(lost[0] ?? 1, 0, lost[0] ?? 1)]
       : n.kind === 'artnet' ? n.at.map((i) => line(out.artnet[i].universe, out.artnet[i].port_address, out.artnet[i].universe))
       : n.at.map((i) => { const r = out.sacn![i]; return line(r.universe, (r.sacn_universe - 1) & 0x7fff, r.sacn_universe, r.priority); }) };
   }
@@ -92,10 +92,13 @@
     return /^[\d.:]+$/.test(t) && !(m && m.slice(1, 5).every((x) => +x < 256));
   });
   /** Takes the node's routes out and puts `routes` in the place of the first. */
-  function put(o: Output, kind: Kind, routes: unknown[]) {
+  function put(o: Output, kind: Kind, routes: unknown[], label: Record<string, string> = {}) {
     const at = was?.kind === kind ? was.at[0] : o[kind]!.length;
     if (was) (o[was.kind] as unknown[]) = (o[was.kind] as unknown[]).filter((_, i) => !was!.at.includes(i));
     (o[kind] as unknown[]).splice(at, 0, ...routes);
+    // A label belongs to the address and goes with its last route.
+    const used = new Set([...o.artnet.map((r) => r.destination), ...o.sacn!.map((r) => r.destination ?? 'Multicast')]);
+    o.node_labels = Object.fromEntries(Object.entries({ ...o.node_labels, ...label }).filter(([a, l]) => l && used.has(a)));
   }
   async function save() {
     const d = draft;
@@ -103,7 +106,7 @@
     const to = d.to.trim(), off = was && !was.on ? { enabled: false } : {};
     if (await change((o) => put(o, d.kind, d.lines.map((l) => d.kind === 'artnet'
       ? { universe: l.universe, port_address: (l.net << 8) | (l.sub << 4) | l.uni, destination: to, ...off }
-      : { universe: l.universe, sacn_universe: l.sacn, priority: l.priority, ...(to ? { destination: to } : {}), ...off })))) draft = null;
+      : { universe: l.universe, sacn_universe: l.sacn, priority: l.priority, ...(to ? { destination: to } : {}), ...off }), { [to || 'Multicast']: d.label.trim() }))) draft = null;
   }
   const remove = async () => { if (was && await change((o) => put(o, was!.kind, []))) draft = null; };
 </script>
@@ -118,7 +121,8 @@
       <header><button type="button" class="k back" onclick={() => (draft = null)}><Icon n="left" /><span>Back</span></button><h3>{was ? `Node ${was.to}` : 'Add a node'}</h3></header>
       <div class="cells">
         {#each ['artnet', 'sacn'] as const as k (k)}<button type="button" class="k half" class:pick={draft.kind === k} aria-pressed={draft.kind === k} onclick={() => (draft!.kind = k)}><span>{NAME[k]}</span></button>{/each}
-        <label class="f full"><span class="n" class:err={halfIp}>{halfIp ? 'Not a whole IP address' : draft.kind === 'artnet' ? 'IP address of the node, or a broadcast address' : 'IP address of the node, empty = multicast'}</span><input bind:value={draft.to} placeholder={draft.kind === 'artnet' ? '192.168.1.50' : 'Multicast'} autocomplete="off" spellcheck="false" /></label>
+        <label class="f half"><span class="n" class:err={halfIp}>{halfIp ? 'Not a whole IP address' : draft.kind === 'artnet' ? 'IP address, or a broadcast address' : 'IP address, empty = multicast'}</span><input bind:value={draft.to} placeholder={draft.kind === 'artnet' ? '192.168.1.50' : 'Multicast'} autocomplete="off" spellcheck="false" /></label>
+        <label class="f half"><span class="n">Label</span><input bind:value={draft.label} placeholder="None" maxlength="60" autocomplete="off" spellcheck="false" /></label>
       </div>
       <div class="list uni" class:sacn={draft.kind === 'sacn'} use:scrollbar>
         <div class="l hd"><span>Pult universe</span><span></span>{#if draft.kind === 'artnet'}<span>Net</span><span>Subnet</span><span>Universe</span>{:else}<span>sACN universe</span><span>Priority</span>{/if}<span></span></div>
@@ -152,7 +156,7 @@
         {#each nodes as n (`${n.kind} ${n.at[0]}`)}
           <div class="rt" class:off={!live(n)}>
             <button type="button" class="on" class:lit={n.on} aria-pressed={n.on} aria-label="{NAME[n.kind]} to {n.to}" onclick={() => flip(n)}>{n.on ? 'On' : 'Off'}</button>
-            <button type="button" class="r" onclick={() => edit(n)}><b>{n.to}</b><span>{NAME[n.kind]}</span><span class="us">{#each n.ways as [u, way], i (i)}<span>Universe {u}</span><Icon n="right" size={9} /><span class="way">{way}</span>{/each}</span><Icon n="right" /></button>
+            <button type="button" class="r" onclick={() => edit(n)}><span class="who"><b>{n.to}</b>{#if out.node_labels?.[n.to]}<small>{out.node_labels[n.to]}</small>{/if}</span><span>{NAME[n.kind]}</span><span class="us">{#each n.ways as [u, way], i (i)}<span>Universe {u}</span><Icon n="right" size={9} /><span class="way">{way}</span>{/each}</span><Icon n="right" /></button>
           </div>
         {/each}
       </div>
@@ -166,7 +170,7 @@
   .state .fine { margin: 0; } .warn { color: var(--sel); font-weight: 600; line-height: 1.35; }
   .k.stop { color: #f0a49a; background: #2b2b2b; } .k.go { color: #8fd69a; background: #1d3322; } .k.yes:not(:disabled), .k.pick { background: #4a3e14; color: var(--sel); }
   .cells { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 8px; margin-bottom: 8px; }
-  .half { grid-column: span 2; height: 100%; } .full { grid-column: 1 / -1; }
+  .half { grid-column: span 2; height: 100%; }
   /* A field that looks like a SetCell. */
   .f { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 14px; background: #232323; font-size: 12.5px; color: #b8b8b8; }
   .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -175,7 +179,7 @@
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
   .r { flex: 1; min-width: 0; min-height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
-  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .r b { overflow: hidden; text-overflow: ellipsis; } .us { padding: 14px 0; display: grid; grid-template-columns: auto auto minmax(52px, auto); justify-content: end; align-items: center; gap: 6px 10px; line-height: 24px; white-space: nowrap; } .way { font-weight: 600; color: #eee; } .off .way { color: #7a7a7a; }
+  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .who { min-width: 0; display: flex; flex-direction: column; gap: 2px; } .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .who small { font-size: 13px; color: #8a8a8a; } .us { padding: 14px 0; display: grid; grid-template-columns: auto auto minmax(52px, auto); justify-content: end; align-items: center; gap: 6px 10px; line-height: 24px; white-space: nowrap; } .way { font-weight: 600; color: #eee; } .off .way { color: #7a7a7a; }
   .off .r, .off .r b { color: #7a7a7a; } .off .lit { background: #1e1e1e; color: #6b8f70; }
   .uni { flex-shrink: 1; } .l { display: grid; grid-template-columns: 1.2fr 24px 1fr 1fr 1fr 52px; align-items: center; gap: 8px; height: 52px; padding-left: 16px; border-bottom: 1px solid #232323; color: #a8a8a8; }
   .sacn .l { grid-template-columns: 1.2fr 24px 1.54fr 1.54fr 52px; } .hd { height: 34px; font-size: 12.5px; background: #1b1b1b; }
