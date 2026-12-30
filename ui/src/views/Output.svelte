@@ -11,9 +11,6 @@
   import { scrollbar } from '../lib/scrollbar';
   import type { Show } from '../lib/types';
 
-  // Prototype: ?out=a routes by universe, ?out=b routes by the node they go to.
-  const by = new URLSearchParams(location.search).get('out') === 'b' ? 'node' : 'universe';
-
   type Output = Show['output'];
   type Kind = 'artnet' | 'sacn';
   type Route = { kind: Kind; i: number; on: boolean; universe: number; to: string; what: string };
@@ -35,7 +32,6 @@
     ...(out.sacn ?? []).map((r, i) => ({ kind: 'sacn' as const, i, on: lit(r), universe: r.universe, to: r.destination ?? 'Multicast', what: `sACN ${r.sacn_universe}` })),
   ].sort((a, b) => a.universe - b.universe));
   const live = (r: Route) => r.on && kindOn(r.kind);
-  const nodes = $derived([...new Set(routes.map((r) => r.to))]);
   /** Universes with fixtures that no route sends. */
   const lost = $derived([...new Set((engine.show?.fixtures ?? []).flatMap((f) => (f.patch ? [f.patch.universe] : [])))]
     .filter((u) => !routes.some((r) => r.universe === u && live(r))).sort((a, b) => a - b));
@@ -95,10 +91,10 @@
   const remove = async () => { if (was && await change((o) => { o[was!.kind]!.splice(was!.i, 1); })) draft = null; };
 </script>
 
-{#snippet row(r: Route, sub: boolean)}
+{#snippet row(r: Route)}
   <div class="rt" class:off={!live(r)}>
     <button type="button" class="on" class:lit={r.on} aria-pressed={r.on} aria-label="Universe {r.universe} to {r.to}" onclick={() => flip(r)}>{r.on ? 'On' : 'Off'}</button>
-    <button type="button" class="r" onclick={() => edit(r)}><b>Universe {r.universe}</b><span class="w">{r.what}</span><span class="to">{sub ? '' : r.to}</span><Icon n="right" /></button>
+    <button type="button" class="r" onclick={() => edit(r)}><b>Universe {r.universe}</b><span class="w">{r.what}</span><span class="to">{r.to}</span><Icon n="right" /></button>
   </div>
 {/snippet}
 {#snippet num(name: string, k: 'universe' | 'net' | 'sub' | 'uni' | 'sacn' | 'priority', min: number, max: number)}
@@ -133,8 +129,7 @@
         <label class="f half"><span class="n">Name in sACN tools</span><input value={out.sacn_source_name ?? ''} placeholder="Pult" maxlength="63" autocomplete="off" spellcheck="false" onchange={(e) => { const t = e.currentTarget.value.trim(); change((o) => { if (t) o.sacn_source_name = t; else delete o.sacn_source_name; }); }} /></label>
       </div>
       <div class="list" use:scrollbar>
-        {#if by === 'node'}{#each nodes as n (n)}<h4>{n === 'Multicast' ? n : `Node ${n}`}</h4>{#each routes.filter((r) => r.to === n) as r (r.kind + r.i)}{@render row(r, true)}{/each}{/each}
-        {:else}{#each routes as r (r.kind + r.i)}{@render row(r, false)}{/each}{/if}
+        {#each routes as r (r.kind + r.i)}{@render row(r)}{/each}
       </div>
       <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a route</span></button></div>
     {/if}
@@ -152,7 +147,6 @@
   .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .f input { width: 100%; height: 21.6px; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
   .f input::-webkit-inner-spin-button { appearance: none; } .f input::placeholder { color: #6f6f6f; } .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
-  h4 { margin: 0; padding: 14px 16px 8px; font-size: 15px; font-weight: 600; color: #ddd; background: #0d0d0d; } h4:first-child { padding-top: 6px; }
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
   .r { flex: 1; min-width: 0; height: 52px; display: grid; grid-template-columns: 120px 110px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
