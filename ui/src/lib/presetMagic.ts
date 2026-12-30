@@ -1,4 +1,4 @@
-// MAgic presets (MA3): a preset made of a few points; the fixtures between
+// Range presets (MA3 calls it MAgic): a preset made of a few points; the fixtures between
 // them get the values in between, whatever number of fixtures there is.
 // Mock-up, branch only: the points live in the show's UI map and the engine
 // does not play them yet. A point is another preset (linked) or own values.

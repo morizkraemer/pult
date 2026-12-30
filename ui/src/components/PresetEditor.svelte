@@ -67,7 +67,7 @@
 {#snippet kinds()}
   <button type="button" class:on={!magic && kind === 'own'} onclick={() => { noMagic(); toOwn(); }}>Own values</button>
   <button type="button" class:on={!magic && kind === 'preset'} onclick={() => { noMagic(); if (others[0] && !src) follow(p, others[0].id); }}>From a preset</button>
-  <button type="button" class:on={magic} onclick={toMagic}>MAgic</button>
+  <button type="button" class:on={magic} onclick={toMagic}>Range</button>
   <button type="button" class="phz" class:on={!magic && kind === 'phaser'} onclick={() => { noMagic(); void toPhaser(); }}>{ph && !src ? 'Phaser' : 'New phaser'}</button>
 {/snippet}
 {#snippet pool()}
