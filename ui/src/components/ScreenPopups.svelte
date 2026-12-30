@@ -240,5 +240,5 @@
   .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 10px 12px; }
   .acts .btn { height: 44px; }
   .acts .btn:disabled { opacity: .35; cursor: default; }
-  .foot { padding: 8px 12px; font-size: 11px; }
+  .foot { padding: 6px 20px 18px; font-size: 11px; }
 </style>

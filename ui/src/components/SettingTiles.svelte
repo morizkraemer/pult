@@ -51,18 +51,18 @@
 {#if list}<PickDropdown at={list.at} spec={list.spec} onclose={() => (list = null)} />{/if}
 
 <style>
-  .sts { padding: 0 12px 6px; }
-  .sh { padding: 14px 0 6px; font-size: 12px; font-weight: 600; color: #cfcfcf; }
-  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: minmax(66px, auto); gap: 3px; }
-  .st { position: relative; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 8px 12px; display: flex; flex-direction: column; font: inherit; border-radius: 0; }
+  .sts { padding: 4px 20px 10px; }
+  .sh { padding: 18px 0 9px; font-size: 12px; font-weight: 600; color: #cfcfcf; }
+  .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); grid-auto-rows: minmax(72px, auto); gap: 8px; }
+  .st { position: relative; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 11px 14px; display: flex; flex-direction: column; font: inherit; border-radius: 0; }
   .big { font-size: 16px; font-weight: 600; color: var(--bright); line-height: 1.2; }
   small { margin-top: 3px; font-size: 11.5px; line-height: 1.3; color: #9a9a9a; }
-  .sv { margin-top: auto; padding: 5px 16px 0 0; font-size: 13.5px; color: var(--sel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ch { position: absolute; right: 10px; bottom: 9px; color: var(--dim); font-size: 15px; }
+  .sv { margin-top: auto; padding: 7px 16px 0 0; font-size: 13.5px; color: var(--sel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch { position: absolute; right: 13px; bottom: 12px; color: var(--dim); font-size: 15px; }
   .tg { justify-content: center; } .tg .big { color: #cfcfcf; }
   .tg.on { background: #1d3322; border-color: #3d6e45; } .tg.on .big { color: #d9f5dc; } .tg.on small { color: #9dbfa2; }
   .wide { grid-column: 1 / -1; }
-  .num { position: absolute; right: 0; top: 0; height: 40px; min-width: 76px; border: 0; background: none; color: var(--sel); font: 600 15px var(--mono); text-align: right; padding: 0 12px; }
+  .num { position: absolute; right: 0; top: 0; height: 40px; min-width: 76px; border: 0; background: none; color: var(--sel); font: 600 15px var(--mono); text-align: right; padding: 0 14px; }
   input { appearance: none; width: 100%; height: 34px; margin: 4px 0 0; background: none; }
   input::-webkit-slider-runnable-track { height: 10px; background: linear-gradient(90deg, var(--sel) var(--at), #101010 var(--at)); border: 1px solid #444; }
   input::-webkit-slider-thumb { appearance: none; width: 26px; height: 30px; margin-top: -11px; background: #d8d8d8; border: 0; border-radius: 2px; }
