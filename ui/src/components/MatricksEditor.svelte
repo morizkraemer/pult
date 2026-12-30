@@ -33,7 +33,7 @@
         onchange={(e) => change({ name: e.currentTarget.value.trim() })} onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <div class="f"><span class="k">Appearance</span><AppearanceField value={obj.appearance} onPick={(n) => change({ appearance: n })} /></div>
     </div>
-    <div class="body"><MatricksWindow {source} /></div>
+    <div class="body"><MatricksWindow {source} title="MAtricks" /></div>
   {:else}
     <p class="dim none">There is no MAtricks {id}.</p>
   {/if}

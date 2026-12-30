@@ -42,7 +42,7 @@
 
 <style>
   .tools { flex: none; display: flex; padding: 6px 0 6px 6px; background: #161616; }
-  .hd { flex: none; display: flex; align-items: center; gap: 2px; height: 40px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; color: #fff; } .hd b { padding: 0 10px 0 14px; } .hd span { color: var(--sel); font-weight: 700; } .hd i { flex: 1; }
+  .hd { flex: none; display: flex; align-items: center; gap: 2px; height: 51px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; color: #fff; } .hd b { padding: 0 10px 0 14px; } .hd span { color: var(--sel); font-weight: 700; } .hd i { flex: 1; }
   .hd button { align-self: stretch; min-width: 92px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; } .hd .red { color: #f0a49a; } .hd button:disabled { color: #6a6a6a; }
   .plan { flex: 1; min-height: 0; overflow: auto; background: #0b0b0b; }
   .in { position: relative; background: linear-gradient(90deg, #262626 1px, transparent 1px) 0 0 / var(--w) var(--h), linear-gradient(#262626 1px, transparent 1px) 0 0 / var(--w) var(--h); }

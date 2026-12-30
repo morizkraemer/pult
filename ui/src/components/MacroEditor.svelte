@@ -50,6 +50,16 @@
 <div use:movable class="pop" role="dialog" aria-label="Edit macro {id}">
   <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
     <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
+  <div class="acts">
+    <b>Lines</b>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: '', execute: true }])}><span class="iw"><Icon n="plus" /> Add line</span></button>
+    <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, { cmd: lastCommand, execute: true }])} title={lastCommand}>Add last command</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: 'Wait 1', execute: true }])}>Add wait</button>
+    <span style="flex:1"></span>
+    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{#if confirmDelete}Tap again to delete{:else}<span class="iw"><Icon n="trash" /> Delete</span>{/if}</button>
+    <button type="button" class="btn" onclick={run}><span class="iw"><Icon n="running" /> Run</span></button>
+    <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
+  </div>
   <div class="lines">
     {#each lines as l, i}
       <div class="ln">
@@ -66,15 +76,6 @@
     {:else}
       <div class="dim empty">No lines yet.</div>
     {/each}
-  </div>
-  <div class="acts">
-    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: '', execute: true }])}><span class="iw"><Icon n="plus" /> Add line</span></button>
-    <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, { cmd: lastCommand, execute: true }])} title={lastCommand}>Add last command</button>
-    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: 'Wait 1', execute: true }])}>Add wait</button>
-    <span style="flex:1"></span>
-    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{#if confirmDelete}Tap again to delete{:else}<span class="iw"><Icon n="trash" /> Delete</span>{/if}</button>
-    <button type="button" class="btn" onclick={run}><span class="iw"><Icon n="running" /> Run</span></button>
-    <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
   </div>
   {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}
   <div class="foot dim">Any command line works. "Wait 2" pauses two seconds. A line that fails stops the macro. Execute off: the line is only typed, to finish with a tap or Please.</div>
@@ -94,7 +95,10 @@
   .ex { width: 72px; flex: none; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
-  .acts { display: flex; gap: 4px; padding: 8px 12px; flex-wrap: wrap; }
+  /* The lines' header, keys at full touch height. */
+  .acts { flex: none; display: flex; gap: 2px; background: #1e1e1e; border-top: 3px solid #7a3560; overflow-x: auto; }
+  .acts b { align-self: center; padding: 0 10px 0 14px; font-size: 15px; color: #fff; }
+  .acts .btn { flex: none; height: 48px; border: 0; border-radius: 0; background: #2a2a2a; font-size: 13px; font-weight: 600; white-space: nowrap; } .acts .btn.on { background: var(--sel-bg); }
   .foot { padding: 6px 12px; font-size: 11px; }
   .empty { padding: 6px 0; }
 </style>

@@ -46,7 +46,6 @@
   const lock = () => void engine.send({ cmd: 'edit', op: 'lock', pool: 'preset', id: p.id, lock: !p.lock } as never);
   const slim = innerWidth < 860;
   let part = $state<'values' | 'matricks'>('values'); // narrow screens: one half at a time
-  const valName = $derived(src ? `${presetAddress(src)} ${src.name}` : ph ? 'Phaser' : 'Own values');
   // Back from a phaser: step 1 becomes the fixed values.
   function toOwn() { follow(p, null); if (ph) void put({ content: staticContent($state.snapshot(p.content.steps[0].values)) }); }
   let full = $state(false); // Phaser: the whole Phaser editor instead of the step blocks
@@ -60,11 +59,9 @@
 </script>
 
 {#snippet kinds()}
-  <div class="kinds">
-    <button type="button" class:on={kind === 'own'} onclick={toOwn}>Own values</button>
-    <button type="button" class:on={kind === 'preset'} onclick={() => others[0] && !src && follow(p, others[0].id)}>From a preset</button>
-    <button type="button" class="phz" class:on={kind === 'phaser'} onclick={toPhaser}>{ph && !src ? 'Phaser' : 'New phaser'}</button>
-  </div>
+  <button type="button" class:on={kind === 'own'} onclick={toOwn}>Own values</button>
+  <button type="button" class:on={kind === 'preset'} onclick={() => others[0] && !src && follow(p, others[0].id)}>From a preset</button>
+  <button type="button" class="phz" class:on={kind === 'phaser'} onclick={toPhaser}>{ph && !src ? 'Phaser' : 'New phaser'}</button>
 {/snippet}
 {#snippet pool()}
   <div class="pl">
@@ -82,15 +79,13 @@
     {#if slim}<div class="kinds tabs"><button type="button" class:on={part === 'values'} onclick={() => (part = 'values')}>Values</button><button type="button" class:on={part === 'matricks'} onclick={() => (part = 'matricks')}>MAtricks</button></div>{/if}
     <div class="body" class:wide={kind === 'phaser'}>
       {#if !slim || part === 'values'}<section>
-        {#if !slim}<h3>Values<span>{valName}</span></h3>{/if}
-        {@render kinds()}
+        <h3>{slim ? '' : 'Values'}<i></i>{@render kinds()}</h3>
         {#if kind === 'phaser' && full}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div><button type="button" class="less" onclick={() => (full = false)}>Back to the steps</button>
         {:else if kind === 'phaser'}<PhaserSteps kind={p.kind} onfull={() => (full = true)} />
         {:else if kind === 'own'}<PresetValues {p} put={(f) => void put(f)} />{:else}{@render pool()}{/if}
       </section>{/if}
       {#if !slim || part === 'matricks'}<section>
-        {#if !slim}<h3>MAtricks</h3>{/if}
-        <div class="grow">{#key kind === 'phaser'}<MatricksWindow {source} plain={kind === 'phaser' || slim} />{/key}</div>
+        <div class="grow">{#key kind === 'phaser'}<MatricksWindow {source} title={slim ? '' : 'MAtricks'} plain={kind === 'phaser' || slim} />{/key}</div>
       </section>{/if}
     </div>
   </div>
@@ -101,14 +96,13 @@
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
   .body.wide { grid-template-columns: 1.9fr 1fr; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #0b0b0b; }
-  h3 { margin: 0; flex: none; height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: #1e1e1e; border-top: 3px solid var(--v); font-size: 15px; font-weight: 700; color: #fff; }
-  h3 span { margin-left: auto; font-weight: 600; color: var(--sel); }
-  .kinds { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-  .kinds.tabs { grid-template-columns: 1fr 1fr; }
+  h3 { margin: 0; flex: none; height: 51px; display: flex; align-items: center; gap: 2px; padding: 0 0 0 14px; background: #1e1e1e; border-top: 3px solid var(--v); font-size: 15px; font-weight: 700; color: #fff; }
+  h3 i { flex: 1; } h3 button { align-self: stretch; padding: 0 14px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .kinds { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .kinds button { height: 48px; border: 0; background: #2a2a2a; color: var(--bright); font: 600 14px inherit; font-family: inherit; }
-  .kinds .phz { color: var(--phaser); }
-  .kinds .on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
-  .kinds .phz.on { background: #33264d; color: #d9c6f7; box-shadow: inset 0 0 0 1px var(--phaser); }
+  h3 .phz { color: var(--phaser); }
+  .kinds .on, h3 .on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
+  h3 .phz.on { background: #33264d; color: #d9c6f7; box-shadow: inset 0 0 0 1px var(--phaser); }
   .pl { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); grid-auto-rows: 72px; gap: 2px; align-content: start; }
   .pt { position: relative; border: 0; background: #363636; color: var(--bright); text-align: left; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; font: 13px inherit; font-family: inherit; }
   .pt.e { background: #141414; }
@@ -117,6 +111,7 @@
   .pt .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pt.on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 2px var(--sel); }
   .less { flex: none; height: 44px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; }
+  section :global(.mx .bar.big) { border-top-color: var(--v); }
   .grow { flex: 1; min-height: 0; overflow: hidden; }
   .slim .body { grid-template-columns: 1fr; }
 </style>

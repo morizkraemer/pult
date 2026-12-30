@@ -16,7 +16,7 @@
   import Icon from '../components/Icon.svelte';
 
   // plain: Layers first, only X until another axis is used (a preset's settings).
-  let { source, plain = false }: { source?: MatricksSource; plain?: boolean } = $props();
+  let { source, plain = false, title }: { source?: MatricksSource; plain?: boolean; title?: string } = $props();
   const src = $derived<MatricksSource>(source ?? matricks);
   const m = $derived(src.m);
   const prog = $derived(engine.snap?.state.programmer);
@@ -136,7 +136,8 @@
 </script>
 
 <div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
-  <div class="bar">
+  <div class="bar" class:big={title !== undefined}>
+    {#if title}<b>{title}</b><span class="sp"></span>{/if}
     <button type="button" class="tile c act" class:on={m.active} onclick={() => src.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}
       <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section"><span class="iw">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></span></button>
@@ -294,4 +295,9 @@
   .small .f { min-width: 0; flex: 1; padding: 0 4px; }
   .small .sk { flex: none; padding: 0 10px; }
   .small .foot .rs { padding: 0 8px; font-size: 12px; }
+  /* In an editor: the section's header line, keys at full touch height. */
+  .mx .bar.big { height: 51px; margin: -3px -3px 0; background: #1e1e1e; border-top: 3px solid #6a5a2c; }
+  .bar.big b { align-self: center; padding: 0 10px 0 14px; font-size: 15px; font-weight: 700; color: #fff; }
+  .mx .bar.big > .tile { height: 48px; border-radius: 0; font-size: 13px; font-weight: 600; }
+  .mx .bar.big > .ax { width: 48px; }
 </style>
