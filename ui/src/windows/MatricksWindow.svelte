@@ -137,7 +137,7 @@
 
 <div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="bar" class:big={title !== undefined}>
-    {#if title}<b>{title}</b><span class="sp"></span>{/if}
+    {#if title}<b class:s={size === 'small'}>{title}</b>{/if}
     <button type="button" class="tile c act" class:on={m.active} onclick={() => src.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}
       <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section"><span class="iw">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></span></button>
@@ -297,7 +297,8 @@
   .small .foot .rs { padding: 0 8px; font-size: 12px; }
   /* In an editor: the section's header line, keys at full touch height. */
   .mx .bar.big { height: 51px; margin: -3px -3px 0; background: #1e1e1e; border-top: 3px solid #6a5a2c; }
-  .bar.big b { align-self: center; padding: 0 10px 0 14px; font-size: 15px; font-weight: 700; color: #fff; }
+  .bar.big b { box-sizing: border-box; flex: 1 1 214px; align-self: center; padding: 0 10px 0 14px; font-size: 15px; font-weight: 700; color: #fff; }
   .mx .bar.big > .tile { height: 48px; border-radius: 0; font-size: 13px; font-weight: 600; }
+  .bar.big b.s { flex-basis: 148px; }
   .mx .bar.big > .ax { width: 48px; }
 </style>

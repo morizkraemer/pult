@@ -79,7 +79,7 @@
     {#if slim}<div class="kinds tabs"><button type="button" class:on={part === 'values'} onclick={() => (part = 'values')}>Values</button><button type="button" class:on={part === 'matricks'} onclick={() => (part = 'matricks')}>MAtricks</button></div>{/if}
     <div class="body" class:wide={kind === 'phaser'}>
       {#if !slim || part === 'values'}<section>
-        <h3>{slim ? '' : 'Values'}<i></i>{@render kinds()}</h3>
+        <h3><i>{slim ? '' : 'Values'}</i>{@render kinds()}<i></i></h3>
         {#if kind === 'phaser' && full}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div><button type="button" class="less" onclick={() => (full = false)}>Back to the steps</button>
         {:else if kind === 'phaser'}<PhaserSteps kind={p.kind} onfull={() => (full = true)} />
         {:else if kind === 'own'}<PresetValues {p} put={(f) => void put(f)} />{:else}{@render pool()}{/if}
@@ -96,8 +96,8 @@
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
   .body.wide { grid-template-columns: 1.9fr 1fr; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #0b0b0b; }
-  h3 { margin: 0; flex: none; height: 51px; display: flex; align-items: center; gap: 2px; padding: 0 0 0 14px; background: #1e1e1e; border-top: 3px solid var(--v); font-size: 15px; font-weight: 700; color: #fff; }
-  h3 i { flex: 1; } h3 button { align-self: stretch; padding: 0 14px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  h3 { margin: 0; flex: none; height: 51px; display: flex; align-items: center; gap: 2px; padding: 0; background: #1e1e1e; border-top: 3px solid var(--v); font-size: 15px; font-weight: 700; color: #fff; }
+  h3 i { flex: 1 1 0; font-style: normal; } h3 i:first-child:not(:empty) { padding-left: 14px; } h3 button { align-self: stretch; padding: 0 14px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
   .kinds { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .kinds button { height: 48px; border: 0; background: #2a2a2a; color: var(--bright); font: 600 14px inherit; font-family: inherit; }
   h3 .phz { color: var(--phaser); }
