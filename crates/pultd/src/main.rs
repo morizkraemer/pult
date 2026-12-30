@@ -221,6 +221,7 @@ async fn main() -> anyhow_free::Result {
     }
     let app_state = api::AppState {
         snapshot: Default::default(),
+        changed: Default::default(),
         frames,
         engine: engine.clone(),
         clients: Default::default(),

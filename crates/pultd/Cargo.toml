@@ -32,5 +32,6 @@ ring = "0.17"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = "0.29"
 zip = { version = "9", default-features = false, features = ["deflate"] }

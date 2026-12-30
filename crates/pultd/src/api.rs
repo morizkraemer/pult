@@ -692,6 +692,8 @@ pub struct AppState {
     pub events: broadcast::Sender<String>,
     /// The latest state snapshot; screens that are behind skip older ones.
     pub snapshot: watch::Sender<Utf8Bytes>,
+    /// A command may have changed something: `broadcaster` sends a snapshot now.
+    pub changed: std::sync::Arc<tokio::sync::Notify>,
     /// Every output frame, for open 3D windows (`/frames`).
     pub frames: crate::output::Frames,
     pub library: std::sync::Arc<pult_library::Library>,
@@ -859,15 +861,30 @@ async fn decks_asset(
     }
 }
 
-/// Pushes state snapshots (25 Hz) and show changes to all clients.
+/// Closest two snapshots sent for commands follow each other: a moving fader
+/// sends commands all the time, and every screen gets each snapshot.
+const PROMPT_GAP: Duration = Duration::from_millis(30);
+
+/// Pushes state snapshots and show changes to all clients: every 40 ms, and
+/// a snapshot right after a command, so a tap shows without waiting for the
+/// next beat.
 pub async fn broadcaster(state: AppState) {
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_rev = 0;
     let mut ui = ui_build(state.ui.as_deref());
     let mut n = 0u32;
+    let mut next_prompt = tokio::time::Instant::now();
     loop {
-        tick.tick().await;
+        // A beat that comes while a prompt waits out its gap covers it.
+        let beat = tokio::select! {
+            biased;
+            _ = tick.tick() => true,
+            _ = async {
+                state.changed.notified().await;
+                tokio::time::sleep_until(next_prompt).await;
+            } => false,
+        };
         n = n.wrapping_add(1);
         // A new UI build (npm run build while pultd runs): every screen
         // reloads. Missing mid-build counts as no change.
@@ -887,6 +904,11 @@ pub async fn broadcaster(state: AppState) {
         }
         let (snapshot, show) = {
             let e = crate::engine::lock(&state.engine);
+            // The whole show is large: it keeps to the beat, and so does the
+            // snapshot that goes with it.
+            if !beat && e.show_rev != last_rev {
+                continue;
+            }
             let show = (e.show_rev != last_rev).then(|| {
                 last_rev = e.show_rev;
                 json!({ "type": "show", "rev": e.show_rev, "show": e.show }).to_string()
@@ -899,6 +921,10 @@ pub async fn broadcaster(state: AppState) {
         let mut snapshot = snapshot;
         snapshot["type"] = json!("state");
         state.snapshot.send_replace(snapshot.to_string().into());
+        if !beat {
+            next_prompt = tokio::time::Instant::now() + PROMPT_GAP;
+            tick.reset();
+        }
     }
 }
 
@@ -1383,7 +1409,18 @@ pub fn handle(state: &AppState, text: &str) -> Value {
     if matches!(cmd, Command::Ping) {
         return json!({ "type": "reply", "id": id, "ok": true, "data": null });
     }
+    let reads = matches!(
+        cmd,
+        Command::GetShow
+            | Command::GetState
+            | Command::ListVersions { .. }
+            | Command::ListShows
+            | Command::ListInterfaces
+    );
     let result = crate::engine::lock(&state.engine).apply(cmd);
+    if !reads {
+        state.changed.notify_one();
+    }
     match result {
         Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
         Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
@@ -1420,6 +1457,7 @@ mod tests {
             engine: Arc::new(Mutex::new(engine)),
             events: broadcast::channel(64).0,
             snapshot: Default::default(),
+            changed: Default::default(),
             frames: broadcast::channel(crate::output::FRAMES_KEPT).0,
             library: Arc::new(pult_library::Library::new(dir.join("library"))),
             decks: crate::decks::Decks::new(),
@@ -1431,6 +1469,51 @@ mod tests {
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (state, addr)
+    }
+
+    /// A tap shows at once, a moving fader doesn't flood the screens, and
+    /// the whole show still goes out at most once per beat.
+    #[tokio::test(start_paused = true)]
+    async fn commands_show_before_the_next_beat() {
+        let (state, _) = serve("prompt").await;
+        let mut events = state.events.subscribe();
+        let mut snapshot = state.snapshot.subscribe();
+        tokio::spawn(broadcaster(state.clone()));
+        snapshot.changed().await.unwrap();
+        assert!(events.recv().await.unwrap().contains("\"show\""));
+        let run = |cmd: Value| assert_eq!(handle(&state, &cmd.to_string())["ok"], true);
+        let select = |f: u32| json!({ "cmd": "select", "fixtures": [f], "mode": "replace" });
+        let now = tokio::time::Instant::now;
+
+        tokio::time::sleep(Duration::from_millis(105)).await;
+        snapshot.borrow_and_update();
+        let tapped = now();
+        run(select(2));
+        snapshot.changed().await.unwrap();
+        assert!(tapped.elapsed() < Duration::from_millis(3));
+        let v: Value = serde_json::from_str(&snapshot.borrow_and_update()).unwrap();
+        assert_eq!(v["state"]["programmer"]["selection"], json!([2]));
+
+        // Commands every 5 ms for a second.
+        let mut sent = 0;
+        for n in 0..200 {
+            run(select(1 + n % 2));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            sent += snapshot.has_changed().unwrap() as u32;
+            snapshot.borrow_and_update();
+        }
+        assert!((25..=35).contains(&sent), "{sent} snapshots in a second");
+
+        // Show changes every 5 ms.
+        for n in 0..200 {
+            run(json!({ "cmd": "set_ui", "key": "test", "value": n }));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let mut shows = 0;
+        while events.try_recv().is_ok() {
+            shows += 1;
+        }
+        assert!((20..=26).contains(&shows), "{shows} shows in a second");
     }
 
     /// A page too busy to take snapshots in: it gets no more of them until
