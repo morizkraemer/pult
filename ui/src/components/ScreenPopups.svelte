@@ -44,11 +44,10 @@
   const exCells = $derived<PopCell[]>(ex ? [{ k: 'Fix', v: ex.fixed ? 'On' : 'Off', on: !!ex.fixed, run: () => engine.fire({ cmd: 'edit', op: 'fix_executor', page: ex.page, slot: ex.slot, on: !ex.fixed } as never) },
     { k: 'Executor', v: 'Clear', red: true, run: () => { engine.fire({ cmd: 'edit', op: 'clear_slot', page: ex.page, slot: ex.slot } as never); ui.selectedExecutor = null; } }] : []);
 
-  // Group editor: where the group is used, and how All fixtures shows.
-  let groupList = $state(false);
+  // Group editor: where the group is used.
   function groupCells(id: number): PopCell[] {
     const refs = references(engine.show!, { group: id });
-    return [{ k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }, { k: 'All fixtures', v: groupList ? 'List' : 'Tiles', run: () => (groupList = !groupList) }];
+    return [{ k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }];
   }
 
   // ---- Window settings
@@ -166,7 +165,7 @@
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'group'}
   {@const go = engine.show?.groups.find((x) => x.id === p.id)}
-  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} cells={go ? groupCells(go.id) : []} onClose={close}><GroupEditor id={p.id} rows={groupList} /></BigPop>
+  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} cells={go ? groupCells(go.id) : []} onClose={close}><GroupEditor id={p.id} /></BigPop>
 {:else if p?.kind === 'matricks-edit'}
   {@const mo = matricks.pool.find((x) => x.id === p.id)}
   <BigPop no="MAtricks {p.id}" name={mo?.name || `MAtricks ${p.id}`} color="#6a5a2c" words="MAtricks {p.id}" look={mo?.appearance ?? null} onClose={close}><div class="mxe">{#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}</div></BigPop>

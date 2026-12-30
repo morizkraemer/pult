@@ -9,7 +9,8 @@
   import type { Cell3 } from '../lib/gridTools';
   import GroupGrid from './GroupGrid.svelte';
 
-  let { id, rows }: { id: number; /** All fixtures as a list instead of tiles (a key in the pop-up's title row). */ rows: boolean } = $props();
+  let { id }: { id: number } = $props();
+  let rows = $state(false); // All fixtures: tiles or a list
   const show = $derived(engine.show);
   const g = $derived(show?.groups.find((x) => x.id === id));
   const nameOf = (f: FixtureId) => show?.fixtures.find((x) => x.id === mainOf(f))?.name ?? '';
@@ -43,7 +44,7 @@
         <GroupGrid title={slim ? undefined : 'In the group'} {cells} name={nameOf} set={putGrid} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
       </section>{/if}
       {#if !slim || part === 'all'}<section>
-        {#if !slim}<h3>All fixtures</h3>{/if}
+        <h3>{slim ? '' : 'All fixtures'}<i></i><button type="button" class:on={!rows} aria-pressed={!rows} onclick={() => (rows = false)}>Tiles</button><button type="button" class:on={rows} aria-pressed={rows} onclick={() => (rows = true)}>List</button></h3>
         <div class="scroll">
           {#each types as { t, list } (t.id)}
             <div class="ty"><span>{t.name}</span><button type="button" onclick={() => all(list)}>All {list.length}</button></div>
@@ -63,7 +64,8 @@
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: 6px; }
   .body.slim { grid-template-columns: 1fr; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; background: #0b0b0b; }
-  h3 { margin: 0; flex: none; height: 40px; display: flex; align-items: center; padding: 0 14px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; font-weight: 700; color: #fff; }
+  h3 { margin: 0; flex: none; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 0 0 14px; background: #1e1e1e; border-top: 3px solid #2b5278; font-size: 15px; font-weight: 700; color: #fff; }
+  h3 i { flex: 1; } h3 button { align-self: stretch; min-width: 92px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 13px; font-weight: 600; } h3 .on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
   .keys { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
   .keys.two { grid-template-columns: 1fr 1fr; }
   .keys button { height: 48px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; border-radius: 0; }
