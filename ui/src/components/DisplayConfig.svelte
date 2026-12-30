@@ -4,6 +4,7 @@
   // A picture of the screen (tap a part to show or hide it) with the settings
   // of each panel inside it. Nothing comes or goes: what doesn't apply is grey.
   import { screens } from '../lib/screen.svelte';
+  import { canScale } from '../lib/pageScale';
   import { encoderBarPx, fitScreen, maxAcross, SCALES, type Bars } from '../lib/layout';
   import { rights } from '../lib/rights.svelte';
   import { engine } from '../lib/engine.svelte';
@@ -59,7 +60,7 @@
 
 {#snippet screen()}<SetCell name="This is" value="Screen {screens.number}" opts={Array.from({ length: 8 }, (_, i) => ({ label: `Screen ${i + 1}`, on: screens.number === i + 1, run: () => screens.setNumber(i + 1) }))} />{/snippet}
 {#snippet kind()}<SetCell name="Screen type" value={TYPES[type].label} opts={TYPES.map((t, i) => ({ label: t.label, on: i === type, run: () => set(t.bars) }))} />{/snippet}
-{#snippet scale()}<SetCell name="Scale" step value="{b.scale ?? 100} %" opts={SCALES.map((n) => ({ label: `${n} %`, on: (b.scale ?? 100) === n, run: () => set({ scale: n === 100 ? undefined : n }) }))} />{/snippet}
+{#snippet scale()}<SetCell name="Scale" step off={!canScale()} dead={!canScale()} hint="Works in the Pult app and on an iPad. In a browser on a computer, zoom with Cmd + and Cmd − (Ctrl on Windows and Linux)." value={canScale() ? `${b.scale ?? 100} %` : 'Pult app'} opts={SCALES.map((n) => ({ label: `${n} %`, on: (b.scale ?? 100) === n, run: () => set({ scale: n === 100 ? undefined : n }) }))} />{/snippet}
 {#snippet popups()}<SetCell name="Pop-ups open on" value={b.popups ? `Screen ${b.popups}` : 'This screen'} opts={[{ label: 'This screen', on: !b.popups, run: () => set({ popups: undefined }) }, ...[1, 2, 3, 4].filter((n) => n !== screens.number).map((n) => ({ label: `Screen ${n}`, on: b.popups === n, run: () => set({ popups: n }) }))]} />{/snippet}
 {#snippet lock()}<SetCell key name="Lock" off={!win} on={st.locked} toggle={() => screens.setLocked(!st.locked)} />{/snippet}
 {#snippet clear()}<SetCell key name="All windows" off={!win} value="Clear" run={() => screens.clearScreen()} />{/snippet}

@@ -45,7 +45,7 @@ views, recalled from view buttons.
   replace all its settings, and a window that is too small for them grows
   where there is room. They are part of the show, and New Show keeps them
   with **Views**.
-- **Lock windows:** Menu > Configure display > **Lock windows** stops stray
+- **Lock windows:** Menu > Configure display > Windows > **Lock** stops stray
   touches moving anything during a show.
 
 Every window adapts to its size. Large windows show everything, medium ones
@@ -242,36 +242,26 @@ unlocked.
 New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.
 
-**Menu > Configure display** (per screen): screen number, screen type, grid size, lock.
-Opening it on one screen opens it on every screen (each with its own settings);
-closing it closes it everywhere.
+**Menu > Configure display** (per screen) shows a picture of the screen. Each
+panel sits at its place with its own settings inside; tap a panel's name to turn
+it on or off. Settings that don't apply right now turn grey. Opening the page on
+one screen opens it on every screen (each with its own settings); closing it
+closes it everywhere.
 
+The row on top is for the whole screen:
+
+- **This is**: the screen number.
 - **Screen type** (like MA3's workspace screens 1-5 and letterbox screens 8-12):
   **Workspace** (windows on a grid plus bars), **Encoder screen** (the encoder
-  bar fills it), **Playback screen** (the playback bar fills it) or **Encoders +
-  playbacks** (both bars share it, e.g. a small screen under the desk). The
-  letterbox types turn header, view bar and command line off (switch them back
-  on under Show) and only list the settings they use.
-- **Grid**: cells are as square as filling the screen allows (a few percent off, as on MA3). **Bigger cells** / **Smaller cells** set
-  how many fit across; the rows follow from the height. **Auto** makes them
-  about 60 px or more, at most 27 across. Views fit themselves to the grid of
-  the screen they are called on; showing or hiding a bar never changes a view.
-- **Show**: Header, View bar, Command line, Grand master, in any mix.
-  Without Header and View bar a small Menu key (the yellow cog) sits in the
-  top right corner. Grand master off hides the Grand Master fader and B.O.
-- **Order** (Both, Auto, Encoders + playbacks): Encoders on top or Playbacks on top.
-- **Encoder bar height**: Standard (200 px) or 3-8 rows of 64 px. On Encoders +
-  playbacks this is the divide; the playback bar takes the rest. The bar's two
-  key rows grow with it (up to 80 px), the encoders get what is left.
-- **Page keys**: where Setup and the page selector sit: a column at the left of
-  the playback bar, a strip over it (**Top**), or **Off** (no room taken; hold
-  any executor for Setup).
-- **Bottom panel** (Workspace): None, Encoder bar, Playback bar, Both or Auto. Auto: the two
-  bars take turns at one height (3-5 rows); the **Encoders** / **Playbacks**
-  keys on the command line switch (both on = both bars), selecting fixtures
-  shows the encoders, an empty selection the playbacks.
-- **Playback bar**: which surface it shows, Auto/Labels/Controls/Display only,
-  height 1-4 rows.
+  bar fills it), **Playback screen** (the playback bar fills it) or **Both
+  bars** (they share it, e.g. a small screen under the desk). The letterbox
+  types turn header, view bar and command line off; tap them to switch them
+  back on.
+- **Scale**: 50 % to 150 % in steps of 10, draws everything on this screen
+  smaller or bigger. Bigger leaves room for fewer cells and shorter windows, as
+  on a smaller monitor. A window's own *Font size* comes on top. It works in the
+  Pult app and on an iPad; in a browser on a computer it is grey, zoom there
+  with Cmd + and Cmd − (Ctrl on Windows and Linux).
 - **Pop-ups**: **This screen** or another screen number. Pop-ups this screen
   opens (with its keys, command line or the controllers it reads) then show on
   that screen: executor and sequence settings, the phaser editor, MAtricks,
@@ -281,6 +271,31 @@ closing it closes it everywhere.
   keyboard, which open next to what you tapped. With nobody on that screen the
   pop-up opens here. Useful for an encoder screen by the desk that should send
   its pop-ups to the big screen.
+
+The panels:
+
+- **Header**, **View bar**, **Command line**: on or off, in any mix. Without
+  Header and View bar a small Menu key (the yellow cog) sits in the top right
+  corner.
+- **Windows**: **Lock** (no moving or resizing), **Clear** (takes all windows
+  off) and the cells. They are as square as filling the screen allows (a few
+  percent off, as on MA3). **Across** sets how many fit across; the rows follow
+  from the height. **Auto** makes them about 60 px or more, at most 27 across.
+  Views fit themselves to the grid of the screen they are called on; showing or
+  hiding a bar never changes a view.
+- **Encoder bar**: **Grand master** (off hides the Grand Master fader and B.O.)
+  and **Height**: Standard (200 px) or 4-8 rows of 64 px. With both bars and no
+  windows this is the divide; the playback bar takes the rest. The bar's two key
+  rows grow with it (up to 80 px), the encoders get what is left.
+- **Playback bar**: **Surface** (which one it shows), **Shows**
+  (Auto/Labels/Controls/Display only), **Page keys** and **Height** (1-4 rows).
+  Page keys is where Setup and the page selector sit: a column at the left of
+  the bar, a strip over it (**Top**), or **Off** (no room taken; hold any
+  executor for Setup).
+- Beside the bars, when both are on: **Order** swaps which one is on top.
+  **Take turns** shows one at a time, at one height (3-5 rows): the **Encoders**
+  / **Playbacks** keys on the command line switch (both on = both bars),
+  selecting fixtures shows the encoders, an empty selection the playbacks.
 
 Menu, ShCuts, Keys and ABC sit in the header; without a header they go back
 under the view bar and onto the command line.

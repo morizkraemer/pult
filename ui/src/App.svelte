@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { applyPageScale } from './lib/pageScale';
   import { engine } from './lib/engine.svelte';
   import { screens, type Menu as MenuPage } from './lib/screen.svelte';
   import { uiMemory } from './lib/uiMemory.svelte';
@@ -105,6 +106,7 @@
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
   const scr = $derived(screens.screen);
+  $effect(() => { applyPageScale(scr.bars.scale ?? 100); });
   const view = $derived(screens.currentView);
   const snap = $derived(engine.snap);
   const sel = $derived(snap?.state.programmer.selection.length ?? 0);

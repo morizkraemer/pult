@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { engine } = require('./engine');
+const { applyScale, readScale } = require('./scale');
 
 app.setName('Pult');
 const mac = process.platform === 'darwin';
@@ -63,7 +64,7 @@ let starting = false;
 
 function openWindow(n, saved = {}, hidden = false) {
   const b = onScreen(saved.bounds);
-  const w = new BrowserWindow({ ...b, show: !hidden, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: title(n) });
+  const w = new BrowserWindow({ ...b, show: !hidden, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: title(n), webPreferences: { preload: path.join(__dirname, 'pult-preload.js') } });
   w.pultFull = !!saved.fullScreen;
   w.pultScreen = n;
   w.pultBounds = b;
@@ -91,8 +92,10 @@ function openWindow(n, saved = {}, hidden = false) {
   // A failed load also "finishes" (with Chromium's error page): not loaded.
   wc.on('did-start-loading', () => { w.pultFailed = false; });
   wc.on('did-fail-load', (_e, code, desc, _url, main) => { if (main && code !== -3) { w.pultFailed = true; offline(w, desc); } });
-  wc.on('did-finish-load', () => { pointer(w); if (!w.pultFailed && !wc.getURL().startsWith('data:')) { w.pultLoaded = true; started(); } });
+  wc.on('did-finish-load', () => { pointer(w); rescale(w); if (!w.pultFailed && !wc.getURL().startsWith('data:')) { w.pultLoaded = true; started(); } });
   const keep = () => { if (!w.isFullScreen() && !w.isMinimized()) w.pultBounds = w.getBounds(); save(); touch.rects(); };
+  w.on('resize', () => rescale(w));
+  w.on('moved', () => rescale(w));  // another display can have another density
   w.on('moved', keep);
   w.on('resized', keep);
   for (const e of ['enter-full-screen', 'leave-full-screen']) w.on(e, keep);
@@ -114,6 +117,15 @@ function openWindow(n, saved = {}, hidden = false) {
   menu();
   return w;
 }
+
+/** Draws the window at its screen's Scale; the page says which (pult-preload.js). */
+const rescale = (w) => applyScale(w, w.isDestroyed() ? 1 : screen.getDisplayMatching(w.getBounds()).scaleFactor);
+ipcMain.on('pult:scale', (e, n) => {
+  const w = pultWindows().find((w) => w.webContents === e.sender), s = readScale(n);
+  if (!w || s === null || new URL(e.senderFrame?.url ?? 'about:blank').origin !== origin) return;
+  w.pultScale = s;
+  rescale(w);
+});
 
 /** The lowest screen number no window shows. */
 function freeScreen() {
