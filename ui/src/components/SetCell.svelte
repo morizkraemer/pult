@@ -33,7 +33,7 @@
 {#if at && opts}<PickDropdown {at} spec={{ title: name, numbers: false, choices: opts.map((o, n) => ({ words: String(n), no: '', name: o.label, on: o.on })), onpick: (w) => w != null && opts[Number(w)].run() }} onclose={() => (at = null)} />{/if}
 
 <style>
-  .st { position: relative; min-width: 0; min-height: 64px; height: 100%; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 12.5px; text-align: left; }
+  .st { position: relative; min-width: 0; min-height: 56px;  height: 100%; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 12.5px; text-align: left; }
   .nm { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v { max-width: 100%; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ch { position: absolute; right: 12px; bottom: 50%; transform: translateY(50%); color: var(--dim); font-size: 14px; }
