@@ -11,8 +11,8 @@
   import { scrollbar } from '../lib/scrollbar';
   import type { Show } from '../lib/types';
 
-  // Prototype: ?out=a routes by universe, ?out=b routes by the box they go to.
-  const by = new URLSearchParams(location.search).get('out') === 'b' ? 'box' : 'universe';
+  // Prototype: ?out=a routes by universe, ?out=b routes by the node they go to.
+  const by = new URLSearchParams(location.search).get('out') === 'b' ? 'node' : 'universe';
 
   type Output = Show['output'];
   type Kind = 'artnet' | 'sacn';
@@ -35,7 +35,7 @@
     ...(out.sacn ?? []).map((r, i) => ({ kind: 'sacn' as const, i, on: lit(r), universe: r.universe, to: r.destination ?? 'Multicast', what: `sACN ${r.sacn_universe}` })),
   ].sort((a, b) => a.universe - b.universe));
   const live = (r: Route) => r.on && kindOn(r.kind);
-  const boxes = $derived([...new Set(routes.map((r) => r.to))]);
+  const nodes = $derived([...new Set(routes.map((r) => r.to))]);
   /** Universes with fixtures that no route sends. */
   const lost = $derived([...new Set((engine.show?.fixtures ?? []).flatMap((f) => (f.patch ? [f.patch.universe] : [])))]
     .filter((u) => !routes.some((r) => r.universe === u && live(r))).sort((a, b) => a - b));
@@ -114,7 +114,7 @@
         {@render num('Pult universe', 'universe', 1, 9999)}
         {#if draft.kind === 'artnet'}{@render num('Net', 'net', 0, 127)}{@render num('Subnet', 'sub', 0, 15)}{@render num('Universe', 'uni', 0, 15)}
         {:else}{@render num('sACN universe', 'sacn', 1, 63999)}{@render num('Priority', 'priority', 0, 200)}<span class="f"></span>{/if}
-        <label class="f full"><span class="n" class:err={halfIp}>{halfIp ? 'Not a whole IP address' : draft.kind === 'artnet' ? 'IP address of the box, or a broadcast address' : 'IP address of the box, empty = multicast'}</span><input bind:value={draft.to} placeholder={draft.kind === 'artnet' ? '192.168.1.50' : 'Multicast'} autocomplete="off" spellcheck="false" /></label>
+        <label class="f full"><span class="n" class:err={halfIp}>{halfIp ? 'Not a whole IP address' : draft.kind === 'artnet' ? 'IP address of the node, or a broadcast address' : 'IP address of the node, empty = multicast'}</span><input bind:value={draft.to} placeholder={draft.kind === 'artnet' ? '192.168.1.50' : 'Multicast'} autocomplete="off" spellcheck="false" /></label>
       </div>
       <div class="keys"><button type="button" class="k yes" disabled={halfIp || (draft.kind === 'artnet' && !draft.to.trim())} onclick={save}><Icon n="save" /><span>Save</span></button><button type="button" class="k" disabled={!was} onclick={remove}><Icon n="trash" /><span>Remove</span></button></div>
       {#if error}<div class="err">{error}</div>{/if}
@@ -133,7 +133,7 @@
         <label class="f half"><span class="n">Name in sACN tools</span><input value={out.sacn_source_name ?? ''} placeholder="Pult" maxlength="63" autocomplete="off" spellcheck="false" onchange={(e) => { const t = e.currentTarget.value.trim(); change((o) => { if (t) o.sacn_source_name = t; else delete o.sacn_source_name; }); }} /></label>
       </div>
       <div class="list" use:scrollbar>
-        {#if by === 'box'}{#each boxes as b (b)}<h4>{b}</h4>{#each routes.filter((r) => r.to === b) as r (r.kind + r.i)}{@render row(r, true)}{/each}{/each}
+        {#if by === 'node'}{#each nodes as n (n)}<h4>{n}</h4>{#each routes.filter((r) => r.to === n) as r (r.kind + r.i)}{@render row(r, true)}{/each}{/each}
         {:else}{#each routes as r (r.kind + r.i)}{@render row(r, false)}{/each}{/if}
       </div>
       <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a route</span></button></div>
