@@ -148,9 +148,9 @@
   .cells { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 8px; margin-bottom: 8px; }
   .half { grid-column: span 2; height: 100%; } .full { grid-column: 1 / -1; }
   /* A field that looks like a SetCell. */
-  .f { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 14px; background: #232323; font-size: 12.5px; color: #b8b8b8; }
+  .f { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 14px; background: #232323; font-size: 12.5px; color: #b8b8b8; }
   .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .f input { width: 100%; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
+  .f input { width: 100%; height: 21.6px; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
   .f input::-webkit-inner-spin-button { appearance: none; } .f input::placeholder { color: #6f6f6f; } .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
   h4 { margin: 0; padding: 14px 16px 8px; font-size: 15px; font-weight: 600; color: #ddd; background: #0d0d0d; } h4:first-child { padding-top: 6px; }
   .rt { display: flex; border-bottom: 1px solid #232323; }
