@@ -121,7 +121,7 @@ function gridLine(text: string): Parsed['grid'] | null {
 }
 
 // Words the operator may type, with MA3's usual short forms.
-const WORDS: Record<string, { obj?: ObjectKind; verb?: Verb; word?: string }> = {};
+export const WORDS: Record<string, { obj?: ObjectKind; verb?: Verb; word?: string }> = {};
 const add = (names: string[], v: { obj?: ObjectKind; verb?: Verb; word?: string }) =>
   names.forEach((n) => (WORDS[n] = v));
 // MA3: Fix is its own keyword (latch executors on every page); Fixture is Fi / F.

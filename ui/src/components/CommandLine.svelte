@@ -6,6 +6,7 @@
   import { focus } from '../lib/focus.svelte';
   import { shortcuts, keyText, doesText } from '../lib/shortcuts.svelte';
   import { screens } from '../lib/screen.svelte';
+  import Complete from './Complete.svelte';
   import CmdKey from './CmdKey.svelte';
   import { cmdKeys } from '../lib/cmdKeys.svelte';
   import ShortcutKeys from './ShortcutKeys.svelte';
@@ -65,6 +66,7 @@
   <label for="cmdline" class="m dim">Pult&gt;</label>
   <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
     placeholder={shortcuts.on ? `Shortcuts: ${hint} · numbers, Enter, Backspace type · Shift+letter types` : 'Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …'} />
+  <Complete el={input} bind:value={ui.line} />
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
   {#if focus.cur}
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->

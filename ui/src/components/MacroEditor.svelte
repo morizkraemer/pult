@@ -4,12 +4,14 @@
   import { waitSeconds, type MacroLine } from '../lib/macros';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
+  import Complete from './Complete.svelte';
   import Icon from './Icon.svelte';
 
   let { id }: { id: number } = $props();
   const stored = $derived(ui.macros.find((m) => m.id === id));
   let lines = $state<MacroLine[]>([]);
   let loaded = $state(-1);
+  let fields = $state<HTMLInputElement[]>([]);
   let msg = $state<{ text: string; error: boolean } | null>(null);
   let confirmDelete = $state(false);
   $effect(() => {
@@ -64,7 +66,8 @@
     {#each lines as l, i}
       <div class="ln">
         <span class="m dim n">{i + 1}</span>
-        <input class="m" type="text" bind:value={l.cmd} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        <input class="m" type="text" autocomplete="off" spellcheck="false" bind:this={fields[i]} bind:value={l.cmd} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        <Complete el={fields[i]} bind:value={l.cmd} macro />
         {#if waitSeconds(l.cmd) === null}
           <button type="button" class="btn sm ex" class:on={l.execute} aria-pressed={l.execute} aria-label="Execute line {i + 1}"
             title={l.execute ? 'Runs right away' : 'Only typed on the command line: finish it or press Please'} onclick={() => (l.execute = !l.execute)}>Execute</button>
