@@ -8,6 +8,7 @@
   import { FEATURE_GROUPS, SHORT } from '../lib/attributes';
   import { fixedLevels } from '../lib/presetSteps';
   import type { AttributeValues, Preset } from '../lib/types';
+  import { scrollbar } from '../lib/scrollbar';
   import PickDropdown from './PickDropdown.svelte';
 
   let { p, put }: { p: Preset; put: (f: Partial<Preset>) => void } = $props();
@@ -34,7 +35,7 @@
   let add = $state<DOMRect | null>(null);
 </script>
 
-<div class="pv">
+<div class="pv" use:scrollbar>
   <table>
     <thead><tr><th class="f">Values for</th>{#each attrs as a (a)}<th>{SHORT[a] ?? a}</th>{/each}<th class="ad">{#if free.length}<button type="button" onclick={(e) => (add = e.currentTarget.getBoundingClientRect())}>+ Attribute</button>{/if}</th></tr></thead>
     <tbody>
@@ -49,13 +50,14 @@
 {#if add}<PickDropdown at={add} onclose={() => (add = null)} spec={{ title: 'Add attribute', numbers: false, choices: free.map((a) => ({ words: a, no: '', name: a, on: false })), onpick: (a) => a && write(rows[0], a, 0.5) }} />{/if}
 
 <style>
-  .pv { flex: 1; min-height: 0; overflow: auto; background: #101010; }
+  .pv { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: #101010; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
   th { position: sticky; top: 0; z-index: 1; height: 38px; background: #1a1a1a; color: #b8b8b8; font-size: 12px; font-weight: 600; text-align: right; padding: 0 12px; }
-  .f { text-align: left; padding: 0 14px; white-space: nowrap; }
+  /* Many attributes (All presets): the values scroll sideways, the names stay. */
+  .f { position: sticky; left: 0; z-index: 1; text-align: left; padding: 0 14px; white-space: nowrap; box-shadow: 1px 0 0 #000; } th.f { z-index: 2; }
   td { height: 44px; background: #232323; border-bottom: 1px solid #101010; }
   td b { display: inline-block; min-width: 36px; }
-  .v { padding: 0; width: 96px; border-left: 1px solid #101010; }
+  .v { padding: 0; width: 96px; min-width: 76px; border-left: 1px solid #101010; }
   .v button { position: relative; width: 100%; height: 43px; border: 0; background: #2b2b2b; color: var(--sel); font: 600 15px var(--mono); text-align: right; padding: 0 12px; }
   .v i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--sel); opacity: .7; }
   .ad { padding: 0; width: 110px; } .ad button { width: 100%; height: 38px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 12px; }
