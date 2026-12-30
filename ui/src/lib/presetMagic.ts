@@ -7,9 +7,13 @@ import { places, row } from './matricks';
 import { fixedLevels } from './presetSteps';
 import { presetPicture, type Picture } from './presetPicture';
 import { rgbOf } from './color';
-import type { AttributeValues, Matricks, Preset, Show } from './types';
+import { groupOf } from './attributes';
+import type { AttributeValues, Matricks, Preset, PresetKind, Show } from './types';
 
-export type Point = { preset: number } | { values: AttributeValues };
+export type Src = { preset: number } | { values: AttributeValues };
+/** All pool: a point picks its preset per feature group; a group it leaves out runs through. */
+export type Parts = Partial<Record<PresetKind, Src>>;
+export type Point = Src | { parts: Parts };
 export interface Magic { on: boolean; points: Point[] }
 
 const map = (show: Show | null | undefined) => ((show?.ui as Record<string, unknown> | undefined)?.presetMagic ?? {}) as Record<string, Magic>;
@@ -24,10 +28,19 @@ export function oneSet(p: Preset): AttributeValues {
   return Object.assign({}, Object.values(f.fixtures)[0], Object.values(f.types)[0], f.shared);
 }
 export const pointValues = (show: Show, q: Point): AttributeValues => {
+  if ('parts' in q) return Object.assign({}, ...Object.values(q.parts).map((s) => pointValues(show, s)));
   if ('values' in q) return q.values;
   const p = show.presets.find((x) => x.id === q.preset);
   return p ? oneSet(p) : {};
 };
+
+/** A point split by feature group (own values and All presets become own values). */
+export function partsOf(show: Show, q: Point): Parts {
+  if ('parts' in q) return q.parts;
+  const out: Record<string, { values: AttributeValues }> = {};
+  for (const [a, v] of Object.entries(pointValues(show, q))) (out[groupOf(a).kind] ??= { values: {} }).values[a] = v;
+  return out as Parts;
+}
 
 /** Values at place `t` (0 = first point, 1 = last). An attribute some points
  *  leave out runs between the points that have it. */
