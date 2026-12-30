@@ -113,19 +113,21 @@ with. Start your own with **New Show** (below).
 **Menu > Output configuration** sets where DMX goes:
 
 - The top shows whether Pult is sending, frame rate, packets and errors, and
-  warns when a patched universe has no route. **Turn off** stops all DMX (see
+  warns when a patched universe goes to no node. **Turn off** stops all DMX (see
   [Turn the output off](#turn-the-output-off)).
 - **Send from**: which network card to use (leave it on Automatic unless the
   machine has several). **Art-Net** and **sACN** switch a whole protocol.
 - **Visible to Art-Net tools** answers ArtPoll; off by default. Leave it off
   when Capture or another Art-Net program runs on the same computer; it then
   receives on 6454 and Pult sends to `127.0.0.1`.
-- The list holds one **route** per line, sorted by universe: a Pult universe
-  and the node it goes to. **On/Off** in front switches it at once. Tap the
-  line to edit it, or **Add a route**: Art-Net (node IP, net, subnet and
-  universe) or sACN (sACN universe, priority 0-200, node IP or empty for
-  multicast). It is sent with **Save**; **Remove** deletes it. **Oops** undoes
-  every change here except Turn off.
+- The list holds the **nodes**: the devices that turn Art-Net or sACN into DMX.
+  **On/Off** in front switches a node at once.
+- **Add a node** asks for its protocol and IP address (Art-Net also takes a
+  broadcast address; sACN left empty is multicast). Then **Add a universe** for
+  each Pult universe it should get, and set where it goes in the node: net,
+  subnet and universe, or the sACN universe and priority (0-200). **Save**
+  sends it. Tap a node in the list to change it or **Remove** it.
+- **Oops** undoes every change here except Turn off.
 
 Tip: many Art-Net nodes call their first output "Universe 1" but listen on port
 address 0. If a node shows nothing, try port address 0.

@@ -1,6 +1,8 @@
 <script lang="ts">
-  // MA3 Menu > DMX Protocols: what Pult sends, from which network card, and one route per
-  // universe. A switch acts at once; a route is edited in its own step and sent with Save.
+  // MA3 Menu > DMX Protocols: what Pult sends, from which network card, and to which
+  // nodes. A switch acts at once; a node opens its own step, which says what universe goes
+  // where in it and is sent with Save. The show stores one route per universe and node
+  // address; here the routes to one address with one protocol are a node.
   // Every change is one set_output edit, so Oops undoes it. The big switch belongs to this
   // pultd, not to the show.
   import '../center.css';
@@ -13,9 +15,11 @@
 
   type Output = Show['output'];
   type Kind = 'artnet' | 'sacn';
-  type Route = { kind: Kind; i: number; on: boolean; universe: number; to: string; what: string };
-  /** A route while it is edited: both protocols' fields, so switching keeps what was typed. */
-  type Draft = { kind: Kind; universe: number; to: string; net: number; sub: number; uni: number; sacn: number; priority: number };
+  /** The routes `at` (places in the show's list) that go to one address, all on or all off. */
+  type Node = { kind: Kind; to: string; on: boolean; at: number[]; universes: number[] };
+  /** One universe of a node while it is edited: both protocols' fields, so switching keeps what was typed. */
+  type Line = { universe: number; net: number; sub: number; uni: number; sacn: number; priority: number };
+  type Draft = { kind: Kind; to: string; lines: Line[] };
   type Iface = { name: string; ip: string; loopback: boolean };
 
   const out = $derived(engine.show?.output ?? { artnet: [], sacn: [] });
@@ -27,18 +31,26 @@
   const lit = (x: { enabled?: boolean }) => x.enabled !== false;
   const kindOn = (k: Kind) => out[`${k}_enabled`] !== false;
   const NAME: Record<Kind, string> = { artnet: 'Art-Net', sacn: 'sACN' };
-  const routes = $derived<Route[]>([
-    ...out.artnet.map((r, i) => ({ kind: 'artnet' as const, i, on: lit(r), universe: r.universe, to: r.destination, what: `Art-Net ${r.port_address >> 8}.${(r.port_address >> 4) & 15}.${r.port_address & 15}` })),
-    ...(out.sacn ?? []).map((r, i) => ({ kind: 'sacn' as const, i, on: lit(r), universe: r.universe, to: r.destination ?? 'Multicast', what: `sACN ${r.sacn_universe}` })),
-  ].sort((a, b) => a.universe - b.universe));
-  const live = (r: Route) => r.on && kindOn(r.kind);
-  /** Universes with fixtures that no route sends. */
+  const nodes = $derived.by(() => {
+    const all = new Map<string, Node>();
+    for (const kind of ['artnet', 'sacn'] as const) (out[kind] ?? []).forEach((r, i) => {
+      const to = r.destination ?? 'Multicast', on = lit(r), key = `${kind} ${on} ${to}`;
+      const n = all.get(key) ?? { kind, to, on, at: [], universes: [] };
+      n.at.push(i);
+      n.universes.push(r.universe);
+      all.set(key, n);
+    });
+    return [...all.values()].sort((a, b) => Math.min(...a.universes) - Math.min(...b.universes));
+  });
+  const live = (n: Node) => n.on && kindOn(n.kind);
+  const list = (n: Node) => { const u = [...new Set(n.universes)].sort((a, b) => a - b); return `Universe${u.length > 1 ? 's' : ''} ${u.join(', ')}`; };
+  /** Universes with fixtures that go to no node. */
   const lost = $derived([...new Set((engine.show?.fixtures ?? []).flatMap((f) => (f.patch ? [f.patch.universe] : [])))]
-    .filter((u) => !routes.some((r) => r.universe === u && live(r))).sort((a, b) => a - b));
+    .filter((u) => !nodes.some((n) => n.universes.includes(u) && live(n))).sort((a, b) => a - b));
   const trouble = $derived([
     stats?.interface_error, stats?.artpoll_error && `ArtPoll: ${stats.artpoll_error}`,
     ov?.artnet_dest && `Started with all Art-Net going to ${ov.artnet_dest}`, ov?.interface && `Started to send from ${ov.interface}`, ov?.no_sacn && 'Started without sACN',
-    lost.length && `No route for patched universe ${lost.join(", ")}`,
+    lost.length && `Patched, but goes to no node: universe ${lost.join(', ')}`,
   ].filter(Boolean) as string[]);
 
   async function change(f: (o: Output) => void) {
@@ -48,7 +60,7 @@
     try { await engine.send({ cmd: 'edit', op: 'set_output', output: o }); error = ''; return true; }
     catch (e) { error = (e as Error).message; return false; }
   }
-  const flip = (r: Route) => change((o) => { const x = o[r.kind]![r.i]; if (lit(x)) x.enabled = false; else delete x.enabled; });
+  const flip = (n: Node) => change((o) => n.at.forEach((i) => { const x = o[n.kind]![i]; if (n.on) x.enabled = false; else delete x.enabled; }));
 
   let ifaces = $state<Iface[]>([]);
   $effect(() => { if (engine.connected) engine.send({ cmd: 'list_interfaces' }).then((x) => (ifaces = x)).catch(() => (ifaces = [])); });
@@ -58,66 +70,74 @@
     ...ifaces.map((f) => ({ label: `${f.ip}  ${f.name}`, on: out.interface === f.ip, run: () => change((o) => { o.interface = f.ip; }) })),
   ]);
 
-  // ---- The step for one route
+  // ---- The step for one node
   let draft = $state<Draft | null>(null);
-  let was = $state<Route | null>(null);
-  function edit(r: Route | null) {
-    was = r;
+  let was = $state<Node | null>(null);
+  const line = (universe: number, pa: number, sacn: number, priority = 100): Line => ({ universe, net: pa >> 8, sub: (pa >> 4) & 15, uni: pa & 15, sacn, priority });
+  function edit(n: Node | null) {
+    was = n;
     error = '';
-    const a = r?.kind === 'artnet' ? out.artnet[r.i] : null, s = r?.kind === 'sacn' ? out.sacn![r.i] : null;
-    const universe = r?.universe ?? lost[0] ?? Math.max(0, ...routes.map((x) => x.universe)) + 1;
-    const pa = a?.port_address ?? universe - 1;
-    draft = { kind: r?.kind ?? 'artnet', universe, to: a?.destination ?? s?.destination ?? '', net: pa >> 8, sub: (pa >> 4) & 15, uni: pa & 15, sacn: s?.sacn_universe ?? universe, priority: s?.priority ?? 100 };
+    draft = { kind: n?.kind ?? 'artnet', to: n && n.to !== 'Multicast' ? n.to : '', lines: !n ? [line(lost[0] ?? 1, 0, lost[0] ?? 1)]
+      : n.kind === 'artnet' ? n.at.map((i) => line(out.artnet[i].universe, out.artnet[i].port_address, out.artnet[i].universe))
+      : n.at.map((i) => { const r = out.sacn![i]; return line(r.universe, (r.sacn_universe - 1) & 0x7fff, r.sacn_universe, r.priority); }) };
+  }
+  /** The next universe goes to the node's next one. */
+  function add() {
+    const l = draft!.lines.at(-1);
+    draft!.lines.push(l ? line(l.universe + 1, (((l.net << 8) | (l.sub << 4) | l.uni) + 1) & 0x7fff, l.sacn + 1, l.priority) : line(lost[0] ?? 1, 0, lost[0] ?? 1));
   }
   /** Host names are fine, but an address of digits must be a whole one. */
   const halfIp = $derived.by(() => {
     const t = draft?.to.trim() ?? '', m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)(:\d+)?$/.exec(t);
     return /^[\d.:]+$/.test(t) && !(m && m.slice(1, 5).every((x) => +x < 256));
   });
+  /** Takes the node's routes out and puts `routes` in the place of the first. */
+  function put(o: Output, kind: Kind, routes: unknown[]) {
+    const at = was?.kind === kind ? was.at[0] : o[kind]!.length;
+    if (was) (o[was.kind] as unknown[]) = (o[was.kind] as unknown[]).filter((_, i) => !was!.at.includes(i));
+    (o[kind] as unknown[]).splice(at, 0, ...routes);
+  }
   async function save() {
     const d = draft;
     if (!d) return;
     const to = d.to.trim(), off = was && !was.on ? { enabled: false } : {};
-    const ok = await change((o) => {
-      const r = d.kind === 'artnet'
-        ? { universe: d.universe, port_address: (d.net << 8) | (d.sub << 4) | d.uni, destination: to, ...off }
-        : { universe: d.universe, sacn_universe: d.sacn, priority: d.priority, ...(to ? { destination: to } : {}), ...off };
-      const list = o[d.kind] as unknown[];
-      if (was?.kind === d.kind) list[was.i] = r;
-      else { if (was) o[was.kind]!.splice(was.i, 1); list.push(r); }
-    });
-    if (ok) draft = null;
+    if (await change((o) => put(o, d.kind, d.lines.map((l) => d.kind === 'artnet'
+      ? { universe: l.universe, port_address: (l.net << 8) | (l.sub << 4) | l.uni, destination: to, ...off }
+      : { universe: l.universe, sacn_universe: l.sacn, priority: l.priority, ...(to ? { destination: to } : {}), ...off })))) draft = null;
   }
-  const remove = async () => { if (was && await change((o) => { o[was!.kind]!.splice(was!.i, 1); })) draft = null; };
+  const remove = async () => { if (was && await change((o) => put(o, was!.kind, []))) draft = null; };
 </script>
 
-{#snippet row(r: Route)}
-  <div class="rt" class:off={!live(r)}>
-    <button type="button" class="on" class:lit={r.on} aria-pressed={r.on} aria-label="Universe {r.universe} to {r.to}" onclick={() => flip(r)}>{r.on ? 'On' : 'Off'}</button>
-    <button type="button" class="r" onclick={() => edit(r)}><b>Universe {r.universe}</b><span class="w">{r.what}</span><span class="to">{r.to}</span><Icon n="right" /></button>
-  </div>
-{/snippet}
-{#snippet num(name: string, k: 'universe' | 'net' | 'sub' | 'uni' | 'sacn' | 'priority', min: number, max: number)}
-  <label class="f"><span class="n">{name}</span><input type="number" {min} {max} bind:value={draft![k]} /></label>
+{#snippet num(l: Line, k: keyof Line, name: string, min: number, max: number)}
+  <input type="number" {min} {max} bind:value={l[k]} aria-label={name} />
 {/snippet}
 
 <div class="cp">
   <div class="mid">
     {#if draft}
-      <header><button type="button" class="k back" onclick={() => (draft = null)}><Icon n="left" /><span>Back</span></button><h3>{was ? `Universe ${was.universe} to ${was.to}` : 'Add a route'}</h3></header>
+      <header><button type="button" class="k back" onclick={() => (draft = null)}><Icon n="left" /><span>Back</span></button><h3>{was ? `Node ${was.to}` : 'Add a node'}</h3></header>
       <div class="cells">
         {#each ['artnet', 'sacn'] as const as k (k)}<button type="button" class="k half" class:pick={draft.kind === k} aria-pressed={draft.kind === k} onclick={() => (draft!.kind = k)}><span>{NAME[k]}</span></button>{/each}
-        {@render num('Pult universe', 'universe', 1, 9999)}
-        {#if draft.kind === 'artnet'}{@render num('Net', 'net', 0, 127)}{@render num('Subnet', 'sub', 0, 15)}{@render num('Universe', 'uni', 0, 15)}
-        {:else}{@render num('sACN universe', 'sacn', 1, 63999)}{@render num('Priority', 'priority', 0, 200)}<span class="f"></span>{/if}
         <label class="f full"><span class="n" class:err={halfIp}>{halfIp ? 'Not a whole IP address' : draft.kind === 'artnet' ? 'IP address of the node, or a broadcast address' : 'IP address of the node, empty = multicast'}</span><input bind:value={draft.to} placeholder={draft.kind === 'artnet' ? '192.168.1.50' : 'Multicast'} autocomplete="off" spellcheck="false" /></label>
       </div>
-      <div class="keys"><button type="button" class="k yes" disabled={halfIp || (draft.kind === 'artnet' && !draft.to.trim())} onclick={save}><Icon n="save" /><span>Save</span></button><button type="button" class="k" disabled={!was} onclick={remove}><Icon n="trash" /><span>Remove</span></button></div>
+      <div class="list uni" class:sacn={draft.kind === 'sacn'} use:scrollbar>
+        <div class="l hd"><span>Pult universe</span><span></span>{#if draft.kind === 'artnet'}<span>Net</span><span>Subnet</span><span>Universe</span>{:else}<span>sACN universe</span><span>Priority</span>{/if}<span></span></div>
+        {#each draft.lines as l, i (l)}
+          <div class="l">
+            {@render num(l, 'universe', 'Pult universe', 1, 9999)}<span class="to"><Icon n="right" /></span>
+            {#if draft.kind === 'artnet'}{@render num(l, 'net', 'Net', 0, 127)}{@render num(l, 'sub', 'Subnet', 0, 15)}{@render num(l, 'uni', 'Universe', 0, 15)}
+            {:else}{@render num(l, 'sacn', 'sACN universe', 1, 63999)}{@render num(l, 'priority', 'Priority', 0, 200)}{/if}
+            <button type="button" aria-label="Take universe {l.universe} out" onclick={() => draft!.lines.splice(i, 1)}><Icon n="close" /></button>
+          </div>
+        {/each}
+      </div>
+      <div class="keys"><button type="button" class="k" onclick={add}><Icon n="plus" /><span>Add a universe</span></button></div>
+      <div class="keys end"><button type="button" class="k yes" disabled={halfIp || !draft.lines.length || (draft.kind === 'artnet' && !draft.to.trim())} onclick={save}><Icon n="save" /><span>Save</span></button><button type="button" class="k" disabled={!was} onclick={remove}><Icon n="trash" /><span>Remove node</span></button></div>
       {#if error}<div class="err">{error}</div>{/if}
     {:else}
       <section class="now top">
         <div><div class="nm">{!stats ? 'No engine' : outputSwitch.on ? 'Sending' : 'Output is off'}</div>
-          <div class="state">{#if error}<span class="err">{error}</span>{:else if trouble.length}{#each trouble as t (t)}<div class="warn">{t}</div>{/each}{:else}<i class="fine">Every universe has a route</i>{/if}</div></div>
+          <div class="state">{#if error}<span class="err">{error}</span>{:else if trouble.length}{#each trouble as t (t)}<div class="warn">{t}</div>{/each}{:else}<i class="fine">Every universe goes to a node</i>{/if}</div></div>
         {#if outputSwitch.on}<button type="button" class="k stop" onclick={() => outputSwitch.turnOff()}><Icon n="power" /><span>Turn off</span></button>
         {:else}<button type="button" class="k go" onclick={() => outputSwitch.ask()}><Icon n="power" /><span>Turn on</span></button>{/if}
         <div class="has">{#each [[stats?.fps.toFixed(1), 'Hz'], [stats?.max_late_ms.toFixed(1), 'ms late'], [stats?.packets_sent, 'packets'], [stats?.send_errors, 'errors']] as [v, n] (n)}<span class:bad={n === 'errors' && !!v}><b>{v ?? '–'}</b> {n}</span>{/each}</div>
@@ -129,9 +149,14 @@
         <label class="f half"><span class="n">Name in sACN tools</span><input value={out.sacn_source_name ?? ''} placeholder="Pult" maxlength="63" autocomplete="off" spellcheck="false" onchange={(e) => { const t = e.currentTarget.value.trim(); change((o) => { if (t) o.sacn_source_name = t; else delete o.sacn_source_name; }); }} /></label>
       </div>
       <div class="list" use:scrollbar>
-        {#each routes as r (r.kind + r.i)}{@render row(r)}{/each}
+        {#each nodes as n (`${n.kind} ${n.at[0]}`)}
+          <div class="rt" class:off={!live(n)}>
+            <button type="button" class="on" class:lit={n.on} aria-pressed={n.on} aria-label="{NAME[n.kind]} to {n.to}" onclick={() => flip(n)}>{n.on ? 'On' : 'Off'}</button>
+            <button type="button" class="r" onclick={() => edit(n)}><b>{n.to}</b><span>{NAME[n.kind]}</span><span class="us">{list(n)}</span><Icon n="right" /></button>
+          </div>
+        {/each}
       </div>
-      <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a route</span></button></div>
+      <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a node</span></button></div>
     {/if}
   </div>
 </div>
@@ -149,7 +174,11 @@
   .f input::-webkit-inner-spin-button { appearance: none; } .f input::placeholder { color: #6f6f6f; } .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
-  .r { flex: 1; min-width: 0; height: 52px; display: grid; grid-template-columns: 120px 110px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
-  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .to { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r { flex: 1; min-width: 0; height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }
+  .r b { font-size: 16px; font-weight: 600; color: #eee; white-space: nowrap; } .r b { overflow: hidden; text-overflow: ellipsis; } .us { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .off .r, .off .r b { color: #7a7a7a; } .off .lit { background: #1e1e1e; color: #6b8f70; }
+  .uni { flex-shrink: 1; } .l { display: grid; grid-template-columns: 1.2fr 24px 1fr 1fr 1fr 52px; align-items: center; gap: 8px; height: 52px; padding-left: 16px; border-bottom: 1px solid #232323; color: #a8a8a8; }
+  .sacn .l { grid-template-columns: 1.2fr 24px 1.54fr 1.54fr 52px; } .hd { height: 34px; font-size: 12.5px; background: #1b1b1b; }
+  .l input { min-width: 0; height: 40px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 2px; background: none; outline: none; font: inherit; font-size: 18px; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; } .l input:hover, .l input:focus { background: #262626; }
+  .l input::-webkit-inner-spin-button { appearance: none; } .l button { height: 100%; border: 0; background: none; color: #a8a8a8; font-size: 15px; } .end { margin-top: 16px; }
 </style>
