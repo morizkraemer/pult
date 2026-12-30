@@ -135,17 +135,19 @@ the engine dot for Network.
   Versions are never overwritten.
 - **Oops** undoes the last show change (also the **Oops** key and `Oops`).
   Views, layouts and window settings are left as they are.
-- **New Show** opens the New Show pop-up: a name, and what to keep. As on MA3,
+- **New show** opens the New Show pop-up: a name, and what to keep. As on MA3,
   show data (patch, groups, presets, cues) is cleared by default; you can keep
   the patch, views, local settings, controller mappings and DMX protocol
   settings.
-- **Shows** lists saved shows (**Load latest**, tap twice).
-- **Versions** lists every saved version of this show (**Load**, tap twice).
-  Loading resets playback and the programmer.
-- **Download** saves the show (or a version from the lists) as a file on the
-  device the browser runs on; **Upload** sends a show file to Pult as a new
-  version without loading it (load it from Shows). MA3's Save/Load to USB.
-- **Import** (on another show in Shows) and **Import from file** open
+- The list holds the saved shows with the time of their last save. Tap one to
+  select it, then **Load** loads its latest version. The arrow in front of a
+  show opens its older versions; they load the same way. Loading resets
+  playback and the programmer. With unsaved changes Load turns into **Load
+  without saving**: tap it again to go on.
+- **Download** saves the selected show or version as a file on the device the
+  browser runs on (the loaded show with its unsaved changes); **Upload** sends a
+  show file to Pult as a new version without loading it. MA3's Save/Load to USB.
+- **Import parts** (of the selected show) and **Parts from file** open
   **Partial show read** (MA3 Show Creator > Partial Show Read): tap groups,
   presets, sequences, MAtricks, shapes or appearances of the other show to
   pick them. What a pick uses comes along (purple); tap one to leave it

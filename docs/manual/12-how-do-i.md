@@ -160,7 +160,7 @@ then the next bump plays the last colour again.
 
 ### …take presets or a sequence from another show?
 
-**Menu > Backup**, **Import** on that show in Shows (or **Import from file**).
+**Menu > Backup**, tap that show, then **Import parts** (or **Parts from file**).
 Tap what you want, check where it lands on the right, then **Read**. See
 Partial show read in chapter 1.
 
@@ -242,7 +242,7 @@ type `Go+ Executor 1.101`, **Run at once**, **Save**. → [Your own shortcuts](0
 
 ### …start a new show but keep my patch?
 
-Menu > Backup > **New Show**, set **Patch** to Keep (Views, screen rights,
+Menu > Backup > **New show**, set **Patch** to Keep (Views, screen rights,
 controllers and DMX protocols are kept by default), give it a name. → [Shows](01-getting-started.md#shows-saving-and-autosave)
 
 ### …make cheap dimmers fade smoothly or stay dark at the bottom?
@@ -264,7 +264,7 @@ then drag them where they hang. → [3D](02-views-and-windows.md#3d)
 
 ### …go back to an older version?
 
-Menu > Backup > Versions > **Load** (tap twice).
+Menu > Backup, tap the arrow in front of the show, tap the version, then **Load**.
 
 ### …play the F1's pads on my button executors?
 
