@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Group editor (Edit Group n), branch only. Left: the group's fixtures in
-  // their order, which fans and phasers follow. Right: every fixture; a tap
+  // Group editor (Edit Group n), branch only. Left: the group's selection
+  // grid, which fans and phasers follow (a plain group is one row). Right: every fixture; a tap
   // adds it or takes it out. The programmer and the selection stay untouched.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { cmpFid, mainOf } from '../lib/fixtureId';
+  import { mainOf } from '../lib/fixtureId';
   import type { FixtureId, Group } from '../lib/types';
   import type { Cell3 } from '../lib/gridTools';
   import GroupGrid from './GroupGrid.svelte';
@@ -15,11 +15,9 @@
   const nameOf = (f: FixtureId) => show?.fixtures.find((x) => x.id === mainOf(f))?.name ?? '';
   const inside = $derived(new Set(g?.fixtures ?? []));
   const types = $derived((show?.fixture_types ?? []).map((t) => ({ t, list: (show?.fixtures ?? []).filter((f) => f.fixture_type === t.id) })).filter((x) => x.list.length));
-  let held = $state<number | null>(null); // the place picked up on the left
   const slim = innerWidth < 860;
   let part = $state<'in' | 'all'>('in');
 
-  let how = $state<'order' | 'grid'>('order'); // left: the order, or the group's selection grid
   let rows = $state(false); // right: tiles or a list
   const cells = $derived<Cell3[]>((g?.fixtures ?? []).map((f, i) => { const c = g?.grid?.[i]; return [f, c?.[0] ?? i, c?.[1] ?? 0, c?.[2] ?? 0]; }));
   function putGrid(c: Cell3[]) { const at = new Map(c.map((x) => [x[0], x])); send({ grid: g!.fixtures.map((f) => { const x = at.get(f)!; return (x[3] ? [x[1], x[2], x[3]] : [x[1], x[2]]) as Cell; }) }); }
@@ -27,21 +25,14 @@
 
   type Cell = NonNullable<Group['grid']>[number];
   /** Writes the fixtures; each keeps its selection grid cell, new ones go to the end of the first row. */
-  function put(fixtures: FixtureId[], keepGrid = true) {
+  function put(fixtures: FixtureId[]) {
     if (!g) return;
     const old = new Map(g.fixtures.map((f, i) => [f, g.grid?.[i]] as const));
     let end = Math.max(-1, ...(g.grid ?? []).map((c) => c[0]));
-    const grid = keepGrid && g.grid?.length ? fixtures.map((f) => old.get(f) ?? ([++end, 0] as Cell)) : [];
-    held = null;
+    const grid = g.grid?.length ? fixtures.map((f) => old.get(f) ?? ([++end, 0] as Cell)) : [];
     send({ fixtures, grid });
   }
   const toggle = (f: FixtureId) => put(inside.has(f) ? g!.fixtures.filter((x) => x !== f) : [...g!.fixtures, f]);
-  function place(i: number) {
-    if (held === null) { held = i; return; }
-    if (held === i) { held = null; return; }
-    const l = [...g!.fixtures], [x] = l.splice(held, 1);
-    l.splice(i, 0, x); put(l, false);
-  }
   const all = (list: { id: number }[]) => { const ids = list.map((f) => f.id as FixtureId), on = ids.every((f) => inside.has(f)); put(on ? g!.fixtures.filter((f) => !ids.includes(f)) : [...g!.fixtures, ...ids.filter((f) => !inside.has(f))]); };
 </script>
 
@@ -51,21 +42,9 @@
     <div class="body" class:slim>
       {#if !slim || part === 'in'}<section>
         {#if !slim}<h3>In the group<span>{g.fixtures.length}</span></h3>{/if}
-        <div class="keys two"><button type="button" class:on={how === 'order'} onclick={() => (how = 'order')}>Order</button><button type="button" class:on={how === 'grid'} onclick={() => { how = 'grid'; held = null; }}>Selection grid</button></div>
-        {#if how === 'grid'}<GroupGrid {cells} name={nameOf} set={putGrid} />{:else}
-        <div class="keys">
-          <button type="button" onclick={() => put([...g.fixtures].reverse(), false)}>Reverse</button>
-          <button type="button" onclick={() => put([...g.fixtures].sort(cmpFid), false)}>By number</button>
-          <button type="button" class="red" disabled={held === null} onclick={() => held !== null && put(g.fixtures.filter((_, i) => i !== held))}>Take out</button>
-        </div>
-        <div class="grid">
-          {#each g.fixtures as f, i (f)}
-            <button type="button" class="t" class:on={held === i} onclick={() => place(i)}><span class="n">{i + 1}</span><b>{f}</b><span class="l">{nameOf(f)}</span></button>
-          {/each}
-          {#each Array(80) as _}<span class="t e"></span>{/each}
-        </div>{/if}
+        <GroupGrid {cells} name={nameOf} set={putGrid} remove={(l) => put(g!.fixtures.filter((f) => !l.includes(f)))} />
       </section>{/if}
-      {#if !slim || part === 'all'}<section class="all">
+      {#if !slim || part === 'all'}<section >
         {#if !slim}<h3>All fixtures</h3>{/if}
         <div class="keys two"><button type="button" class:on={!rows} onclick={() => (rows = false)}>Tiles</button><button type="button" class:on={rows} onclick={() => (rows = true)}>List</button></div>
         <div class="scroll">
@@ -93,10 +72,7 @@
   .keys.two { grid-template-columns: 1fr 1fr; }
   .keys button { height: 48px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; border-radius: 0; }
   .keys button.on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
-  .keys .red { color: #f0a49a; }
-  .keys button:disabled { color: #6a6a6a; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-rows: 58px; gap: 2px; }
-  section:not(.all) .grid { flex: 1; min-height: 0; overflow: hidden; align-content: start; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; }
   .ty { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 0 0 14px; font-size: 12px; color: #b8b8b8; }
   .ty button { height: 34px; min-width: 84px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 12px; border-radius: 0; }
@@ -104,9 +80,7 @@
   .r .m { font: 13px var(--mono); color: #a8a8a8; } .r .p { text-align: right; color: var(--sel); }
   .r.on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 3px 0 0 var(--sel); }
   .t { position: relative; border: 0; border-radius: 0; background: #363636; color: var(--bright); text-align: left; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; font: inherit; }
-  .t.e { background: #141414; }
   .t b { font-size: 16px; line-height: 1; }
-  .t .n { position: absolute; right: 7px; top: 6px; font: 10px var(--mono); color: #a0a0a0; }
   .t .l { font-size: 11px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t.on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 2px var(--sel); }
   .t.on .l { color: var(--sel); }
