@@ -14,7 +14,7 @@
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import PresetPicture from './PresetPicture.svelte';
 
-  let { p, m, slim = false }: { p: Preset; m: Matricks; slim?: boolean } = $props();
+  let { p, m }: { p: Preset; m: Matricks } = $props();
   const show = $derived(engine.show!);
   const points = $derived(magicOf(show, p)?.points ?? []);
   const vals = $derived(points.map((q) => pointValues(show, q)));
@@ -42,7 +42,7 @@
       onpick: (w) => { const n: Point = w === null ? { values: from } : { preset: Number(w) }; if (i === null) set([...points, n]); else swap(i, n); } };
   };
 
-  const H = 53;
+  const H = 49;
   let g = $state<{ i: number; y: number; dy: number } | null>(null);
   function drop() {
     if (!g) return;
@@ -58,7 +58,6 @@
 </script>
 
 <div class="pm">
-  <h3><i>{slim ? '' : 'Points'}</i><button type="button" class="add" onclick={(e) => (pick = { at: e.currentTarget.getBoundingClientRect(), i: null })}>+ Add point</button><i></i></h3>
   <div class="list" use:scrollbar>
     <table>
       <thead><tr><th class="w">Place</th><th class="f">Point</th>{#each attrs as a (a)}<th>{SHORT[a] ?? a}</th>{/each}<th class="k"></th><th class="k"></th></tr></thead>
@@ -78,6 +77,7 @@
         {/each}
       </tbody>
     </table>
+    <button type="button" class="add" onclick={(e) => (pick = { at: e.currentTarget.getBoundingClientRect(), i: null })}>+ Add point</button>
   </div>
   <h3 class="ph"><i>Preview</i>{#each [4, 8, 12, 24] as k (k)}<button type="button" class:on={n === k} aria-pressed={n === k} onclick={() => (n = k)}>{k}</button>{/each}<i class="r">fixtures</i></h3>
   <div class="prev" class:many={n > 12}>
@@ -99,11 +99,11 @@
   .list { flex: 1; min-height: 0; overflow: auto; background: #101010; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
   th { position: sticky; top: 0; z-index: 2; height: 38px; background: #1a1a1a; color: #b8b8b8; font-size: 12px; font-weight: 600; text-align: right; padding: 0 12px; white-space: nowrap; }
-  td { height: 52px; background: #232323; border-bottom: 1px solid #101010; padding: 0; }
+  td { height: 48px; background: #232323; border-bottom: 1px solid #101010; padding: 0; }
   tr.drag { position: relative; z-index: 3; } tr.drag td { background: #333; }
   .w { width: 62px; padding: 0 0 0 14px; text-align: left; font-size: 13px; color: #c4c4c4; }
   .f { text-align: left; } th.f { padding-left: 12px; }
-  td button { width: 100%; height: 52px; border: 0; border-radius: 0; background: none; color: var(--bright); font: inherit; }
+  td button { width: 100%; height: 48px; border: 0; border-radius: 0; background: none; color: var(--bright); font: inherit; }
   .f button { display: flex; align-items: center; gap: 10px; padding: 0 12px; text-align: left; background: #2b2b2b; font-size: 15px; font-weight: 600; }
   .f .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .f b { font: 12px var(--mono); color: #b0b0b0; margin-right: 8px; }
   .own { color: var(--sel); }
@@ -114,16 +114,16 @@
   h3 i { flex: 1 1 0; font-style: normal; padding: 0 14px; } h3 .r { font-size: 12px; font-weight: 400; color: #b0b0b0; padding: 0 8px; }
   h3 button { align-self: stretch; min-width: 56px; border: 0; border-radius: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; }
   h3 .on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-line); }
-  .prev { flex: none; height: 116px; display: flex; gap: 3px; padding: 10px 12px; background: #101010; }
+  .prev { flex: none; height: 96px; display: flex; gap: 3px; padding: 6px 12px; background: #101010; }
   .prev.many { gap: 1px; }
   .fx { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 11px/1.2 var(--mono); }
   .box { position: relative; flex: 1; min-height: 0; width: 100%; background: #242424; overflow: hidden; display: flex; align-items: flex-end; }
   .box i { width: 100%; background: #f2f2f2; } .box svg { width: 100%; height: 100%; }
   .box path { stroke: var(--phaser); stroke-width: 6; stroke-linecap: round; fill: none; } .box circle { fill: #d8d8d8; }
-  h3 .add { min-width: 150px; }
+  .add { width: 100%; height: 48px; border: 0; border-radius: 0; background: #1c1c1c; color: #fff; font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 0 14px; }
   .no { color: #a8a8a8; } .val { color: #fff; } .many .val { font-size: 10px; }
   p { margin: auto; color: #a8a8a8; }
   /* Short pop-up: a thin strip without its line, then only the points. */
-  @container (height < 400px) { .ph { display: none; } .prev { height: 52px; padding: 6px 12px; } .no, .val { display: none; } }
-  @container (height < 270px) { .prev { display: none; } }
+  @container (height < 350px) { .ph { display: none; } .prev { height: 52px; padding: 6px 12px; } .no, .val { display: none; } }
+  @container (height < 220px) { .prev { display: none; } }
 </style>
