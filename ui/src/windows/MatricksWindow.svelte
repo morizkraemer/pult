@@ -10,12 +10,13 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { engine } from '../lib/engine.svelte';
   import { matricks, type MatricksSource } from '../lib/matricksState.svelte';
-  import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
+  import { axisUsed, ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
   import type { Align, MatricksAxis, MatricksLayer } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
   import Icon from '../components/Icon.svelte';
 
-  let { source }: { source?: MatricksSource } = $props();
+  // plain: Layers first, only X until another axis is used (a preset's settings).
+  let { source, plain = false }: { source?: MatricksSource; plain?: boolean } = $props();
   const src = $derived<MatricksSource>(source ?? matricks);
   const m = $derived(src.m);
   const prog = $derived(engine.snap?.state.programmer);
@@ -34,8 +35,9 @@
   let open = $state<Record<Sec, boolean>>({ grid: true, layers: true, shuffle: stored });
   // Large shows two sections at once, three when the window is tall; opening one more closes the oldest.
   let order = $state<Sec[]>(stored ? ['grid', 'layers', 'shuffle'] : ['grid', 'layers']);
-  let tab = $state<Sec>('grid');
-  let shown = $state<Record<AxisId, boolean>>({ x: true, y: true, z: stored });
+  // svelte-ignore state_referenced_locally
+  let tab = $state<Sec>(plain ? 'layers' : 'grid');
+  let shown = $state<Record<AxisId, boolean>>(plain ? { x: true, y: axisUsed(src.m.y), z: axisUsed(src.m.z) } : { x: true, y: true, z: stored });
   let axisTab = $state<AxisId>('x');
 
   let rawW = $state(0), rawH = $state(0);
@@ -224,6 +226,7 @@
     {/if}
   </div>
 
+  {#if !plain}
   <div class="foot">
     {#if !stored}<button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', -1)}>Prev</button>
     <button type="button" class="k f" class:go={!anyStep} onclick={allSteps}>All</button>
@@ -239,6 +242,7 @@
       {/if}
     </span>{:else}<button type="button" class="tile c rs" onclick={() => src.reset()}>Reset</button>{/if}
   </div>
+  {/if}
 </div>
 
 <style>

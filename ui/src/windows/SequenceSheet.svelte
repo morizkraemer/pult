@@ -26,6 +26,8 @@
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { cmpFid, parts } from '../lib/fixtureId';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
+  import { presetMatricksText } from '../lib/presetMatricks';
+  const presetOf = (s: Show, l: CueLine) => ('preset' in l.content ? s.presets.find((x) => x.id === (l.content as { preset: number }).preset) : undefined);
   import { isRecipe, matricksText } from '../lib/recipe';
   import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
@@ -675,7 +677,7 @@
               {#if k === 'no'}<td class="m">{i + 1}</td>
               {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm pk" data-k="target" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
               {:else if k === 'content'}<td class="nm pk" data-k="content" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
-              {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
+              {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else if 'preset' in l.content && presetMatricksText(presetOf(s, l))}<span class="dim" title="From the preset">{presetMatricksText(presetOf(s, l))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else}<td class="m" data-k={k}>{lineTm(l, k)}</td>{/if}
             {/each}
           </tr>
