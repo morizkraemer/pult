@@ -82,7 +82,7 @@ describe('selection', () => {
     const made = (t: string, o?: Partial<Context>) => { const p = run(t, o); expect(p.created).toBe(true); return p; };
     // Empty whatever is selected.
     expect(made('Edit Group 5', { selection: [1, 2] }).commands).toEqual([{ cmd: 'edit', op: 'put_group', group: { id: 5, name: 'Group 5', fixtures: [] } }]);
-    expect(() => run('Edit Group 1')).toThrow('no editor');
+    expect(run('Edit Group 1')).toMatchObject({ commands: [], pool: { kind: 'group', op: 'edit', id: 1 } });
     const p = made('Edit Preset 4.9');
     expect(p.editPreset).toBe(10);
     expect(p.commands[0]).toMatchObject({ op: 'put_preset', preset: { id: 10, kind: 'color', number: 9 } });

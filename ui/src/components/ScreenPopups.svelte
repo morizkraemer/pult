@@ -28,6 +28,7 @@
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
   import { exclusiveSpec } from '../lib/pickSpecs';
+  import GroupEditor from './GroupEditor.svelte';
   import BigPop, { type PopCell } from './BigPop.svelte';
   import { matricks } from '../lib/matricksState.svelte';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
@@ -36,7 +37,7 @@
   const close = () => (screens.popup = null);
   let veilDown = false;
   // Pop-ups in the shared frame (BigPop), which brings its own shade.
-  const framed = $derived(!!p && ['settings', 'executor', 'phaser', 'sequence', 'macro', 'matricks-edit'].includes(p.kind));
+  const framed = $derived(!!p && ['settings', 'executor', 'phaser', 'sequence', 'macro', 'matricks-edit', 'group'].includes(p.kind));
   const ex = $derived(engine.show?.executors.find((x) => x.id === ui.selectedExecutor));
   const exSeq = $derived(ex && typeof ex.assignment === 'object' && 'sequence' in ex.assignment ? engine.show?.sequences.find((q) => q.id === (ex.assignment as { sequence: number }).sequence) : undefined);
   const exCells = $derived<PopCell[]>(ex ? [{ k: 'Fix', v: ex.fixed ? 'On' : 'Off', on: !!ex.fixed, run: () => engine.fire({ cmd: 'edit', op: 'fix_executor', page: ex.page, slot: ex.slot, on: !ex.fixed } as never) },
@@ -183,6 +184,9 @@
   <BigPop no="Macro {p.id}" name={ui.macros.find((m) => m.id === p.id)?.name ?? ''} color="#7a3560" words="Macro {p.id}" look={ui.macros.find((m) => m.id === p.id)?.appearance ?? null} onClose={close}><MacroEditor id={p.id} /></BigPop>
 {:else if p?.kind === 'appearance'}
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
+{:else if p?.kind === 'group'}
+  {@const go = engine.show?.groups.find((x) => x.id === p.id)}
+  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} onClose={close}><GroupEditor id={p.id} /></BigPop>
 {:else if p?.kind === 'matricks-edit'}
   {@const mo = matricks.pool.find((x) => x.id === p.id)}
   <BigPop no="MAtricks {p.id}" name={mo?.name || `MAtricks ${p.id}`} color="#6a5a2c" words="MAtricks {p.id}" look={mo?.appearance ?? null} onClose={close}><div class="mxe">{#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}</div></BigPop>

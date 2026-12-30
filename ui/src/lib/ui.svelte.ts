@@ -275,6 +275,7 @@ class Ui {
       store: async (id, name) => { await phaserEdit.storeShape(need(id, 'Shape'), name); shapeEdit.choose(id!); },
       edit: (id) => { if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`); shapeEdit.choose(id); },
     },
+    group: { edit: (id) => { screens.popup = { kind: 'group', id }; } },
     matricks: {
       call: (id) => matricks.call(id),
       store: (id, name) => matricks.store(need(id, 'MAtricks'), name),

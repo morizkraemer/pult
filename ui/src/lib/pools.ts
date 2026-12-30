@@ -39,7 +39,7 @@ export interface PoolDef {
 const del = (kind: string) => (ids: number[], force: boolean) => ids.map((id) => ({ op: `delete_${kind}`, id, ...(force ? { force } : {}) }));
 
 export const POOLS: Record<PoolKind, PoolDef> = {
-  group: { kind: 'group', word: 'Group', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], remove: del('group') },
+  group: { kind: 'group', word: 'Group', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true, remove: del('group') },
   preset: { kind: 'preset', word: 'Preset', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true },
   sequence: { kind: 'sequence', word: 'Sequence', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true, remove: del('sequence') },
   shape: { kind: 'shape', word: 'Shape', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => ids.map((id) => ({ op: 'delete_shape', id })) },
