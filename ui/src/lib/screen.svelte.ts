@@ -56,7 +56,7 @@ export type Popup =
   /** The manual (MA3 Help pop-up: Help Please, Help Store). */
   | { kind: 'help' }
   /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
-  | { kind: 'sequence'; id: number }
+  | { kind: 'sequence'; id: number; /** Open on its settings instead of the cues. */ settings?: boolean }
   /** A view's settings: name, Lock (Edit View n, Settings swipe on the Views pool). */
   | { kind: 'view'; id: number }
   | null;

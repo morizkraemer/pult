@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
 
   let { cols = 17, any, idle, onrun, onfrom }: {
-    cols?: number; /** Something is selected. */ any: boolean; /** Tools that would change nothing now. */ idle: ReadonlySet<ToolId>; onrun: (t: ToolId) => void; onfrom: (at: DOMRect) => void;
+    cols?: number; /** Something is selected. */ any: boolean; /** Tools that would change nothing now. */ idle: ReadonlySet<ToolId>; onrun: (t: ToolId) => void; /** Left out: no From key. */ onfrom?: (at: DOMRect) => void;
   } = $props();
   type Tool = { id: ToolId | 'from'; name: string; tip: string; i: IconName };
   const T: { name: string; keys: Tool[] }[] = [
@@ -39,13 +39,14 @@
   ];
   // Blocks stay whole: 17 keys = one row, 9 = two rows (4 2 3 / 3 5), 6 = three (4 2 / 3 3 / 5).
   const gaps = $derived(cols === 17 ? 4 : cols === 9 ? 2 : 1);
-  const run = (t: Tool, e: MouseEvent) => (t.id === 'from' ? onfrom((e.currentTarget as HTMLElement).getBoundingClientRect()) : onrun(t.id));
+  const run = (t: Tool, e: MouseEvent) => (t.id === 'from' ? onfrom?.((e.currentTarget as HTMLElement).getBoundingClientRect()) : onrun(t.id));
 </script>
 
 <div class="tb" style="--key:calc((100% - {gaps} * var(--gap)) / {cols})">
   {#each T as g (g.name)}
-    <div class="g" role="group" aria-label={g.name} style="--n:{g.keys.length}">
-      {#each g.keys as t (t.id)}
+    {@const keys = g.keys.filter((t) => onfrom || t.id !== 'from')}
+    <div class="g" role="group" aria-label={g.name} style="--n:{keys.length}">
+      {#each keys as t (t.id)}
         <button type="button" class="tile c k" title={t.tip} aria-label={t.tip} disabled={!any || (t.id !== 'from' && idle.has(t.id))} onclick={(e) => run(t, e)}>
           <Icon n={t.i} size={23} /><span>{t.name}{#if t.id === 'from'}&nbsp;<Icon n="down" size={11} />{/if}</span></button>
       {/each}

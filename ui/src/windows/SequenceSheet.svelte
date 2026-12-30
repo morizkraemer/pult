@@ -46,7 +46,8 @@
   import { cueNum } from '../lib/execDisplay';
   import CueContent from '../components/CueContent.svelte';
 
-  let { settings = {}, winId }: { settings?: WindowSettings; winId?: string } = $props();
+  let { settings = {}, winId, onset }: { settings?: WindowSettings; winId?: string; /** In the sequence editor (no window): keeps what the window settings would. */ onset?: (s: WindowSettings) => void } = $props();
+  const setWin = (s: WindowSettings) => (winId ? screens.setWindowSettings(winId, s) : onset?.(s));
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -80,7 +81,7 @@
   const view = $derived<PanelView>(settings.view === 'content' || (settings.view === 'cue' && showCueSet) ? settings.view : 'lines');
   // Lines or Content, whichever was shown last: where Cue settings goes back to.
   const lastView = $derived<'lines' | 'content'>(settings.lastView === 'content' ? 'content' : 'lines');
-  const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(v === 'cue' ? {} : { lastView: v }), ...(side ? {} : { lines: true }) });
+  const setView = (v: PanelView) => setWin({ view: v, ...(v === 'cue' ? {} : { lastView: v }), ...(side ? {} : { lines: true }) });
   let showTracked = $state(true);
 
   // The selected cue is shared (ui.selectedCue, per sequence): every window
@@ -598,7 +599,7 @@
     const move = (ev: PointerEvent) => { dragSplit = at(ev.clientX); };
     const up = () => {
       bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
-      if (dragSplit !== null && winId) screens.setWindowSettings(winId, { split: Math.round(dragSplit * 1000) / 1000 });
+      if (dragSplit !== null) setWin({ split: Math.round(dragSplit * 1000) / 1000 });
       dragSplit = null;
     };
     bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
@@ -653,7 +654,7 @@
       {/each}
       <!-- MA3 OffCue: Off plays it; its fade is the off fade. Tap = sequence settings. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <tr class="offc" data-cur="off" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id }; }}>
+      <tr class="offc" data-cur="off" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id, settings: true }; }}>
         {#each cueCols as k (k)}
           {#if k === 'no'}<td class="m offn pin">Off</td>{:else if k === 'name'}<td class="dim">Off cue</td>{:else if k === 'trig'}<td data-k="trig" title="Follow / Wait: the sequence turns itself off after the last cue">{offTrig(q)}</td>{:else if k === 'fade'}<td class="m" data-k="fade">{num(q.off_fade)}</td>{:else}<td></td>{/if}
         {/each}
@@ -693,7 +694,7 @@
   <!-- Drag to share the width between cue list and Values panel; double-click = 36 % again. -->
   <div class="split" class:on={dragSplit !== null} role="separator" aria-orientation="vertical" aria-label="Drag to resize the cue list"
     title="Drag to resize · double-click: reset" onpointerdown={splitDown}
-    ondblclick={() => winId && screens.setWindowSettings(winId, { split: 0 })}><span class="grip"></span></div>
+    ondblclick={() => setWin({ split: 0 })}><span class="grip"></span></div>
 {/snippet}
 
 {#snippet pot()}
@@ -724,12 +725,12 @@
   {@const ood = recook.stale.filter((c) => c.sequence === q.id)}
   <div class="qhead">
     <div class="vcue">
-      <b>Sequence {q.id}</b>
-      <span class="vnm">{q.name} · {q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span>
+      <b>{onset ? 'Cues' : `Sequence ${q.id}`}</b>
+      <span class="vnm">{onset ? '' : `${q.name} · `}{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span>
     </div>
     {#if ood.length}<span class="oodbar"><span class="ood">!</span>{ood.length}<button type="button" class="tb" onclick={() => recook.update(ood)}>Update all</button></span>{/if}
     {#if ui.editing}<button type="button" class="vt yl" onclick={() => ui.endEdit()}>End blind edit</button>{/if}
-    <button type="button" class="vt" title="Sequence settings (Edit Sequence {q.id})" onclick={() => (screens.popup = { kind: 'sequence', id: q.id })}><span class="iw"><Icon n="settings" /> Settings</span></button>
+    {#if !onset}<button type="button" class="vt" title="Sequence settings" onclick={() => (screens.popup = { kind: 'sequence', id: q.id, settings: true })}><span class="iw"><Icon n="settings" /> Settings</span></button>{/if}
   </div>
 {/snippet}
 

@@ -52,7 +52,7 @@
     <div class="ti">
       <span class="no">{no}</span>
       {#if naming}<input use:focus value={name} onkeydown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') naming = false; }} onblur={(e) => rename(e.currentTarget.value)} />
-      {:else if words}<button type="button" class="nm" title="Tap to rename" onclick={() => (naming = true)}>{name}</button>
+      {:else if words}<button type="button" class="nm" title="Tap to rename" onclick={() => (naming = true)}><span>{name}</span><Icon n="edit" size={16} /></button>
       {:else}<b class="nm">{name}</b>{/if}
     </div>
     {#if small}<button type="button" class="hc x" onclick={onClose} aria-label="Close"><Icon n="close" /></button><span class="brk"></span>{/if}
@@ -78,10 +78,11 @@
   .ti { background: var(--pc); min-width: 260px; max-width: 46%; padding: 9px 14px; display: flex; flex-direction: column; justify-content: space-between; color: #fff; }
   .no { font: 12px var(--mono); opacity: .85; white-space: nowrap; }
   .nm { border: 0; background: none; padding: 0; color: #fff; font: inherit; font-size: 21px; font-weight: 700; line-height: 1.1; letter-spacing: -.3px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; hyphens: none; }
+  button.nm { display: flex; align-items: center; gap: 10px; max-width: 100%; } button.nm span { overflow: hidden; text-overflow: ellipsis; padding-bottom: 2px; } button.nm :global(svg) { flex: none; opacity: .7; }
   .ti input { height: 26px; background: rgba(0, 0, 0, .4); border: 0; color: #fff; font: inherit; font-size: 18px; font-weight: 700; padding: 0 6px; margin-left: -6px; }
   .hc { width: 122px; border: 0; background: #262626; color: #fff; font: inherit; font-size: 14px; font-weight: 600; text-align: left; padding: 9px 12px; display: flex; flex-direction: column; justify-content: space-between; border-radius: 0; }
   .hc i { font-style: normal; font-weight: 400; font-size: 11px; color: #a0a0a0; }
-  .hc span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .hc span { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
   .hc em { position: relative; width: 26px; height: 18px; overflow: hidden; }
   .hc.on { background: var(--sel-bg); color: var(--sel); }
   .hc.red { color: #f0a49a; }

@@ -13,6 +13,11 @@
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import PresetPicture from './PresetPicture.svelte';
+  import PresetValues from './PresetValues.svelte';
+  import PhaserSteps from './PhaserSteps.svelte';
+  import { extra, references, refSpec, refText, setExtra } from '../lib/editorMock';
+  import { actionLabel, poolActions } from '../lib/poolAction';
+  import { staticContent } from '../lib/presetSteps';
   import BigPop, { type PopCell } from './BigPop.svelte';
 
   let { p, onClose }: { p: Preset; onClose: () => void } = $props();
@@ -42,13 +47,21 @@
   const slim = innerWidth < 860;
   let part = $state<'values' | 'matricks'>('values'); // narrow screens: one half at a time
   const valName = $derived(src ? `${presetAddress(src)} ${src.name}` : ph ? 'Phaser' : 'Own values');
+  // Back from a phaser: step 1 becomes the fixed values.
+  function toOwn() { follow(p, null); if (ph) void put({ content: staticContent($state.snapshot(p.content.steps[0].values)) }); }
+  let full = $state(false); // Phaser: the whole Phaser editor instead of the step blocks
+  const act = $derived(extra(show, `preset${p.id}`).action);
+  const actName = (a?: string) => (a ? actionLabel('presets', a as never) : 'As the pool');
+  const actSpec = () => ({ title: 'A tap on its tile', none: true, noneLabel: 'As the pool is set', noneOn: !act, numbers: false,
+    choices: poolActions('presets').map((a) => ({ words: a, no: '', name: actionLabel('presets', a), on: act === a })), onpick: (w: string | null) => setExtra(`preset${p.id}`, { action: w ?? undefined }) });
+  const refs = $derived(references(show, { preset: p.id }));
   const mName = $derived(presetMode(p)[0].toUpperCase() + presetMode(p).slice(1));
-  const cells = $derived<PopCell[]>([{ k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }]);
+  const cells = $derived<PopCell[]>([{ k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
 </script>
 
 {#snippet kinds()}
   <div class="kinds">
-    <button type="button" class:on={kind === 'own'} onclick={() => follow(p, null)}>Own values</button>
+    <button type="button" class:on={kind === 'own'} onclick={toOwn}>Own values</button>
     <button type="button" class:on={kind === 'preset'} onclick={() => others[0] && !src && follow(p, others[0].id)}>From a preset</button>
     <button type="button" class="phz" class:on={kind === 'phaser'} onclick={toPhaser}>{ph && !src ? 'Phaser' : 'New phaser'}</button>
   </div>
@@ -71,7 +84,9 @@
       {#if !slim || part === 'values'}<section>
         {#if !slim}<h3>Values<span>{valName}</span></h3>{/if}
         {@render kinds()}
-        {#if kind === 'phaser'}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div>{:else}{@render pool()}{/if}
+        {#if kind === 'phaser' && full}<div class="grow"><PhaserEditor settings={{ pool: false }} /></div><button type="button" class="less" onclick={() => (full = false)}>Back to the steps</button>
+        {:else if kind === 'phaser'}<PhaserSteps kind={p.kind} onfull={() => (full = true)} />
+        {:else if kind === 'own'}<PresetValues {p} put={(f) => void put(f)} />{:else}{@render pool()}{/if}
       </section>{/if}
       {#if !slim || part === 'matricks'}<section>
         {#if !slim}<h3>MAtricks</h3>{/if}
@@ -101,6 +116,7 @@
   .pt .pp { position: absolute; inset: 6px 22px 24px; display: flex; justify-content: center; }
   .pt .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pt.on { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 2px var(--sel); }
+  .less { flex: none; height: 44px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 14px; font-weight: 600; }
   .grow { flex: 1; min-height: 0; overflow: hidden; }
   .slim .body { grid-template-columns: 1fr; }
 </style>

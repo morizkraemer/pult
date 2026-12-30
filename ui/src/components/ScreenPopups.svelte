@@ -21,13 +21,14 @@
   import PagesPool from '../windows/PagesPool.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import Help from './Help.svelte';
-  import SequenceSettings from './SequenceSettings.svelte';
+  import SequenceEditor from './SequenceEditor.svelte';
+  import SettingTiles from './SettingTiles.svelte';
+  import { extra, GROUP_MODES, references, refSpec, refText, setExtra } from '../lib/editorMock';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
   import { latest } from '../lib/frame';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
-  import { exclusiveSpec } from '../lib/pickSpecs';
   import GroupEditor from './GroupEditor.svelte';
   import BigPop, { type PopCell } from './BigPop.svelte';
   import { matricks } from '../lib/matricksState.svelte';
@@ -42,6 +43,14 @@
   const exSeq = $derived(ex && typeof ex.assignment === 'object' && 'sequence' in ex.assignment ? engine.show?.sequences.find((q) => q.id === (ex.assignment as { sequence: number }).sequence) : undefined);
   const exCells = $derived<PopCell[]>(ex ? [{ k: 'Fix', v: ex.fixed ? 'On' : 'Off', on: !!ex.fixed, run: () => engine.fire({ cmd: 'edit', op: 'fix_executor', page: ex.page, slot: ex.slot, on: !ex.fixed } as never) },
     { k: 'Executor', v: 'Clear', red: true, run: () => { engine.fire({ cmd: 'edit', op: 'clear_slot', page: ex.page, slot: ex.slot } as never); ui.selectedExecutor = null; } }] : []);
+
+  // Group editor: MA3's Mode and Master, and where the group is used.
+  function groupCells(id: number): PopCell[] {
+    const x = extra(engine.show, `group${id}`), mode = x.mode ?? 'none', refs = references(engine.show!, { group: id });
+    return [{ k: 'Mode', v: GROUP_MODES.find((m) => m.id === mode)!.name, dd: () => ({ title: 'Group master mode', numbers: false, choices: GROUP_MODES.map((m) => ({ words: m.id, no: '', name: m.name, note: m.note, on: m.id === mode })), onpick: (w) => w && setExtra(`group${id}`, { mode: w }) }) },
+      { k: 'Master', v: mode === 'none' ? 'Off' : `${x.master ?? 100} %`, off: mode === 'none', run: (el) => calc.open({ title: 'Group master', value: x.master ?? 100, min: 0, max: 100, unit: '%', anchor: el.getBoundingClientRect(), apply: (v) => setExtra(`group${id}`, { master: Math.round(v) }) }) },
+      { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }];
+  }
 
   // ---- Window settings
   const slide = latest((s: { id: string; set: WindowSettings }) => screens.setWindowSettings(s.id, s.set));
@@ -121,35 +130,8 @@
     {#if loadAt}<PickDropdown at={loadAt} onclose={() => (loadAt = null)}
       spec={{ title: 'Load', numbers: false, choices: saved.map((s) => ({ words: s.name, no: '', name: s.name, on: s === loaded })), onpick: load }} />{/if}
     {#if def?.panel}{@const Panel = def.panel}<Panel {win} />{/if}
-    {#each sections as sec (sec.name)}
-      {#if sec.name}<div class="sec">{sec.name}</div>{/if}
-      {#each sec.defs as d (d.key)}
-        {@const cur = settingValue(win, d)}
-        <div class="row"><span class="k">{d.label}{#if d.hint}<small>{d.hint}</small>{/if}</span>
-          <div class="opts">
-            {#each d.choices(engine.show) as c}
-              <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
-            {/each}
-            {#if d.slider}
-              {@const sl = d.slider}
-              <input type="range" min={sl.min} max={sl.max} step="5" value={Number(cur)} aria-label={d.label} oninput={(e) => slide.push({ id: win.id, set: { [d.key]: +e.currentTarget.value } })} onchange={() => slide.flush()} />
-              <button type="button" class="btn num" aria-label="Type {d.label}"
-                onclick={(e) => calc.open({ title: d.label, unit: '%', value: Number(cur), min: sl.min, max: sl.max, integer: true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
-                  apply: (v) => screens.setWindowSettings(win.id, { [d.key]: Math.min(sl.max, Math.max(sl.min, Math.round(v))) }) })}>{cur} %</button>
-            {/if}
-            {#if d.number}
-              {@const nr = d.number}
-              <button type="button" class="btn num" class:on={!d.choices(engine.show).some((c) => c.value === cur)} aria-label="Type {d.label}"
-                onclick={(e) => calc.open({ title: d.label, value: Number(cur), min: nr.min, max: nr.max, integer: true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
-                  apply: (v) => screens.setWindowSettings(win.id, { [d.key]: Math.min(nr.max, Math.max(nr.min, Math.round(v))) }) })}>{d.choices(engine.show).some((c) => c.value === cur) ? 'Type…' : cur}</button>
-            {/if}
-          </div>
-        </div>
-      {/each}
-      {#if sec.name === 'Window'}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
-    {/each}
-    {#if !sections.some((x) => x.name === 'Window')}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
-    <div class="foot dim">Settings belong to this window and are stored with the view.</div>
+    <SettingTiles {sections} value={(d) => settingValue(win, d)} set={(k, v) => screens.setWindowSettings(win.id, { [k]: v })} slide={(k, v) => slide.push({ id: win.id, set: { [k]: v } })} done={() => slide.flush()} />
+    <div class="foot dim">{win.w} × {win.h} cells at {win.x + 1}, {win.y + 1}. Stored with the view.</div>
   </BigPop>
 {:else if p?.kind === 'executor'}
   <BigPop no={ex ? `Executor ${ex.page}.${ex.slot}` : 'Executor settings'} name={exSeq?.name ?? (ex ? 'Settings' : 'Tap an executor')} color={exSeq ? '#1f6464' : undefined} cells={exCells} onClose={close}><ExecutorConfig onClose={close} /></BigPop>
@@ -166,8 +148,7 @@
     <div class="body"><Help autofocus /></div>
   </div>
 {:else if p?.kind === 'sequence'}
-  {@const q = engine.show?.sequences.find((x) => x.id === p.id)}
-  <BigPop size="fit" no="Sequence {p.id}" name={q?.name || `Sequence ${p.id}`} color="#1f6464" words="Sequence {p.id}" look={q?.appearance ?? null} cells={[{ k: 'Exclusive group', v: q?.exclusive_group ? `Group ${q.exclusive_group}` : 'None', dd: () => exclusiveSpec(engine.show, q, (n) => engine.fire({ cmd: 'edit', op: 'update_sequence', id: p.id, exclusive_group: n } as never)) }]} onClose={close}><SequenceSettings id={p.id} bare /></BigPop>
+  {#key p.id}<SequenceEditor id={p.id} start={!!p.settings} onClose={close} />{/key}
 {:else if p?.kind === 'pages'}
   <div use:movable class="pop pg" role="dialog" aria-label="Pages">
     <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
@@ -186,7 +167,7 @@
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'group'}
   {@const go = engine.show?.groups.find((x) => x.id === p.id)}
-  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} onClose={close}><GroupEditor id={p.id} /></BigPop>
+  <BigPop no="Group {p.id}" name={go?.name || `Group ${p.id}`} color="#2b5278" words="Group {p.id}" look={go?.appearance ?? null} cells={go ? groupCells(go.id) : []} onClose={close}><GroupEditor id={p.id} /></BigPop>
 {:else if p?.kind === 'matricks-edit'}
   {@const mo = matricks.pool.find((x) => x.id === p.id)}
   <BigPop no="MAtricks {p.id}" name={mo?.name || `MAtricks ${p.id}`} color="#6a5a2c" words="MAtricks {p.id}" look={mo?.appearance ?? null} onClose={close}><div class="mxe">{#key p.id}<MatricksEditor id={p.id} onClose={close} />{/key}</div></BigPop>
