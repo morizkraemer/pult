@@ -4,7 +4,7 @@
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas, rearranged:
   // on the left a third for the types, the creator or the selected fixtures (parameters
-  // and curves as tabs), on the right the fixture list with the universe map (Moriz, 27 Dec).
+  // and curves as tabs), on the right the fixtures as a list or as a full-height universe diagram (tabs, Moriz 31 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -18,6 +18,7 @@
   import { addressRequest, advance, calc } from '../lib/calc.svelte';
   import { startDrag } from '../lib/drag';
   import { patchDraft } from '../lib/patchDraft.svelte';
+  import { SHORT } from '../lib/attributes';
   import { cellCount, mainOf } from '../lib/fixtureId';
   import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
   import type { CurveShape, DmxCurve } from '../lib/types';
@@ -328,31 +329,48 @@
   }
 
   // ── universe map (draft) ──
-  // A wide strip under the fixture list: 64 channels a row.
-  const COLS = 64, ROWS = 512 / COLS;
+  // The Diagram tab: 32 channels a row (16 in a narrow window), over the full height.
+  let shown = $state<'list' | 'diagram'>('list');
+  let mapW = $state(0), mapH = $state(0);
+  const COLS = $derived(mapW && mapW < 640 ? 16 : 32), ROWS = $derived(512 / COLS);
+  const rowH = $derived(Math.max(28, Math.floor((mapH - 12 - (ROWS - 1) * 3) / ROWS)));
+  function showTab(t: 'list' | 'diagram') {
+    shown = t; hoverId = null;
+    if (t === 'list' && sel.length) void tick().then(() => showRow(sel[0]));
+  }
   const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
   // Yellow = what Apply will change (Moriz): bright for the block in hand (the
   // new fixtures while adding, else the selection), darker for the rest of
   // what is staged.
   const STAGED = '#8f7a35';
-  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; fid: number | null; label: string; join: boolean };
+  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; fid: number | null; label: string; attr: string; join: boolean };
   /** Where Add would put the new fixtures right now. */
   const preview = $derived.by(() => {
     const p = adding && addSize ? parseAddress(addAddr, universe) : null;
     return p ? backToBack(p, Array(Math.max(1, Math.min(512, Math.floor(addCount) || 1))).fill(addSize)) : [];
   });
+  /** What each channel of a mode does, in short: Dim, Pan, … ; the second channel of a 16 bit pair is "fine". */
+  const attrsOf = (type: string, mode: string) => {
+    const out: string[] = [];
+    for (const ch of modesOf(type).find((m) => m.name === mode)?.channels ?? []) {
+      out[ch.offset] = SHORT[ch.attribute] ?? ch.attribute;
+      if (ch.fine !== undefined) out[ch.fine] = 'fine';
+    }
+    return out;
+  };
   const cells = $derived.by(() => {
-    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, fid: null, label: '', join: false }));
+    const addAttrs = preview.length && addModeDef ? attrsOf(typeSel, addModeDef.name) : [];
+    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, fid: null, label: '', attr: '', join: false }));
     for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
-      const color = sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type);
+      const color = sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type), attrs = attrsOf(f.fixture_type, f.mode);
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = c.id !== null
           ? { ...c, color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id, fid: f.id, label: i === 0 ? String(f.id) : '' }
-          : { ...c, fid: f.id, label: i === 0 ? String(f.id) : '', color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
+          : { ...c, fid: f.id, label: i === 0 ? String(f.id) : '', color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id, attr: attrs[i] ?? '' };
       }
     }
     preview.forEach((p, k) => {
@@ -360,19 +378,23 @@
       for (let i = 0; i < addSize && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = {
-          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, fid: addId + k, label: i === 0 ? String(addId + k) : '', join: false,
+          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, fid: addId + k, label: i === 0 ? String(addId + k) : '', attr: addAttrs[i] ?? '', join: false,
           title: c.id !== null ? `${p.address + i}: new ${addId + k} overlaps ${c.id}` : `${p.address + i}: new ${addId + k}`,
         };
       }
     });
     // One bar per fixture: its channels run together, a gap shows where the next one starts.
     out.forEach((c, i) => { const n = out[i + 1]; c.join = c.fid !== null && i % COLS < COLS - 1 && n?.fid === c.fid && n.isNew === c.isNew; });
+    // A bar's name: on its first channel, and again where it runs on in the next row.
+    out.forEach((c, i) => { if (c.fid !== null && !c.label && i % COLS === 0) c.label = String(c.fid); });
     return out;
   });
+  /** Channels the bar has in this row, from channel i on: the room its name has. */
+  const runFrom = (i: number) => { let n = 1; while (cells[i + n - 1].join) n++; return n; };
+  const nameOf = (c: MapCell) => (c.isNew ? '' : pd.draft.find((f) => f.id === c.fid)?.name ?? '');
   const hasStaged = $derived(cells.some((c) => c.color === STAGED));
   const hasOverlap = $derived(cells.some((c) => c.color === 'var(--warn)'));
   const used = $derived(cells.filter((c) => c.id !== null).length);
-  const legend = $derived(types.filter((t) => pd.draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
   const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
   const artnetLabel = $derived(route ? `Art-Net ${route.port_address >> 8}:${(route.port_address >> 4) & 15}:${route.port_address & 15}` : 'no Art-Net route');
   const lastU = $derived(Math.max(1, ...universesUsed));
@@ -755,7 +777,11 @@
   <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
-      {@render universeMap()}
+      <div class="tabs">
+        <button type="button" class="tab" class:on={shown === 'list'} onclick={() => showTab('list')}>List</button>
+        <button type="button" class="tab" class:on={shown === 'diagram'} onclick={() => showTab('diagram')}>Diagram</button>
+      </div>
+      {#if shown === 'diagram'}{@render universeMap()}{:else}
       <div class="scroll" use:scrollbar bind:this={listEl}>
         <table>
           <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th>Pos X / Y / Z</th><th>Rot X / Y / Z</th><th></th></tr></thead>
@@ -782,6 +808,7 @@
           </tbody>
         </table>
       </div>
+      {/if}
       {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
@@ -799,7 +826,6 @@
   <div class="uni">
     <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
       <div class="legend">
-        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
         <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
         {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
         {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
@@ -807,9 +833,12 @@
       <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe"><Icon n="left" /></button>
       <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe"><Icon n="right" /></button>
       <span>{artnetLabel}</span></div>
+    <div class="mscroll" use:scrollbar bind:clientWidth={mapW} bind:clientHeight={mapH}>
       <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
-      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
+      <div class="rows" style="--rh:{rowH}px" aria-hidden="true">{#each { length: ROWS } as _, r}<span>{r * COLS + 1}</span>{/each}</div>
+      <div class="map" class:low={rowH < 32} style="--rh:{rowH}px;--cols:{COLS}" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}{@const n = runFrom(i)}<span style="width:calc({n * 100}% + {n - 1}px - 4px)"><b>{c.label}</b>{n > 2 ? ` ${nameOf(c)}` : ''}</span>{/if}{#if c.attr}<i>{c.attr}</i>{/if}</button>{/each}</div>
+    </div>
   </div>
 {/snippet}
 
@@ -845,7 +874,9 @@
   .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
   .cap { flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; color: var(--bright); }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
-  .uni { flex: none; border-bottom: 1px solid var(--line); }
+  .uni { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .uni .uh { flex: none; min-height: 44px; padding: 0 8px; }
+  .mscroll { flex: 1; min-height: 0; overflow: auto; display: flex; }
   /* Details as a list: name left, value right, the whole row is the target. */
   .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
   .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
@@ -890,16 +921,21 @@
   .tile:disabled { opacity: .4; }
   .tile.bad { border-color: var(--warn); color: var(--warn); background: #2a1616; }
   .note { padding: 4px 8px; font-size: 11px; flex: none; }
-  .map { display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); gap: 1px; padding: 6px 8px; }
-  .map button { height: 16px; border: 0; padding: 0; border-radius: 0; }
-  @media (any-pointer: coarse) { .map button { height: 22px; } }
+  .rows, .map { display: grid; grid-auto-rows: var(--rh); row-gap: 3px; padding: 6px 0; align-content: start; }
+  .rows { flex: none; width: 34px; }
+  .rows span { display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; font-size: 11px; color: #8a8a8a; font-variant-numeric: tabular-nums; }
+  .map { flex: 1; min-width: 0; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: 1px; padding-right: 8px; }
+  .map button { min-width: 0; min-height: 0; border: 0; padding: 0; border-radius: 0; }
   /* Cells you can drag keep the finger; free ones still scroll the page. */
   .map .grab { touch-action: none; cursor: grab; }
   .map .hov { filter: brightness(1.18); }
   .map button { position: relative; overflow: visible; }
   .map button:has(span) { z-index: 1; } /* the number may run over its next channels */
   .map .join { box-shadow: 1px 0 0 var(--c); }
-  .map span { position: absolute; z-index: 1; left: 2px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 9px; font-weight: 700; line-height: 1; color: #000b; pointer-events: none; }
+  .map span { position: absolute; z-index: 1; left: 4px; top: 3px; font-size: 12px; line-height: 16px; text-align: left; color: #000c; white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .map i { position: absolute; left: 0; right: 0; bottom: 3px; padding: 0 1px; font-style: normal; font-size: 10px; line-height: 12px; text-align: center; color: #0009; overflow: hidden; pointer-events: none; }
+  .map.low i { display: none; }
+  .map.low span { top: 50%; transform: translateY(-50%); }
   .legend { flex: 0 1 auto; min-width: 0; overflow: hidden; display: flex; gap: 12px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
