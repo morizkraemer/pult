@@ -43,7 +43,7 @@ export function keyName(k: KeyInfo): string | null {
 
 /** How a key name reads on screen: "S", "Shift+S", "F1", "Enter", "Space", "+". */
 export function keyText(name: string): string {
-  const cap = (p: string) => (p.length === 1 ? p.toUpperCase() : (p[0].toUpperCase() + p.slice(1)).replace(/^(Arrow)(\w)/, (_, a, b) => a + b.toUpperCase()));
+  const cap = (p: string) => (p === 'ß' ? p : p.length === 1 ? p.toUpperCase() : (p[0].toUpperCase() + p.slice(1)).replace(/^(Arrow)(\w)/, (_, a, b) => a + b.toUpperCase()));
   return name.startsWith('shift+') ? `Shift+${cap(name.slice(6))}` : cap(name);
 }
 export function doesText(d: ShortcutDoes): string {
