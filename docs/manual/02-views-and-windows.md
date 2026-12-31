@@ -421,7 +421,9 @@ changes the second number: `40 Thru -40`.
 Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It
 floats over the desk and never moves it: drag it by its title bar, which also
 shows what you are typing, and it stays where you put it. If it would cover the
-field you tapped, it moves out of the way. **✕** puts it away. It comes in Full
+field you tapped, it moves out of the way. **OK** (or Enter) takes what you typed
+and puts it away; a command that fails keeps it open to correct the line. **✕**
+puts it away without that. It comes in Full
 and Compact sizes (the size key), sits inside the Label pop-up when compact, and
 can be hidden when a real keyboard is attached. ÄÖÜ and symbols are on layer
 keys. Number fields open the calculator instead.

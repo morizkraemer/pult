@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flipSign, formatTime, parseCalc } from './calcParse';
+import { flipSign, formatTime, numberAt, parseCalc } from './calcParse';
 
 describe('parseCalc', () => {
   it('reads numbers and clamps', () => {
@@ -41,6 +41,7 @@ describe('formatTime', () => {
     expect(formatTime(90, 's')).toBe('90');
     expect(formatTime(90, 'm:s')).toBe('1:30');
     expect(formatTime(65.5, 'm:s')).toBe('1:05.5');
+    expect(formatTime(119.99999, 'm:s')).toBe('2:00');
     expect(formatTime(0.5, 'f')).toBe('15f');
     expect(parseCalc(formatTime(65.5, 'm:s'), { kind: 'time' })).toEqual({ ok: true, value: 65.5 });
   });
@@ -75,5 +76,18 @@ describe('flipSign (+/- key)', () => {
     expect(end('-40 Thru -40')).toEqual({ text: '-40 Thru 40', at: 11 });
     expect(flipSign('40 Thru -40', 2)).toEqual({ text: '-40 Thru -40', at: 3 });
     expect(parseCalc('40 Thru -40')).toEqual({ ok: true, value: 40, thru: -40 });
+  });
+});
+
+describe('numberAt (knob steps the number at the cursor)', () => {
+  const at = (t: string, i: number) => { const { from, to } = numberAt(t, i); return t.slice(from, to); };
+  it('finds the side of Thru or / the cursor is in', () => {
+    expect(at('10 Thru 40', 0)).toBe('10');
+    expect(at('10 Thru 40', 10)).toBe('40');
+    expect(at('0/5', 0)).toBe('0');
+    expect(at('0/5', 3)).toBe('5');
+    expect(at('% 50', 4)).toBe('50');
+    expect(at('', 0)).toBe('');
+    expect(at('10 Thru ', 8)).toBe('');
   });
 });

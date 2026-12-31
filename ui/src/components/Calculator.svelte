@@ -6,7 +6,7 @@
   // the tabs beside the pad, medium under it, small behind More.
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { untrack } from 'svelte';
-  import { flipSign, formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
+  import { flipSign, formatTime, numberAt, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
   import { stepper } from '../lib/focus.svelte';
   import GoboDisc from './GoboDisc.svelte';
   import Icon from './Icon.svelte';
@@ -55,9 +55,18 @@
 
   function readout() {
     if (!r) return;
+    // What is typed so far, each number of it, in the next readout.
+    const was = r.readouts?.[ro];
     if (r.kind === 'time') timeRo = TIME_READOUTS[(TIME_READOUTS.indexOf(timeRo) + 1) % TIME_READOUTS.length];
     else if (r.readouts?.length) ro = (ro + 1) % r.readouts.length;
-    text = shown(r.value);
+    const parts = text.split(/(\s*thru\s*|\/)/i).map((s, i) => {
+      if (i % 2 || !s.trim()) return s;
+      const p = parseCalc(s, { kind: r.kind });
+      // "% 50" scales the old value, the same in every readout.
+      if (/^\s*%/.test(s) || !p.ok) return s;
+      return shown(was ? was.from(p.value) : p.value);
+    });
+    text = parts.join('');
     calc.error = '';
     queueMicrotask(() => { input?.focus(); input?.select(); });
   }
@@ -71,28 +80,34 @@
   function put(s: string) {
     const [a, b] = sel();
     text = text.slice(0, a) + s + text.slice(b);
+    calc.error = '';
     caret(a + s.length);
   }
   function caret(p: number) {
     queueMicrotask(() => { input?.focus(); input?.setSelectionRange(p, p); });
   }
   function back() {
+    calc.error = '';
     const [a, b] = sel();
     if (a !== b) { text = text.slice(0, a) + text.slice(b); caret(a); }
     else if (a > 0) { text = text.slice(0, a - 1) + text.slice(a); caret(a - 1); }
   }
   function del() {
+    calc.error = '';
     const [a, b] = sel();
     if (a !== b) { text = text.slice(0, a) + text.slice(b); caret(a); }
     else { text = text.slice(0, a) + text.slice(a + 1); caret(a); }
   }
   function move(d: number) { const [a] = sel(); caret(Math.max(0, Math.min(text.length, a + d))); }
+  function clear() { text = ''; calc.error = ''; caret(0); }
   function sign() {
+    if (r?.typed) return; // an address has no sign
     const f = flipSign(text, sel()[1]);
     text = f.text; caret(f.at);
     calc.error = '';
   }
-  const thru = () => put(' Thru ');
+  // With the whole value selected (as it opens) Thru goes on from it: 50 Thru …
+  const thru = () => { const [a, b] = sel(); if (a === 0 && b === text.length) input?.setSelectionRange(b, b); put(' Thru '); };
   function please() { calc.submit(text, ro); }
   // A controller (browse encoder) steps the typed number; its push is Please.
   const steps = stepper(0.01);
@@ -101,12 +116,17 @@
     const n = steps(d);
     if (!n) return;
     if (r.typed) { text = r.typed.step(text, n); calc.error = ''; return; }
-    const res = parseCalc(text, { kind: r.kind });
+    // The number the cursor is in: one side of a Thru or an in/out split.
+    const { from, to } = numberAt(text, sel()[0]);
+    const old = text.slice(from, to), res = parseCalc(old, { kind: r.kind });
+    if (old && !res.ok) return; // half typed: leave it
     const by = r.kind === 'time' ? 0.1 : 1;
-    const now = res.ok ? res.value : 0;
-    const v = Math.round((now + n * by) * 1000) / 1000;
-    text = r.kind === 'time' ? formatTime(Math.max(0, v), timeRo) : String(v);
+    const v = Math.round(((res.ok ? res.value : 0) + n * by) * 1000) / 1000;
+    const now = r.kind === 'time' ? formatTime(Math.max(0, v), timeRo) : String(v);
+    text = text.slice(0, from) + now + text.slice(to);
     calc.error = '';
+    // Selected, so typing replaces it and the next step finds it again.
+    queueMicrotask(() => { input?.focus(); input?.setSelectionRange(from, from + now.length); });
   }
   $effect(() => {
     calc.please = please; calc.nudge = nudge;
@@ -120,6 +140,8 @@
     else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (r?.thru) thru(); }
     // - after a number flips it like the +/- key; over a selected value it starts a new one.
     else if (e.key === '-' && !e.metaKey && !e.ctrlKey && !r?.typed && sel()[0] === sel()[1]) { e.preventDefault(); sign(); }
+    // The decimal key of a German keyboard.
+    else if (e.key === ',') { e.preventDefault(); put('.'); }
     else if (r?.kind === 'time' && /^[dhmsf]$/i.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); put(e.key.toUpperCase()); }
   }
   function special(k: CalcKey) { calc.close(); k.run(); }
@@ -141,8 +163,11 @@
   });
 
   const u = $derived(r?.unit ? ` ${r.unit}` : '');
-  const range = $derived(!r ? '' : r.min !== undefined && r.max !== undefined ? `[${r.min} … ${r.max}${u}]`
-    : r.max !== undefined ? `[up to ${r.max}${u}]` : r.unit ? `[${r.unit}]` : '');
+  // The limits in the readout that is typed in (DMX: 0 … 255).
+  const lim = (v: number) => { const R = r?.readouts?.[ro]; return R ? trim(R.to(v)) : v; };
+  const u2 = $derived(r?.readouts?.[ro] ? '' : u);
+  const range = $derived(!r ? '' : r.min !== undefined && r.max !== undefined ? `[${lim(r.min)} … ${lim(r.max)}${u2}]`
+    : r.max !== undefined ? `[up to ${lim(r.max)}${u2}]` : r.unit ? `[${r.unit}]` : '');
   const NUM = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.'];
 </script>
 
@@ -151,7 +176,9 @@
 {#if r}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) calc.close(); }}></div>
-  <div class="calc {size}" class:notabs={!tabs.length} bind:this={el} style="left:{pos.left}px;top:{pos.top}px" role="dialog" aria-label="Calculator: {r.title}">
+  <!-- Keys leave the caret in the value, so a hardware keyboard keeps typing there. -->
+  <div class="calc {size}" class:notabs={!tabs.length} bind:this={el} style="left:{pos.left}px;top:{pos.top}px" role="dialog" aria-label="Calculator: {r.title}"
+    onmousedown={(e) => { if (e.target !== input) e.preventDefault(); }}>
     <div class="ct">
       {#if r.layer && size !== 'small'}<span class="dim">[{r.layer}]</span>{/if}
       <b>{size === 'small' ? r.title : `Edit ${r.title}`}</b>
@@ -185,15 +212,15 @@
           <button type="button" class="k f" onclick={back}>Back</button><button type="button" class="k f" onclick={del}>Del</button>
           <button type="button" class="k f" onclick={() => caret(0)}>Home</button><button type="button" class="k f" onclick={() => caret(text.length)}>End</button>
           <button type="button" class="k f" onclick={() => move(-1)} aria-label="Cursor left"><Icon n="left" /></button><button type="button" class="k f" onclick={() => move(1)} aria-label="Cursor right"><Icon n="right" /></button>
-          <button type="button" class="k f" onclick={sign}>+/−</button><button type="button" class="k f" onclick={() => put('%')}>%</button>
-          <button type="button" class="k f" onclick={() => put('=')}>=</button><button type="button" class="k f" onclick={() => { text = ''; caret(0); }}>Clear</button>
+          <button type="button" class="k f" disabled={!!r.typed} onclick={sign}>+/−</button><button type="button" class="k f" onclick={() => put('%')}>%</button>
+          <button type="button" class="k f" onclick={() => put('=')}>=</button><button type="button" class="k f" onclick={clear}>Clear</button>
           <button type="button" class="k pl" onclick={please}>Please</button>
         </div>
       {:else if size === 'medium'}
         <div class="fk med">
           <button type="button" class="k f" onclick={back}>Back</button>
-          <button type="button" class="k f" onclick={() => { text = ''; caret(0); }}>Clear</button>
-          <button type="button" class="k f" onclick={sign}>+/−</button>
+          <button type="button" class="k f" onclick={clear}>Clear</button>
+          <button type="button" class="k f" disabled={!!r.typed} onclick={sign}>+/−</button>
           <button type="button" class="k f" onclick={() => put('%')}>%</button>
           <button type="button" class="k pl" onclick={please}>Please</button>
         </div>
@@ -207,7 +234,7 @@
     </div>
     {#if size === 'small'}
       <div class="sm">
-        {#if !more}<button type="button" class="k f" onclick={sign}>+/−</button>{/if}
+        {#if !more}<button type="button" class="k f" disabled={!!r.typed} onclick={sign}>+/−</button>{/if}
         {#if tabs.length || r.thru}<button type="button" class="k f" onclick={() => (more = !more)}>{more ? 'Pad' : 'More'}</button>{/if}
         {#if more && r.thru}<button type="button" class="k th" onclick={thru}>Thru</button>{/if}
         <button type="button" class="k pl" onclick={please}>Please</button>

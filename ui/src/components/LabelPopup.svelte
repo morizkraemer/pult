@@ -17,8 +17,11 @@
 
   const mode = $derived(keyboard.mode);
   const phone = $derived(vw < 600);
+  // ✕ on the floating keyboard: away until the keyboard key or a tap in the field.
+  let closed = $state(false);
+  const up = $derived(mode !== 'hidden' && !closed);
   const inPop = $derived(mode === 'compact' && !phone);
-  const dock = $derived(mode === 'full' || (mode === 'compact' && phone));
+  const dock = $derived(up && (mode === 'full' || phone));
   const width = $derived(mode === 'full' ? 640 : mode === 'compact' ? 560 : 440);
 
   const cancel = () => (swipey.labelling = null);
@@ -26,8 +29,8 @@
 
   $effect(() => {
     const el = input;
-    if (!el) return;
-    keyboard.attach(el, { dock, onEnter: ok, onClose: () => {} });
+    if (!el || closed) return;
+    keyboard.attach(el, { dock, onEnter: ok, onClose: () => (closed = true) });
   });
   // Old name selected, so typing replaces it (MA3).
   tick().then(() => { input?.focus(); input?.select(); keyboard.autoShift(); });
@@ -48,7 +51,8 @@
   let veilDown = false;
 
   function toggle() {
-    keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden';
+    if (closed) closed = false;
+    else keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden';
     input?.focus();
   }
   function clear() { keyboard.target = input ?? null; keyboard.clear(); input?.focus(); }
@@ -64,7 +68,7 @@
   <div class="pt"><b>Label {l.target.words}</b>
     <button type="button" class="x" aria-label="Cancel" onclick={cancel}><Icon n="close" /></button></div>
   <div class="body">
-    <input bind:this={input} type="text" bind:value={l.name} aria-label="Name" data-osk="off" autocomplete="off" spellcheck="false" onblur={keep}
+    <input bind:this={input} type="text" bind:value={l.name} aria-label="Name" data-osk="off" autocomplete="off" spellcheck="false" onblur={keep} onpointerdown={() => (closed = false)}
       inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'}
       onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } }} />
     <button type="submit" class="btn ok">OK</button>
@@ -72,9 +76,9 @@
       <div class="left"><button type="button" class="btn" onclick={cancel}>Cancel</button>
         <button type="button" class="btn" onpointerdown={(e) => e.preventDefault()} onclick={clear}>Clear</button></div>
     {:else}<span></span>{/if}
-    <button type="button" class="btn kbt" class:on={mode !== 'hidden'} onpointerdown={(e) => e.preventDefault()} onclick={toggle}
-      aria-label={mode === 'hidden' ? 'Show the screen keyboard' : 'Hide the screen keyboard'} aria-pressed={mode !== 'hidden'}>
-      <Icon n="keyboard" size={20} /><span class="ar"><Icon n={mode === 'hidden' ? 'up' : 'down'} /></span></button>
+    <button type="button" class="btn kbt" class:on={up} onpointerdown={(e) => e.preventDefault()} onclick={toggle}
+      aria-label={up ? 'Hide the screen keyboard' : 'Show the screen keyboard'} aria-pressed={up}>
+      <Icon n="keyboard" size={20} /><span class="ar"><Icon n={up ? 'down' : 'up'} /></span></button>
   </div>
   {#if inPop}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}
 </form>

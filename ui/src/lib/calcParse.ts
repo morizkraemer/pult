@@ -73,13 +73,22 @@ export function parseCalc(text: string, o: CalcOpts = {}): CalcResult {
   return { ok: true, value: fit(a, o), thru: fit(b, o) };
 }
 
+/** Where the number the cursor is in starts and ends: one side of a Thru or a
+ *  split "/", without spaces and a leading = or %. */
+export function numberAt(text: string, at: number): { from: number; to: number } {
+  let from = 0, to = text.length;
+  for (const m of text.matchAll(/thru|\//gi)) {
+    if (m.index + m[0].length <= at) from = m.index + m[0].length;
+    else { to = m.index; break; }
+  }
+  from += text.slice(from, to).match(/^[\s=%]*/)![0].length;
+  return { from, to: from + text.slice(from, to).trimEnd().length };
+}
+
 /** The +/- key: flips the sign of the number the cursor is in, so each side of
  *  "40 Thru -40" (or of a split "/") has its own. Returns the new text and cursor. */
 export function flipSign(text: string, at: number): { text: string; at: number } {
-  let from = 0;
-  for (const m of text.matchAll(/thru|\//gi)) if (m.index + m[0].length <= at) from = m.index + m[0].length;
-  // The sign goes on the number itself: after spaces and a leading = or %.
-  from += text.slice(from).match(/^[\s=%]*/)![0].length;
+  const { from } = numberAt(text, at);
   const old = /^[+-]/.exec(text.slice(from))?.[0] ?? '';
   const sign = old === '-' ? '' : '-';
   const by = sign.length - old.length;
@@ -95,6 +104,7 @@ const trim = (v: number, d = 3) => String(+v.toFixed(d));
 export function formatTime(sec: number, r: TimeReadout, fps = 30): string {
   if (r === 'f') return `${Math.round(sec * fps)}f`;
   if (r === 'm:s') {
+    sec = +sec.toFixed(3); // before the split, or 119.9999 reads 1:60
     const m = Math.floor(sec / 60), s = sec - m * 60;
     return `${m}:${s < 10 ? '0' : ''}${trim(s)}`;
   }

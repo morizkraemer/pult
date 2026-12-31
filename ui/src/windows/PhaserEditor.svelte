@@ -22,6 +22,7 @@
   import Pool from '../components/Pool.svelte';
   import PanTiltPad from '../components/PanTiltPad.svelte';
   import PhaserCurves from '../components/PhaserCurves.svelte';
+  import { calc } from '../lib/calc.svelte';
   import PhaserSheet from '../components/PhaserSheet.svelte';
   import PhaserStepBar from '../components/PhaserStepBar.svelte';
   import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
@@ -89,8 +90,7 @@
   });
 
   // ---------------------------------------------------------- settings (large)
-  // `from` = the first of two fields (Phase from → to).
-  let editing = $state<{ key: string; text: string; from?: string } | null>(null);
+  // `from` = the first of two values (Phase from Thru to).
   // MA3 SpeedMaster layer: the phaser's own link to a speed master; none =
   // it follows the sequence it plays in (Sequence Settings Speed Master).
   // Every ▾ and the Speed master tile open Pult's Dropdown (one at a time).
@@ -114,7 +114,7 @@
       { k: 'SPEED', v: `${speedText(p, pe.speed).bpm} · ${speedText(p, pe.speed).hz} · ${speedText(p, pe.speed).sec}`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
       { k: 'SPEED MASTER', v: masterLabel, tap: (el) => openDd(el, speedMasterSpec(show, engine.snap, 'Phaser Speed master', p.speed_master, 'follows its sequence',
         (n) => pe.update((q) => { if (n == null) delete q.speed_master; else q.speed_master = n; }))) },
-      { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { from: () => from, get: () => to, set: (n, a) => pe.update((q) => { q.phase_to = n; if (a !== undefined) q.phase_from = a; }), unit: '° from → to' } },
+      { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { from: () => from, get: () => to, set: (n, a) => pe.update((q) => { q.phase_to = n; if (a !== undefined) q.phase_from = a; }), unit: '°' } },
       // MA3 Width: % of a beat (200 % = two beats); Measure: beats in a cycle.
       { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %${p.steps.some((s) => s.width != null) ? ' · per step' : ''}`,
         edit: pctEdit((q) => q.width, (q, v) => { q.width = Math.max(0.01, v); for (const s of q.steps) delete s.width; }, 16) },
@@ -142,14 +142,16 @@
     ];
   });
   function startEdit(s: Setting, el: Element) {
-    if (s.edit) editing = { key: s.k, text: String(+s.edit.get().toFixed(2)), from: s.edit.from && String(+s.edit.from().toFixed(2)) };
-    else s.tap?.(el);
-  }
-  function commitEdit(s: Setting) {
-    const n = parseFloat(String(editing?.text ?? ''));
-    const from = parseFloat(String(editing?.from ?? ''));
-    if (s.edit && Number.isFinite(n)) { s.edit.set(n, Number.isFinite(from) ? from : undefined); pe.flush(); }
-    editing = null;
+    const ed = s.edit;
+    if (!ed) return void s.tap?.(el);
+    const val = (v: number) => String(+v.toFixed(2)), from = ed.from?.();
+    calc.open({
+      title: s.k, unit: ed.unit, value: +val(ed.get()), min: ed.from ? undefined : 0, thru: !!ed.from,
+      text: from === undefined ? undefined : from === ed.get() ? val(from) : `${val(from)} Thru ${val(ed.get())}`,
+      anchor: el.getBoundingClientRect(),
+      // Phase: one value puts every fixture on it.
+      apply: (n, to) => { if (ed.from) ed.set(to ?? n, n); else ed.set(n); pe.flush(); },
+    });
   }
 
   // ---------------------------------------------------------- 2D (boards 19A/19B)
@@ -174,21 +176,21 @@
   // ‹grey› = from the linked shape, not set here.
   const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
   const run = (fn: () => void) => { fn(); pe.flush(); };
-  // Size / Rotate / Width chips: a number field in place.
-  let tool = $state<{ key: 'size' | 'rotate' | 'width'; text: string } | null>(null);
-  function openTool(key: 'size' | 'rotate' | 'width') {
+  // Size / Rotate / Width chips.
+  function openTool(key: 'size' | 'rotate' | 'width', el: Element) {
     if (!p) return;
     const v = key === 'size' ? (p.size ?? 1) * 100 : key === 'width' ? (p.width ?? 1) * 100 : 0;
-    tool = { key, text: String(Math.round(v)) };
-  }
-  function commitTool() {
-    const t = tool, n = parseFloat(t?.text ?? '');
-    tool = null;
-    if (!t || !Number.isFinite(n)) return;
-    if (t.key === 'size') pe.update((q) => { q.size = Math.max(0, Math.min(2, n / 100)); });
-    else if (t.key === 'width') pe.update((q) => { q.width = Math.max(0.01, Math.min(16, n / 100)); for (const st of q.steps) delete st.width; });
-    else if (n) pe.rotateBy(n);
-    pe.flush();
+    calc.open({
+      title: key[0].toUpperCase() + key.slice(1), value: Math.round(v), unit: key === 'rotate' ? '°' : '%',
+      ...(key === 'size' ? { min: 0, max: 200 } : key === 'width' ? { min: 1, max: 1600 } : {}),
+      anchor: el.getBoundingClientRect(),
+      apply: (n) => {
+        if (key === 'size') pe.update((q) => { q.size = n / 100; });
+        else if (key === 'width') pe.update((q) => { q.width = n / 100; for (const st of q.steps) delete st.width; });
+        else if (n) pe.rotateBy(n);
+        pe.flush();
+      },
+    });
   }
   const pct = (v: number) => `${Math.round(v * 100)}`;
   const sgn = (v: number) => (pe.relative && v > 0 ? '+' : '') + pct(v);
@@ -281,14 +283,8 @@
     {/if}
     {#if mode === 'large'}
       {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
-        {#if k === 'rotate' && !twoD}{:else if tool?.key === k}
-          <form class="chip ed" onsubmit={(e) => { e.preventDefault(); commitTool(); }}>
-            <!-- svelte-ignore a11y_autofocus -->
-            <input class="m" type="number" step="any" bind:value={tool.text} autofocus onblur={commitTool} aria-label={label} />
-            <span class="dim">{k === 'rotate' ? '°' : '%'}</span>
-          </form>
-        {:else}
-          <button type="button" class="chip" onclick={() => openTool(k)}>{label}</button>
+        {#if k !== 'rotate' || twoD}
+          <button type="button" class="chip" onclick={(e) => openTool(k, e.currentTarget)}>{label}</button>
         {/if}
       {/each}
     {/if}
@@ -480,19 +476,8 @@
           <div class="sub"><b>Settings</b><span>also on the encoder bar: Speed, Phase, Accel, Decel, Transition, Width layers</span></div>
           <div class="tiles">
             {#each settingsTiles as s (s.k)}
-              {#if editing?.key === s.k}
-                <form class="tile ed" onsubmit={(e) => { e.preventDefault(); commitEdit(s); }}
-                  onfocusout={(e) => { if (editing && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) commitEdit(s); }}>
-                  <span class="n">{s.k} · {s.edit?.unit}</span>
-                  <!-- svelte-ignore a11y_autofocus -->
-                  <span class="flds">{#if editing.from !== undefined}<input class="m" type="number" step="any" bind:value={editing.from} autofocus aria-label="{s.k} from" /><span class="dim">→</span>{/if}
-                    <input class="m" type="number" step="any" bind:value={editing.text} autofocus={editing.from === undefined} aria-label={editing.from !== undefined ? `${s.k} to` : s.k} /></span>
-                  <button type="submit" hidden aria-label="Set">Set</button>
-                </form>
-              {:else}
-                <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}
-                  onpointerdown={(e) => { if (s.dd) holdAt = e.currentTarget.getBoundingClientRect(); }} use:holdAction={s.dd ? () => holdAt && s.dd && (dd = { spec: s.dd(), at: holdAt }) : null}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
-              {/if}
+              <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}
+                onpointerdown={(e) => { if (s.dd) holdAt = e.currentTarget.getBoundingClientRect(); }} use:holdAction={s.dd ? () => holdAt && s.dd && (dd = { spec: s.dd(), at: holdAt }) : null}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
             {/each}
           </div>
         </section>
@@ -560,9 +545,6 @@
   .chip:disabled { opacity: .35; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 46px; }
-  .tile.ed { border-color: var(--sel-edge); }
-  .flds { display: flex; align-items: center; gap: 4px; }
-  .tile.ed input { min-width: 0; height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
   .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow: hidden; }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
@@ -572,8 +554,6 @@
   .inh { color: var(--dim, #8f8f8f); }
   .chip.ph { color: var(--phaser); }
   .tools .lbl { align-self: center; font-size: 11px; padding: 0 2px 0 8px; }
-  .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel-edge); }
-  .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
   .phases { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; font-size: 11px; background: var(--win); }
   .pchip { height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--phaser); font-size: 11px; }
   .small { font-size: 11px; }

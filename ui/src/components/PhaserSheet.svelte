@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { calc } from '../lib/calc.svelte';
   // MA3 Phaser Editor Sheet view: a spreadsheet of the steps (columns) and
   // layers (rows): Absolute and Relative per attribute, then Accel, Decel,
   // Transition, Width. Several values in one cell (a fan kept per fixture,
@@ -59,11 +60,11 @@
     return (rel ? s.relative?.[a] : s.values[a]) !== undefined || (!rel && Object.values(s.fixtures ?? {}).some((x) => x[a] !== undefined));
   }
 
-  let editing = $state<{ id: string; i: number; text: string } | null>(null);
-  function commit(l: Line, i: number) {
-    const n = parseFloat(editing?.text ?? '');
-    editing = null;
-    if (!Number.isFinite(n)) return;
+  function edit(l: Line, i: number, el: Element) {
+    if (!pe.picked(i) || pe.selStep === null) pe.step = i;
+    calc.open({ title: `${l.label} step ${i + 1}`, value: l.cells[i].edit, unit: '%', anchor: el.getBoundingClientRect(), apply: (n) => commit(l, i, n) });
+  }
+  function commit(l: Line, i: number, n: number) {
     const k = l.kind, v = n / 100;
     pe.update((q) => {
       const s = q.steps[i];
@@ -82,13 +83,7 @@
 
 {#snippet cell(l: Line, i: number)}
   {@const c = l.cells[i]}
-  <td class="m" class:own={c.own} class:pick={pe.picked(i)} onclick={() => { if (!pe.picked(i) || pe.selStep === null) pe.step = i; editing = { id: l.id, i, text: String(c.edit) }; }}>
-    {#if editing && editing.id === l.id && editing.i === i}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="m" type="number" step="any" bind:value={editing.text} autofocus aria-label="{l.label} step {i + 1}"
-        onblur={() => commit(l, i)} onkeydown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') editing = null; }} />
-    {:else}{c.text}{/if}
-  </td>
+  <td class="m" class:own={c.own} class:pick={pe.picked(i)} onclick={(e) => edit(l, i, e.currentTarget)}>{c.text}</td>
 {/snippet}
 
 <div class="sheet" class:compact>
@@ -129,7 +124,6 @@
   tr.abs th.lab, th.abs { box-shadow: inset 3px 0 0 #e58b7f; }
   tr.rel th.lab, th.rel { box-shadow: inset 3px 0 0 #e58b7f80; }
   tr.accel th.lab, tr.decel th.lab, tr.transition th.lab, tr.width th.lab, th.accel, th.decel, th.transition, th.width { box-shadow: inset 3px 0 0 #5fc4d8; }
-  input { width: 64px; background: #0d0d0d; color: var(--sel); border: 1px solid var(--sel); text-align: right; font-size: 12px; }
   .note { font-size: 11px; padding: 6px 8px; margin: 0; }
   .dim { color: #8f8f8f; }
 </style>
