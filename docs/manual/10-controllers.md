@@ -10,7 +10,7 @@ functions yourself. Controllers plug into either computer:
   faders included. Needs Chrome or Edge, opened over HTTPS
   (`https://<engine ip>:7443`, see Getting started); Safari has neither. MIDI
   devices are found by themselves after the browser asks once; for a USB
-  controller such as the F1 tap **+ USB controller (F1)** in Menu > Surfaces
+  controller such as the F1 tap **USB controller (F1)** in Menu > Surfaces
   once and pick it, and the browser remembers it.
 - **The engine's computer.** `pultd` reads MIDI and HID plugged into its own
   machine too. If a screen forwards a device with the same name, the screen's
@@ -29,8 +29,8 @@ as the port name is the same there.
 
 ## Connecting a controller
 
-**Menu > Surfaces** lists your surfaces on the left, each **Connected** or
-**Not connected**. A controller that is plugged in but has no surface yet is
+**Menu > Surfaces** opens on the list of your surfaces, each controller
+**Connected** or **Not connected**. A controller that is plugged in but has no surface yet is
 listed there too: tap it to make one. What every control does is set on its
 surface (see [Surfaces define the executors](#surfaces-define-the-executors)).
 
@@ -40,8 +40,8 @@ the position of your hand while you move it too, so it doesn't run back to an
 older level when you let go. On an X-Touch that reports touch, positions the motor passes on its way to a level Pult sent are
 ignored unless your hand is on the fader.
 
-**Learn touch** (a fader selected in *Menu > Surfaces*): for a touch-sensitive
-motor fader without a profile, tap it and touch the fader; the note it sends
+**Touch** (a fader selected in *Menu > Surfaces*): for a touch-sensitive
+motor fader without a profile, tap **Learn** and touch the fader; the note it sends
 becomes its touch message. Pult then knows when your hand is on it and when you
 let go (needed for the executor's **On release**). The X-Touch profile knows its
 touch notes already.
@@ -89,7 +89,7 @@ A button links only when it sits directly next to the fader or knob. On
 screen it stays where it is on the hardware: a button under a fader is drawn
 under the fader, one above it above.
 
-**Numbering** (per surface): *reading order* (n01, n02 …), or *Strips*:
+**Numbers run** (per surface): *In rows* (n01, n02 …), or *Per strip*:
 every row of executors starts at a new ten, so a column keeps its last
 digit (strip 3 = n03, n13, n23 …; up to 10 columns).
 
@@ -97,48 +97,55 @@ A show starts with **1 Faders** (10 faders with a key, 101-110) and **2
 Buttons** (8 × 4 keys, 201-232). The same sequence can sit on several
 executors (MA3 way), for example on a fader and on a button.
 
-1. **+ New surface**: *Touch only* (Button page, Fader bank, Knob row) or
-   *Hardware* (Kontrol F1, X-Touch MC, X-Touch Compact, nanoKONTROL2, APC mini
-   mk2), or *Empty*. A plugged-in device is picked automatically; otherwise
-   choose it under *Device*. Set the surface **number** next to its name.
-2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and
-   tap empty cells. Drag controls to move them, drag a box to select several.
+Tap a surface in the list to open it: its drawing, and beside it (under it on
+an upright tablet) what you can set. With nothing selected that is the surface
+itself (name, number, controller, numbering, groups, rings, delete), otherwise
+the controls you selected. What doesn't apply is grey. A touch-only surface has
+no controller settings, so you can build one on a tablet.
+
+1. **New surface**: *On screen, touch only* (Button page, Fader bank, Knob row,
+   or Empty to draw your own) or *For a controller* (Kontrol F1, X-Touch MC,
+   X-Touch Compact, nanoKONTROL2, APC mini mk2, or Empty for another one). A
+   plugged-in device is picked automatically; otherwise choose it under
+   **Controller**.
+2. **Draw**: pick **Knob**, **Fader**, **Button** … at the top and tap empty
+   cells, or set **In a row** and tap **Add row**. With **Select** you tap a
+   control to set it, drag to move it, or drag a box to select several. With
+   **Several** every tap adds a control to the selection or takes it out.
    Every control shows the executor it plays.
    A control can be several cells tall (**Height**, or drag its bottom edge),
    so a fader can sit next to a column of keys; its key moves with it.
-3. **Link**: select a fader or knob and a key, **Link: one executor**.
-   **Key on its own** splits them. *Link like the drawing again* undoes all
-   hand linking. A linked pair has a plain frame around it.
-   **Groups** give the colours: select controls that belong together (a knob
-   row, a button page, the faders) and **Make group**. Every group has its own
+3. **Fader or knob + key**: select a fader or knob and a key and tap **Link**:
+   they become one executor, with a plain frame around them. **Split** takes
+   them apart. **Links to keys** (nothing selected) undoes all of it.
+4. **Group** gives colours: select controls that belong together (a knob
+   row, a button page, the faders) and pick *New group*. Every group has its own
    colour (no two groups share one, and none looks like the executor or
    extras colour), in the drawing and on the controller's LEDs, not in
-   Playbacks; executors in no group share one colour. Rename, recolour (tap the
-   swatch) or delete groups in the *Groups* panel. The Kontrol F1 template
+   Playbacks; executors in no group share one colour. With nothing selected you
+   can rename, recolour (tap the swatch) or delete groups. The Kontrol F1 template
    comes with Knobs (knobs + top pads), Button page (middle pads) and Faders
    (bottom pads, faders, Stop).
-4. **Extras**: select controls and **Make extras**: they play no executor but
-   a command key, Page −/+, Grand master, Blackout, the focused value,
-   encoders 1-5, the list cursor or ring moves (chosen on the right). Extras
-   are hardware only; set one to **On screen** to also get a button for it in
-   Playbacks and the playback bar.
-5. **Preview**: a small preview of the whole surface sits in the drawing's
-   bottom right corner; tap it to see the surface
-   large, as the Playbacks window and the playback bar draw it (*Controls*
-   or *Labels*).
-6. **Learn** (hardware): *Learn in order* asks for every control without a
-   message, top-left first: move each one on the hardware. With controls
-   selected it learns only those. Learning a fader or knob also takes its
+5. **Plays**: *Its executor*, or something else, which makes the control an
+   *extra* (purple): a command key, Page −/+, Grand master, Blackout, the
+   focused value, encoders 1-5, the list cursor or ring moves. On a controller,
+   **Also on screen** gives an extra a button in Playbacks and the playback bar
+   too; on a touch surface it always has one.
+6. **Preview** shows the surface as the Playbacks window and the playback bar
+   draw it (*Controls* or *Labels*).
+7. **Learn** (controllers): **Learn in order** asks for every control without a
+   message, top-left first: move each one on the hardware. **Message** learns
+   only the controls you selected. Learning a fader or knob also takes its
    travel (both ends, plus a 1 % margin), so a control that stops short of
    its ends still reaches 0 and full.
    An endless encoder may have to turn left and right before Learn takes it
    (Pult has to see how it counts); the X-Touch's are known from the first
    click.
-7. **Mode** and **Range** of knobs and encoders, and the range of faders:
-   select one or several, the change goes to all of them. *Learn range* with
-   several selected: move each one to both ends, in any order, then *Done*;
-   the ones you did not move keep their range.
-8. **Ring** of knobs and encoders: how Pult reaches the LED ring around
+8. **Turns** (how a knob or encoder counts) and **Range**: the change goes to
+   every selected control. Tap **Range** and move each one to both ends, in any
+   order, then tap it again; the ones you did not move keep their range.
+   **Reset** goes back to the full range.
+9. **LED ring** of knobs and encoders: how Pult reaches the LED ring around
    it. *Auto* takes what the device profile knows (the X-Touch in MC mode:
    Mackie V-Pot), *Value on its CC* sends 0-127 back on the knob's own CC
    (most other controllers; the device draws dot or fill itself), *Mackie
@@ -163,7 +170,7 @@ encoder bar, so you can set attributes from the hardware (MA3's encoders
 under the screen always do this; Pult's knobs are executors too, so a
 switch).
 
-1. In *Menu > Surfaces*, select the knobs and set **Encoders mode** to
+1. In *Menu > Surfaces*, select the knobs and set **In Encoders mode** to
    *Encoders 1-n, left to right* (or one *Encoder n* per knob). Knobs left on
    *Stays executor* don't change. *Select encoder* makes the knob the select
    encoder instead: it turns the value you touched last (an encoder tile, a
@@ -172,7 +179,7 @@ switch).
    left to right, the rest nothing*: knobs past the fifth get *Nothing* (they
    do nothing while the mode is on, ring dark). Then pick single knobs and
    change them, for example one to *Select encoder*.
-2. Make a button an extra and set it to **Encoders mode**. Tap = on until tapped again, hold = on while held. Its LED is
+2. Select a button and set **Plays** to **Encoders mode**. Tap = on until tapped again, hold = on while held. Its LED is
    lit while on.
 
 While on, knob n turns encoder n of the encoder bar on the screen with
@@ -201,7 +208,7 @@ Every change is sent to the engine at once and replaces only that device's
 settings. Opening a show writes
 them too, when they are out of step.
 
-While *Menu > Surfaces* is open, the controller's input is paused (so
+While a controller's surface is open there, its input is paused (so
 learning a control plays nothing); controls light up live in the drawing as
 you touch them, and the selected ones blink on the hardware.
 
@@ -288,7 +295,7 @@ Like Ableton's session box: a pad controller plays a movable block of
 executors.
 
 - The ring moves on one surface: the Buttons surface (or the one set with
-  **Rings move here** in *Menu > Surfaces*). In the *Button executors*
+  **Moves on this surface** in *Menu > Surfaces*). In the *Button executors*
   window, or a *Playbacks* window on that surface, a coloured box with a tag
   (for example "F1 ⠿") marks which executors the pads play.
 - **Drag the tag** to move the box. Its position is saved with the show and
@@ -297,8 +304,8 @@ executors.
   tap to latch, hold for momentary. The box is dashed while the pads are not
   on it.
 - Ring size, colour and grid width are set per device in *Menu > Surfaces*
-  (*Rings*, on the right).
-- **Turn off** (Menu > Surfaces, on the ring surface) switches rings off for
+  (open the surface, nothing selected).
+- **Moves on this surface** switched off on the ring surface switches rings off for
   the show: the pads then play their own surface's executors.
 - While a command is typed (Store, Label, Move…), a pad completes it with
   that executor instead of firing it.

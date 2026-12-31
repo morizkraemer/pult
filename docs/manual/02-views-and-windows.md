@@ -363,7 +363,7 @@ While a name pop-up, the calculator, Store settings or any other text field
 has the typing, shortcuts pause and **ShCuts** turns red; typing goes into
 that field. The setting is kept per browser and starts off. On a phone the
 button is hidden (F10 still works with a keyboard plugged in). A controller
-button can toggle it too: make it an extra in *Menu > Surfaces* and pick
+button can toggle it too: select it in *Menu > Surfaces* and set **Plays** to
 **Key · Shortcuts**.
 
 ### Your own shortcuts
