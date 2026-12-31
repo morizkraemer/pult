@@ -32,7 +32,7 @@
   // The area the view's windows fill.
   const area = () => document.querySelector('.gw')?.parentElement?.getBoundingClientRect() ?? new DOMRect(0, 36, innerWidth, innerHeight - 36);
   let g = $state.raw(area());
-  const small = $derived(g.width < 700);
+  const small = $derived(g.width < (size === 'full' ? 800 : 700));
   const mx = $derived(small ? 10 : Math.round(g.width * 0.045)), my = $derived(small ? 10 : 24);
   const box = $derived.by(() => {
     if (size === 'side' && !small) return `${side}:${side === 'left' ? g.left + mx : innerWidth - g.right + mx}px;top:${g.top + my}px;width:${Math.min(560, g.width * 0.45)}px;max-height:${g.height - 2 * my}px`;
@@ -98,7 +98,7 @@
   .bd { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #111; overflow: auto; }
   .full > .bd { overflow: hidden; }
   .side > .bd > :global(*), .fit > .bd > :global(*), .card > .bd > :global(*) { flex: none; }
-  .small .ti { min-width: 0; max-width: none; flex: 1; } .small .hd { height: auto; flex-wrap: wrap; } .small .hd > * { height: 56px; } .small .hd > .fill { min-width: 0; } .brk { flex-basis: 100%; height: 0 !important; margin-top: -2px; }
+  .small .ti { min-width: 0; max-width: none; flex: 1; } .small .hd { height: auto; flex-wrap: wrap; } .small .hd > * { height: 56px; } .small .hd > .fill { display: none; } .small .hc:not(.x) { flex: 1 1 100px; width: auto; } .brk { flex-basis: 100%; height: 0 !important; margin-top: -2px; }
   .side .ti, .card .ti { min-width: 0; flex: 1; max-width: none; } .side .fill, .card .fill { display: none; } .side .hc { width: 74px; padding: 9px 10px; } .side .hc.x { width: 54px; padding: 0; } .side .nm { font-size: 18px; }
   /* Editors that still bring their own pop-up box and title bar. */
   .bd :global(.pop) { position: static; transform: none; width: 100%; height: 100%; max-height: none; border: 0; box-shadow: none; background: none; }

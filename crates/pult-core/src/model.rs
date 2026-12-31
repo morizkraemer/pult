@@ -596,6 +596,7 @@ impl Show {
     /// values don't fit, or the links run in a circle.
     pub fn sync_followers(&mut self) {
         self.copy_followed();
+        self.sync_embeds();
         self.sync_ranges();
         // Once more: a range just worked out goes on to its followers.
         self.copy_followed();
@@ -631,6 +632,77 @@ impl Show {
         }
     }
 
+    /// Embedded values take what their presets give now. A link goes (its
+    /// value stays) when that preset does not give the value any more, or
+    /// when this one does not hold it.
+    fn sync_embeds(&mut self) {
+        // A preset can embed values that are embedded themselves.
+        for _ in 0..self.presets.len() {
+            let mut changed = false;
+            for i in 0..self.presets.len() {
+                if self.presets[i].embeds.is_empty() {
+                    continue;
+                }
+                let mut p = self.presets[i].clone();
+                if p.follows.is_some() || p.is_range() {
+                    p.embeds.clear();
+                }
+                let held: BTreeMap<(Level, Attribute), f32> = p
+                    .fixed_entries()
+                    .into_iter()
+                    .map(|(l, a, v)| ((l, a), v))
+                    .collect();
+                let mut given: BTreeMap<PresetId, BTreeMap<(FixtureId, Attribute), f32>> =
+                    BTreeMap::new();
+                for e in &p.embeds {
+                    given.entry(e.from).or_default();
+                }
+                for (from, vals) in &mut given {
+                    let Some(src) = self
+                        .preset(*from)
+                        .filter(|s| s.id != p.id && !s.is_range() && s.phaser().is_none())
+                    else {
+                        continue;
+                    };
+                    let mut ids: Vec<FixtureId> = p
+                        .embeds
+                        .iter()
+                        .filter(|e| e.from == *from)
+                        .map(|e| e.fixture)
+                        .collect();
+                    ids.dedup();
+                    let v = src.resolve(self, &ids);
+                    vals.extend(v.into_iter().map(|(f, a, v)| ((f, a), v)));
+                }
+                let mut put = Vec::new();
+                p.embeds.retain_mut(|e| {
+                    e.attributes.retain(|a| {
+                        let now = given[&e.from].get(&(e.fixture, a.clone()));
+                        let old = held.get(&(e.level.clone(), a.clone()));
+                        if let (Some(now), Some(old)) = (now, old) {
+                            if now != old {
+                                put.push((e.level.clone(), a.clone(), *now));
+                            }
+                        }
+                        now.is_some() && old.is_some()
+                    });
+                    !e.attributes.is_empty()
+                });
+                for (l, a, v) in put {
+                    p.put_fixed(&l, &a, v);
+                }
+                if p != self.presets[i] {
+                    self.presets[i] = p;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+            self.copy_followed();
+        }
+    }
+
     /// Presets whose own values were changed since `before` stop following
     /// (call before [`Self::sync_followers`]).
     pub(crate) fn unlink_changed(&mut self, before: &Show) {
@@ -658,6 +730,27 @@ impl Show {
             .collect();
         for p in self.presets.iter_mut().filter(|p| changed.contains(&p.id)) {
             p.follows = None;
+        }
+        // An embedded value set by hand is the preset's own from then on.
+        for i in 0..self.presets.len() {
+            let p = &self.presets[i];
+            let Some(old) = before.preset(p.id).filter(|_| !p.embeds.is_empty()) else {
+                continue;
+            };
+            if old.content == p.content {
+                continue;
+            }
+            let was = old.fixed_entries();
+            let own: Vec<(Level, Attribute)> = p
+                .fixed_entries()
+                .into_iter()
+                .filter(|e| !was.contains(e))
+                .map(|(l, a, _)| (l, a))
+                .filter(|(l, a)| old.embedded(l, a).is_some_and(|o| p.embedded(l, a) == Some(o)))
+                .collect();
+            for (l, a) in own {
+                self.presets[i].unembed(&l, &a);
+            }
         }
         // Values stored into a preset that plays a range: they play now.
         for p in self.presets.iter_mut().filter(|p| p.is_range()) {
@@ -1431,6 +1524,10 @@ pub struct Preset {
     /// copy, kept up to date by [`Show::sync_followers`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follows: Option<PresetId>,
+    /// Single values that come from other presets (MA3 embedded presets):
+    /// `content` holds a copy, kept up to date by [`Show::sync_followers`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub embeds: Vec<Embed>,
     /// Points the values run through over the fixtures (MA3 MAgic). While
     /// it is on, `content` holds the first point's values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1443,6 +1540,16 @@ pub struct Preset {
     /// unlocked. It can still be called.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lock: bool,
+}
+
+/// Values of a preset that another one gives: these attributes on one level.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Embed {
+    pub from: PresetId,
+    pub level: Level,
+    /// Whose value of `from` it is (a shared level takes one fixture's).
+    pub fixture: FixtureId,
+    pub attributes: std::collections::BTreeSet<Attribute>,
 }
 
 /// A preset as read from a file. Shows from before presets held steps
@@ -1469,6 +1576,8 @@ struct PresetIn {
     matricks: Option<crate::matricks::Matricks>,
     #[serde(default)]
     follows: Option<PresetId>,
+    #[serde(default)]
+    embeds: Vec<Embed>,
     #[serde(default)]
     range: Option<crate::range::PresetRange>,
     #[serde(default)]
@@ -1508,6 +1617,7 @@ impl From<PresetIn> for Preset {
             spread: f.spread,
             matricks: f.matricks,
             follows: f.follows,
+            embeds: f.embeds,
             range: f.range,
             action: f.action,
             lock: f.lock,
@@ -1601,6 +1711,7 @@ impl Preset {
             spread: None,
             matricks: None,
             follows: None,
+            embeds: vec![],
             range: None,
             action: None,
             lock: false,
@@ -1775,6 +1886,40 @@ impl Preset {
         true
     }
 
+    /// The preset this value comes from.
+    pub fn embedded(&self, level: &Level, a: &Attribute) -> Option<PresetId> {
+        let e = self
+            .embeds
+            .iter()
+            .find(|e| e.level == *level && e.attributes.contains(a));
+        e.map(|e| e.from)
+    }
+
+    /// The value is the preset's own from now on.
+    pub fn unembed(&mut self, level: &Level, a: &Attribute) {
+        for e in self.embeds.iter_mut().filter(|e| e.level == *level) {
+            e.attributes.remove(a);
+        }
+        self.embeds.retain(|e| !e.attributes.is_empty());
+    }
+
+    /// The value (already in the preset) comes from another preset.
+    pub fn embed(&mut self, level: &Level, a: &Attribute, from: PresetId, fixture: FixtureId) {
+        self.unembed(level, a);
+        let same = |e: &&mut Embed| e.from == from && e.level == *level && e.fixture == fixture;
+        match self.embeds.iter_mut().find(same) {
+            Some(e) => {
+                e.attributes.insert(a.clone());
+            }
+            None => self.embeds.push(Embed {
+                from,
+                level: level.clone(),
+                fixture,
+                attributes: [a.clone()].into(),
+            }),
+        }
+    }
+
     /// Takes a fixed value off one level. True if there was one.
     pub fn remove_fixed(&mut self, level: &Level, a: &Attribute) -> bool {
         if crate::phaser::moves_absolute(&self.content, a) {
@@ -1829,6 +1974,12 @@ impl Preset {
         let points = self.range.iter_mut().flat_map(|r| r.steps_mut());
         for st in self.content.steps.iter_mut().chain(points) {
             keys(&mut st.fixtures, re);
+        }
+        for e in &mut self.embeds {
+            re(&mut e.fixture);
+            if let Level::Fixture(f) = &mut e.level {
+                re(f);
+            }
         }
         if let Some(sp) = &mut self.spread {
             keys(&mut sp.slots, re);
@@ -2518,7 +2669,8 @@ impl PhaserStep {
 
 /// One level of a step's absolute values (MA3 Universal / Global /
 /// Selective data).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     Shared,
     Type(FixtureTypeId),

@@ -618,6 +618,8 @@ export interface Context {
 export type Shield = 'off' | 'up_from_zero' | 'above_zero';
 /** MA3 Store Settings: If not empty, Cue Only, Shield tracked values, Preset Mode, plus Pult's Skip tracked values. */
 export interface StoreDefaults {
+  /** MA3 Data Source: the programmer, or what the lamps show now. Missing = programmer. */
+  source?: 'programmer' | 'output';
   ifNotEmpty: 'ask' | 'merge' | 'overwrite' | 'remove' | 'release';
   cueOnly: boolean;
   shield: Shield;

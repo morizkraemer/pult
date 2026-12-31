@@ -5139,6 +5139,28 @@ fn only_preset(show: &Show, p: &Programmer) -> Option<PresetId> {
     (fixed && p.values.is_empty() && p.lines.iter().all(same)).then_some(id)
 }
 
+/// What the programmer holds as fixed values: from the presets it runs (and
+/// which one), then the typed ones on top.
+type Held = BTreeMap<FixtureId, BTreeMap<crate::Attribute, (f32, Option<PresetId>)>>;
+fn programmer_held(show: &Show, p: &Programmer) -> Held {
+    let mut out = Held::new();
+    for l in p.lines.iter().filter(|l| l.phaser(show).is_none()) {
+        // A range gives every fixture its own value; there is no one to take.
+        let from = match l.content {
+            LineContent::Preset(id) if l.range(show).is_none() => Some(id),
+            _ => None,
+        };
+        for (f, a, v) in crate::render::line_values(show, l) {
+            out.entry(f).or_default().insert(a, (v, from));
+        }
+    }
+    for (f, vals) in &p.values {
+        let o = out.entry(*f).or_default();
+        o.extend(vals.iter().map(|(a, v)| (a.clone(), (*v, None))));
+    }
+    out
+}
+
 /// [`store_preset`] without passing the change on to its followers.
 fn write_preset(
     show: &mut Show,
@@ -5180,7 +5202,8 @@ fn write_preset(
     // MA3 stores anything empty: with an empty programmer a new preset is
     // made empty; an existing one is left alone. A programmer that holds
     // only other features still stores nothing (see below).
-    let empty = state.programmer.values.is_empty() && prog_phaser.is_none();
+    let held = programmer_held(show, &state.programmer);
+    let empty = held.values().all(|v| v.is_empty()) && prog_phaser.is_none();
     // MAtricks with a Fade or Delay layer are part of what is stored: set
     // now, else the ones a called phaser preset plays with.
     let timed = |m: &crate::matricks::Matricks| {
@@ -5197,7 +5220,7 @@ fn write_preset(
         .and_then(|id| show.preset(id))
         .map(|p| (p.id, p.kind));
     let overwrite = mode == Some(StoreMode::Overwrite);
-    if empty && existing.is_some() && (follow.is_none() || !overwrite) {
+    if empty && existing.is_some() {
         return Err(StateError::EmptyProgrammer);
     }
     // MA3: a feature pool only takes its own feature group's attributes
@@ -5215,27 +5238,25 @@ fn write_preset(
     };
     if let Some(k) = target_kind.filter(|k| !empty && *k != PresetKind::All) {
         let fits = |a: &crate::Attribute| a.family() == k;
-        let any_value = state.programmer.values.values().any(|v| v.keys().any(fits));
+        let any_value = held.values().any(|v| v.keys().any(fits));
         let any_phaser = prog_phaser
             .as_ref()
             .is_some_and(|ph| crate::phaser::attributes(ph).iter().any(fits));
         if !any_value && !any_phaser {
-            let mut held: Vec<PresetKind> = Vec::new();
-            let all = state
-                .programmer
-                .values
+            let mut kinds: Vec<PresetKind> = Vec::new();
+            let all = held
                 .values()
                 .flat_map(|v| v.keys())
                 .cloned()
                 .chain(prog_phaser.iter().flat_map(crate::phaser::attributes));
             for a in all {
                 let f = a.family();
-                if !held.contains(&f) {
-                    held.push(f);
+                if !kinds.contains(&f) {
+                    kinds.push(f);
                 }
             }
-            held.sort_by_key(|f| f.pool());
-            return Err(StateError::NothingFits(k, held));
+            kinds.sort_by_key(|f| f.pool());
+            return Err(StateError::NothingFits(k, kinds));
         }
     }
     let idx = match existing {
@@ -5270,14 +5291,15 @@ fn write_preset(
             show.presets.len() - 1
         }
     };
-    if empty {
-        let p = &mut show.presets[idx];
-        if let Some((id, _)) =
-            follow.filter(|(id, k)| *id != p.id && (p.kind == PresetKind::All || p.kind == *k))
-        {
-            p.follows = Some(id);
-            p.matricks = matricks;
-        }
+    let p = &mut show.presets[idx];
+    let follow = follow
+        .filter(|(id, k)| *id != p.id && (p.kind == PresetKind::All || p.kind == *k))
+        .filter(|_| existing.is_none() || overwrite);
+    if let Some((id, _)) = follow {
+        p.follows = Some(id);
+        p.matricks = matricks;
+    }
+    if empty || follow.is_some() {
         return Ok(p.id);
     }
     let types: BTreeMap<FixtureId, FixtureTypeId> = show
@@ -5304,6 +5326,7 @@ fn write_preset(
     p.range_off();
     if overwrite {
         p.range = None;
+        p.embeds.clear();
         p.content = Preset::empty_content();
         p.spread = None;
         p.matricks = None;
@@ -5367,19 +5390,25 @@ fn write_preset(
     // gives the value. They go into step 1 as fixed values, except where
     // the steps move the attribute (a value is fixed or moving, never
     // both).
-    let mut writes: BTreeMap<Level, AttributeValues> = BTreeMap::new();
-    for (fid, vals) in &state.programmer.values {
+    type Write = (f32, Option<PresetId>, FixtureId);
+    let mut writes: BTreeMap<Level, BTreeMap<crate::Attribute, Write>> = BTreeMap::new();
+    for (fid, vals) in &held {
         let Some(level) = level_of(*fid) else {
             continue;
         };
         let w = writes.entry(level).or_default();
         for (a, v) in vals.iter().filter(|(a, _)| fits(a)) {
-            w.entry(a.clone()).or_insert(*v);
+            w.entry(a.clone()).or_insert((v.0, v.1, *fid));
         }
     }
     for (level, vals) in writes {
-        for (a, v) in vals {
-            p.put_fixed(&level, &a, v);
+        for (a, (v, from, fid)) in vals {
+            if p.put_fixed(&level, &a, v) {
+                match from.filter(|id| *id != p.id) {
+                    Some(id) => p.embed(&level, &a, id, fid),
+                    None => p.unembed(&level, &a),
+                }
+            }
         }
     }
     Ok(p.id)
@@ -5669,6 +5698,7 @@ pub fn update_preset(
                     crate::edit::PresetScope::Universal => Level::Shared,
                 };
                 changed += p.put_fixed(&level, a, *v) as usize;
+                p.unembed(&level, a);
             }
         }
     }

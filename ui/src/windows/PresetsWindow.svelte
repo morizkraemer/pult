@@ -14,6 +14,7 @@
   import { presetPhaser } from '../lib/phaser';
   import Pool from '../components/Pool.svelte';
   import { isRange } from '../lib/presetRange';
+  import { allSources, linkMark } from '../lib/presetLinks';
   import { presetPicture } from '../lib/presetPicture';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import { presetFits, presetFixtures } from '../lib/presetFits';
@@ -31,8 +32,9 @@
 
   // MA3: presets with nothing for the selection are greyed out (the engine refuses them).
   const sel = $derived(prog?.selection ?? []);
+  const given = $derived(show ? allSources(show) : new Set<number>());
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), range: isRange(p), action: poolActions('presets').find((a) => a === p.action), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), range: isRange(p), link: linkMark(p, given), action: poolActions('presets').find((a) => a === p.action), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));
   // The picture in each tile's middle (MA3 draws one on every preset).
   const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
   const picture = (n: number) => pics.get(n);

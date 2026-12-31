@@ -284,6 +284,7 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
                             number: theirs.number,
                             lock: theirs.lock,
                             follows: theirs.follows,
+                            embeds: theirs.embeds.clone(),
                             ..p.clone()
                         } == *theirs
                 })
@@ -480,6 +481,7 @@ pub fn read(
                     pr.appearance = maps.appearance(show, pr.appearance);
                     pr.content.shape = maps.shape(show, pr.content.shape);
                     pr.follows = None; // set below, once all presets are in
+                    pr.embeds.clear(); // likewise
                     pr.range = pr.range.map(|r| r.unlinked()); // likewise
                     PoolObject::Preset(pr)
                 }
@@ -513,6 +515,22 @@ pub fn read(
                     });
                 }
                 p.range = Some(r);
+            }
+        }
+        // An embedded value whose preset was read too stays linked, unless
+        // the preset it went into kept another value there.
+        for e in src.preset(*from).iter().flat_map(|p| &p.embeds) {
+            let gives = maps.presets.get(&e.from).and_then(|id| show.preset(*id));
+            let Some((id, vals)) = gives.map(|g| (g.id, g.resolve(show, &[e.fixture]))) else {
+                continue;
+            };
+            if let Some(p) = show.presets.iter_mut().find(|p| p.id == *to) {
+                let held = p.fixed_entries();
+                for (_, a, v) in vals {
+                    if e.attributes.contains(&a) && held.contains(&(e.level.clone(), a.clone(), v)) {
+                        p.embed(&e.level, &a, id, e.fixture);
+                    }
+                }
             }
         }
         let first = src.preset(*from).and_then(|p| p.follows);

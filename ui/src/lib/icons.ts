@@ -28,6 +28,10 @@ const dot = (x: number, y: number, r = 1.6) => `<circle cx="${x}" cy="${y}" r="$
 
 export const ICONS = {
   // ---- Small marks (Lucide)
+  // MA3 embedded presets: line over the arrow = takes values, under it = gives them.
+  embedded: '<path d="M4 3h16"/><path d="M12 8v13"/><path d="m6 15 6 6 6-6"/>',
+  embedSource: '<path d="M4 21h16"/><path d="M12 3v13"/><path d="m6 10 6 6 6-6"/>',
+  embedBoth: '<path d="M4 2.5h16"/><path d="M4 21.5h16"/><path d="M12 6.5v11"/><path d="m7 12.5 5 5 5-5"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',

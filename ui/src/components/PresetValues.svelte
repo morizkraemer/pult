@@ -7,6 +7,7 @@
   import { cmpFid, mainOf } from '../lib/fixtureId';
   import { FEATURE_GROUPS, SHORT } from '../lib/attributes';
   import { fixedLevels } from '../lib/presetSteps';
+  import { embeddedFrom, linkName } from '../lib/presetLinks';
   import type { AttributeValues, Preset } from '../lib/types';
   import { scrollbar } from '../lib/scrollbar';
   import PickDropdown from './PickDropdown.svelte';
@@ -41,7 +42,7 @@
     <tbody>
       {#each rows as r (r.id)}
         <tr><td class="f">{#if r.no}<b>{r.no}</b>{/if}{r.name}</td>
-          {#each attrs as a (a)}<td class="v"><button type="button" aria-label="{r.name} {a}" onclick={(e) => edit(r, a, e.currentTarget)}>{#if r.vals[a] !== undefined}<i style="width:{r.vals[a] * 100}%"></i>{pct(r.vals[a])}{/if}</button></td>{/each}<td></td></tr>
+          {#each attrs as a (a)}{@const src = p.embeds?.length ? embeddedFrom(engine.show!, p, r.at, r.key, a) : undefined}<td class="v"><button type="button" class:em={src} title={src && `Comes from Preset ${linkName(src)}. Type a value to make it this preset's own.`} aria-label="{r.name} {a}" onclick={(e) => edit(r, a, e.currentTarget)}>{#if r.vals[a] !== undefined}<i style="width:{r.vals[a] * 100}%"></i>{pct(r.vals[a])}{#if src}<small>{src.name}</small>{/if}{/if}</button></td>{/each}<td></td></tr>
       {/each}
     </tbody>
   </table>
@@ -59,6 +60,7 @@
   td b { display: inline-block; min-width: 36px; }
   .v { padding: 0; width: 96px; min-width: 76px; border-left: 1px solid #101010; }
   .v button { position: relative; width: 100%; height: 43px; border: 0; background: #2b2b2b; color: var(--sel); font: 600 15px var(--mono); text-align: right; padding: 0 12px; }
+  .v .em { color: #fff; line-height: 1.15; } .v small { display: block; max-width: 110px; margin-left: auto; font: 11px system-ui, sans-serif; color: #b8b8b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .v .em i { background: #8a8a8a; }
   .v i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--sel); opacity: .7; }
   .ad { padding: 0; width: 110px; } .ad button { width: 100%; height: 38px; border: 0; background: #2a2a2a; color: var(--bright); font: inherit; font-size: 12px; }
   p { padding: 14px; color: #a8a8a8; }

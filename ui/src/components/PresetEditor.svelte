@@ -20,6 +20,7 @@
   import { actionLabel, poolActions } from '../lib/poolAction';
   import { staticContent } from '../lib/presetSteps';
   import { isRange, startRange } from '../lib/presetRange';
+  import { linkName, sourcesOf } from '../lib/presetLinks';
   import PresetRange from './PresetRange.svelte';
   import { POOL_COLOR } from '../lib/poolColors';
   import BigPop, { type PopCell } from './BigPop.svelte';
@@ -64,8 +65,10 @@
   const actSpec = () => ({ title: 'A tap on its tile', none: true, noneLabel: 'As the pool is set', noneOn: !act, numbers: false,
     choices: poolActions('presets').map((a) => ({ words: a, no: '', name: actionLabel('presets', a), on: act === a })), onpick: (w: string | null) => void put({ action: w }) });
   const refs = $derived(references(show, { preset: p.id }));
+  const srcs = $derived(sourcesOf(p).flatMap((id) => show.presets.find((x) => x.id === id) ?? []));
+  const srcSpec = () => ({ title: 'Takes values from', numbers: false, choices: srcs.map((x) => ({ words: String(x.id), no: '', name: linkName(x), on: false })), onpick: (w: string | null) => w && (ui.poolSettings = { pool: 'preset', id: Number(w) }) });
   const mName = $derived(presetMode(p)[0].toUpperCase() + presetMode(p).slice(1));
-  const cells = $derived<PopCell[]>([{ k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'References', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
+  const cells = $derived<PopCell[]>([{ k: 'Tap does', v: actName(act), dd: actSpec }, { k: 'Preset Mode', v: mName, run: nextMode }, { k: 'Lock', v: p.lock ? 'Locked' : 'Off', on: p.lock, run: lock }, { k: 'Takes from', v: srcs.length === 1 ? linkName(srcs[0]) : srcs.length ? `${srcs.length} presets` : 'Nothing', off: !srcs.length, dd: srcSpec }, { k: 'Used in', v: refText(refs.length), off: !refs.length, dd: () => refSpec(refs) }]);
 </script>
 
 {#snippet kinds()}

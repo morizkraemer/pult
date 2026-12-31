@@ -257,3 +257,79 @@ fn a_phaser_preset_is_placed_and_ripples_in_by_its_matricks() {
     assert_eq!(stored.live(&show).spread, l.spread);
     assert_eq!(stored.live(&show).timing_of(fid(12), (0.0, 0.0)).1, 2.0);
 }
+
+/// A dimmer preset (100 %) and one for red, both called, a tilt typed.
+fn mix() -> (Show, EngineState) {
+    let mut show = show();
+    put(
+        &mut show,
+        Preset::with_values(
+            93,
+            "Full",
+            PresetKind::Dimmer,
+            [(Attribute::Dimmer, 1.0)].into(),
+            Default::default(),
+            Default::default(),
+        ),
+    );
+    let mut st = programmer(&show, &[11], RED);
+    st.apply_preset(&show, 93).unwrap();
+    (show, st)
+}
+
+fn store_all(show: &mut Show, st: &EngineState, scope: PresetScope) -> PresetId {
+    let at = PresetRef::Address("21.50".into());
+    store_preset(show, st, &at, None, None, Some(scope), None).unwrap()
+}
+
+fn has(show: &Show, id: PresetId, a: Attribute) -> Option<f32> {
+    let f = fid(11);
+    let v = show.preset(id).unwrap().resolve(show, &[f]);
+    v.into_iter().find(|x| x.0 == f && x.1 == a).map(|x| x.2)
+}
+
+#[test]
+fn a_store_from_two_presets_and_a_typed_value_links_each_part() {
+    for scope in [PresetScope::Selective, PresetScope::Global, PresetScope::Universal] {
+        let (mut show, mut st) = mix();
+        st.programmer
+            .values
+            .insert(fid(11), [(Attribute::ColorG, 0.3)].into());
+        let id = store_all(&mut show, &st, scope);
+        assert_eq!(has(&show, id, Attribute::ColorR), Some(1.0));
+        assert_eq!(has(&show, id, Attribute::Dimmer), Some(1.0));
+        assert_eq!(has(&show, id, Attribute::ColorG), Some(0.3));
+        put(&mut show, red(0.4));
+        assert_eq!(has(&show, id, Attribute::ColorR), Some(0.4), "follows Red");
+        assert_eq!(has(&show, id, Attribute::ColorG), Some(0.3), "its own");
+        assert_eq!(show.preset(id).unwrap().embeds.len(), 2);
+        // Kept by the show file.
+        let s = serde_json::to_string(&show).unwrap();
+        let back: Show = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.preset(id), show.preset(id));
+    }
+}
+
+#[test]
+fn an_embedded_value_changed_by_hand_stops_following() {
+    let (mut show, st) = mix();
+    let id = store_all(&mut show, &st, PresetScope::Universal);
+    let mut p = show.preset(id).unwrap().clone();
+    p.content.steps[0].values.insert(Attribute::ColorR, 0.7);
+    put(&mut show, p);
+    put(&mut show, red(0.4));
+    assert_eq!(has(&show, id, Attribute::ColorR), Some(0.7));
+    let left = &show.preset(id).unwrap().embeds;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].from, 93);
+}
+
+#[test]
+fn deleting_an_embedded_preset_keeps_the_value() {
+    let (mut show, st) = mix();
+    let id = store_all(&mut show, &st, PresetScope::Selective);
+    show.presets.retain(|p| p.id != RED);
+    show.sync_followers();
+    assert_eq!(has(&show, id, Attribute::ColorR), Some(1.0));
+    assert_eq!(show.preset(id).unwrap().embeds.len(), 1);
+}

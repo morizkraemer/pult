@@ -61,6 +61,8 @@ export interface Preset {
   matricks?: Matricks | null;
   /** Takes its values from this preset (id) and follows its changes. */
   follows?: number | null;
+  /** Single values that come from other presets (MA3 embedded), kept up to date by the engine. */
+  embeds?: PresetEmbed[];
   /** Points the values run through over the fixtures (MA3 MAgic, lib/presetRange.ts). While on, `content` holds the first point's. */
   range?: PresetRange | null;
   /** What a tap on its tile does (Pool action), instead of the window's. */
@@ -68,6 +70,8 @@ export interface Preset {
   /** MA3 Lock: it can be called, not changed. */
   lock?: boolean;
 }
+/** `attributes` on one level come from preset `from`: `fixture`'s value there. */
+export interface PresetEmbed { from: number; level: 'shared' | { type: string } | { fixture: FixtureId }; fixture: FixtureId; attributes: string[] }
 export interface PresetRange { on: boolean; points: RangePoint[] }
 /** One point: `step` holds its values; feature groups in `from` are a preset's (id), kept up to date by the engine. */
 export interface RangePoint { from?: Partial<Record<PresetKind, number>>; step: PhaserStep }
@@ -450,7 +454,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** Keeps MAtricks and fades. */ matricks?: boolean; /** Range preset. */ range?: boolean; /** Its own Pool action, over the window's. */ action?: PoolAction; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Something on it runs (pages): a green dot. */ running?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
+export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** Keeps MAtricks and fades. */ matricks?: boolean; /** Range preset. */ range?: boolean; /** Takes values from other presets, or gives them (MA3 embedded). */ link?: 'embedded' | 'source' | 'both'; /** Its own Pool action, over the window's. */ action?: PoolAction; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Something on it runs (pages): a green dot. */ running?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
