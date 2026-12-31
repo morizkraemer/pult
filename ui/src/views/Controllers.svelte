@@ -11,8 +11,9 @@
   // Saved in the show (set_ui `controllers`); every change writes the
   // device's bindings for it (input_surface).
   import { onDestroy, untrack } from 'svelte';
-  import Window from '../components/Window.svelte';
-  import Select from '../components/Select.svelte';
+  import '../center.css';
+  import SetCell from '../components/SetCell.svelte';
+  import { scrollbar } from '../lib/scrollbar';
   import SurfaceView from '../components/SurfaceView.svelte';
   import { engine } from '../lib/engine.svelte';
   import { gridWidth, rings as ringList, RING_COLORS, ringFirst } from '../lib/ring.svelte';
@@ -20,7 +21,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
+    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraLabel, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
     learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
   } from '../lib/controllers';
@@ -33,10 +34,15 @@
   const inp = $derived(engine.snap?.input);
   const list = $derived(readControllers(show));
   let selId = $state<string | null>(null);
-  const c = $derived(list.find((x) => x.id === selId) ?? list[0] ?? null);
+  /** Steps: the list of surfaces, a new one, or one surface open (c). */
+  let adding = $state(false);
+  const c = $derived(list.find((x) => x.id === selId) ?? null);
+  function open(id: string | null) {
+    if (queue.length) learnStop();
+    selId = id; adding = false; sel = []; tool = 'select'; several = false; err = '';
+  }
   let err = $state('');
   const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
-  let picking = $state(false);
 
   // Controllers: plugged in or not, those without a surface, and why this screen can't read any.
   const plugged = $derived([...(inp?.devices ?? []).filter((d) => d.online), ...controller.gamepads.filter((g) => !inp?.devices.some((d) => d.name === g)).map((name) => ({ name }))]);
@@ -73,7 +79,7 @@
     const k = fromTemplate(t, (inp?.devices ?? []).map((d) => d.name), nextNumber(list));
     await saveList([...list, k]);
     await apply(k);
-    selId = k.id; picking = false; sel = [];
+    open(k.id);
   }
   let delArmed = $state(false);
   async function remove() {
@@ -83,7 +89,7 @@
     const k = c;
     await apply(k, true);
     await saveList(list.filter((x) => x.id !== k.id));
-    selId = null; sel = [];
+    open(null);
   }
   function setNumber(v: string) {
     const n = Math.round(Number(v));
@@ -120,15 +126,19 @@
   $effect(() => { const ids = sel; untrack(() => { if (touchFor && !ids.includes(touchFor)) stopTouch(); }); });
 
   // ---- drawing -----------------------------------------------------------
-  const CELL = 54;
   const KIND_ICON: Record<'select' | CtlKind, IconName> = { select: 'pointer', knob: 'knob', encoder: 'encoder', fader: 'faders', key: 'key', pad: 'pad' };
   const KINDS: { id: CtlKind; label: string }[] = [
-    { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Button' }, { id: 'pad', label: 'Pad button' },
+    { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Button' }, { id: 'pad', label: 'Pad' },
   ];
   let tool = $state<'select' | CtlKind>('select');
   let sel = $state<string[]>([]);
-  const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 4)));
-  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => bottomOf(k) + 4)));
+  /** Touch has no Shift key: every tap adds to the selection. */
+  let several = $state(false);
+  const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 2)));
+  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => bottomOf(k) + 2)));
+  // Cells as big as the drawing area allows, so the whole surface shows without scrolling.
+  let bw = $state(0), bh = $state(0);
+  const CELL = $derived(Math.floor(Math.max(44, Math.min(96, (bw || 700) / cols, (bh || 400) / rows))));
   const extras = $derived(c ? extraIds(c) : new Set<string>());
   const execs = $derived(c ? surfaceExecs(c) : []);
   /** Executor each control plays (its slot), and its partner in the group. */
@@ -143,19 +153,17 @@
     return e && c ? execGroup(c, e)?.color ?? EXEC_COLOR : '';
   };
   const groups = $derived(c ? groupsOf(c) : []);
-  const selGroups = $derived(c ? groups.filter((g) => sel.some((id) => g.ctls.includes(id))) : []);
   /** Selected controls (and the keys / faders linked to them) become a new group. */
   function makeGroup() {
     if (!c) return;
     const color = nextGroupColor(c);
     if (!color) { err = 'Every group colour is taken (8 groups): delete a group first.'; return; }
-    const ids = new Set(sel.filter((id) => !extras.has(id)));
-    for (const id of [...ids]) { const e = execOf.get(id); if (e?.main) ids.add(e.main.id); if (e?.key) ids.add(e.key.id); }
+    const ids = withPartners();
     const g: Section = { id: newId('g'), kind: 'group', name: `Group ${groups.length + 1}`, ctls: [...ids], color };
     update((k) => ({ ...k, sections: [...k.sections.map((s) => (s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length), g] }));
   }
   function leaveGroup() {
-    const ids = new Set(sel);
+    const ids = withPartners();
     update((k) => ({ ...k, sections: k.sections.map((s) => (s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length) }));
   }
   const setGroup = (id: string, p: Partial<Section>) => update((k) => ({ ...k, sections: k.sections.map((s) => (s.id === id ? { ...s, ...p } : s)) }));
@@ -164,7 +172,7 @@
   const cycleColor = (g: Section) => { const x = c && nextGroupColor(c, g.color); if (x) setGroup(g.id, { color: x }); };
   const exLabel = (k: Ctl) => {
     const e = execOf.get(k.id);
-    if (!e) return extras.has(k.id) ? 'extra' : '';
+    if (!e) return extras.has(k.id) ? (extraOf(k.id) === 'none' ? 'nothing' : extraLabel(extraOf(k.id))) : '';
     if (e.main && e.key) return e.key.id === k.id ? `${e.slot} key` : `${e.slot}`;
     return e.main ? `${e.slot} · no key` : `${e.slot}`;
   };
@@ -190,12 +198,12 @@
     }
     (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
     if (hit) {
-      if (ev.shiftKey || ev.metaKey || ev.ctrlKey) { sel = sel.includes(hit.id) ? sel.filter((x) => x !== hit.id) : [...sel, hit.id]; return; }
+      if (several || ev.shiftKey || ev.metaKey || ev.ctrlKey) { sel = sel.includes(hit.id) ? sel.filter((x) => x !== hit.id) : [...sel, hit.id]; return; }
       if (!sel.includes(hit.id)) sel = [hit.id];
       moving = { id: hit.id, dx: 0, dy: 0 };
       start = at;
     } else {
-      if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey)) sel = [];
+      if (!(several || ev.shiftKey || ev.metaKey || ev.ctrlKey)) sel = [];
       lasso = { x0: at.px, y0: at.py, x1: at.px, y1: at.py };
     }
   }
@@ -267,13 +275,15 @@
   const sized = $derived(sizing && c ? new Map(withHeight(c.ctls, sizing.ids, sizing.h).map((k) => [k.id, k])) : null);
   const drawnH = (k: Ctl) => heightOf(sized?.get(k.id) ?? k);
 
-  let rowKind = $state<CtlKind>('knob');
   let rowCount = $state(8);
+  /** A row of the kind in hand, under everything drawn. */
   function addRow() {
-    const y = c && c.ctls.length ? Math.max(...c.ctls.map((k) => k.y)) + 1 : 0;
+    if (tool === 'select') return;
+    const kind = tool;
+    const y = c && c.ctls.length ? Math.max(...c.ctls.map(bottomOf)) + 1 : 0;
     const ids = Array.from({ length: rowCount }, () => newId('c'));
-    update((k) => ({ ...k, ctls: [...k.ctls, ...ids.map((id, x) => ({ id, kind: rowKind, x, y }))] }));
-    sel = ids;
+    update((k) => ({ ...k, ctls: [...k.ctls, ...ids.map((id, x) => ({ id, kind, x, y }))] }));
+    sel = ids; tool = 'select';
   }
   function deleteSel() {
     const ids = new Set(sel);
@@ -379,11 +389,11 @@
   });
   onDestroy(() => { if (engine.snap?.input?.learning) learn(false); });
 
-  // While this page is open, controller input does nothing in the console;
+  // While a controller's surface is open, controller input does nothing in the console;
   // the controls show their section colour (RGB pads) or a dim light, and
   // the selected ones blink. Refreshed every 2 s (the engine drops it after 5).
   const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const editLights = $derived(!c?.device ? [] : c.ctls.filter((k) => k.control).map((k) => {
+  const editLights = $derived(!c || c.touch ? null : !c.device ? [] : c.ctls.filter((k) => k.control).map((k) => {
     const col = colorOf(k.id);
     return { device: c.device, control: k.control, ...(col ? { color: rgb(col) } : {}), selected: sel.includes(k.id) };
   }));
@@ -396,7 +406,7 @@
   /** One fader / knob and one key selected: they can be one executor. */
   const pair = $derived.by(() => {
     const m = selCtls.filter((k) => isTurn(k.kind)), ks = selCtls.filter((k) => !isTurn(k.kind));
-    return m.length === 1 && ks.length === 1 && !extras.has(m[0].id) && !extras.has(ks[0].id) ? { main: m[0], key: ks[0] } : null;
+    return m.length === 1 && ks.length === 1 && !extras.has(m[0].id) && !extras.has(ks[0].id) && execOf.get(ks[0].id)?.main !== m[0] ? { main: m[0], key: ks[0] } : null;
   });
   const grouped = $derived(selCtls.filter((k) => !extras.has(k.id) && (() => { const e = execOf.get(k.id); return !!e?.main && !!e.key; })()));
   function group() {
@@ -411,125 +421,140 @@
     });
   }
   function ungroup() {
-    const ids = grouped.map((k) => execOf.get(k.id)!).flatMap((e) => [e.key!.id]);
+    const ids = grouped.map((k) => execOf.get(k.id)!).flatMap((e) => [e.key!.id, e.main!.id]);
     update((k) => ({ ...k, links: { ...(k.links ?? {}), ...Object.fromEntries(ids.map((id) => [id, ''])) } }));
   }
   const resetGroups = () => update((k) => ({ ...k, links: undefined }));
-  function makeExtras(on: boolean) {
-    const ids = new Set(sel);
+  /** What the selected controls play: their executor (null) or an extra. On a touch surface extras are always on screen. */
+  function setPlays(ids: string[], v: ExtraPlay | null) {
     update((k) => {
-      const rest = k.sections.filter((s) => s.kind === 'extras');
-      const sec: Section = rest[0] ?? { id: 'extras', kind: 'extras', name: 'Extras', ctls: [], extras: {} };
-      const ctls = on ? [...new Set([...sec.ctls, ...ids])] : sec.ctls.filter((x) => !ids.has(x));
-      const others = k.sections.filter((s) => s.kind !== 'extras').map((s) => (on && s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length);
-      return { ...k, sections: [...others, ...(ctls.length ? [{ ...sec, ctls }] : [])] };
+      const old = k.sections.find((s) => s.kind === 'extras');
+      const sec: Section = old ?? { id: 'extras', kind: 'extras', name: 'Extras', ctls: [], extras: {} };
+      const ctls = v === null ? sec.ctls.filter((x) => !ids.includes(x)) : [...new Set([...sec.ctls, ...ids])];
+      const extras = v === null ? sec.extras : { ...(sec.extras ?? {}), ...Object.fromEntries(ids.map((id) => [id, v])) };
+      const screen = k.touch && v !== null ? [...new Set([...(sec.screen ?? []), ...ids])] : sec.screen;
+      const others = k.sections.filter((s) => s.kind !== 'extras').map((s) => (v !== null && s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.includes(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length);
+      return { ...k, sections: [...others, ...(ctls.length ? [{ ...sec, ctls, extras, ...(screen ? { screen } : {}) }] : [])] };
     });
   }
-  const setExtra = (id: string, v: ExtraPlay) => update((k) => ({
-    ...k, sections: k.sections.map((s) => (s.kind === 'extras' ? { ...s, extras: { ...(s.extras ?? {}), [id]: v } } : s)),
-  }));
   const extraOf = (id: string) => c?.sections.find((s) => s.kind === 'extras')?.extras?.[id] ?? 'none';
   const onScreen = (id: string) => !!c?.sections.find((s) => s.kind === 'extras')?.screen?.includes(id);
-  const toggleScreen = (id: string) => update((k) => ({
-    ...k, sections: k.sections.map((s) => {
-      if (s.kind !== 'extras') return s;
-      const on = new Set(s.screen ?? []);
-      if (on.has(id)) on.delete(id); else on.add(id);
-      return { ...s, screen: [...on] };
-    }),
+  const setScreen = (ids: string[], on: boolean) => update((k) => ({
+    ...k, sections: k.sections.map((s) => (s.kind !== 'extras' ? s : { ...s, screen: [...(s.screen ?? []).filter((x) => !ids.includes(x)), ...(on ? ids : [])] })),
   }));
-  const allExtras = $derived(c ? c.ctls.filter((k) => extras.has(k.id)) : []);
+  /** The selected controls with the keys / faders linked to them. */
+  function withPartners() {
+    const ids = new Set(sel.filter((id) => !extras.has(id)));
+    for (const id of [...ids]) { const e = execOf.get(id); if (e?.main) ids.add(e.main.id); if (e?.key) ids.add(e.key.id); }
+    return ids;
+  }
+  function joinGroup(id: string) {
+    const ids = withPartners();
+    update((k) => ({ ...k, sections: k.sections.map((s) => (s.kind !== 'group' ? s : { ...s, ctls: s.id === id ? [...new Set([...s.ctls, ...ids])] : s.ctls.filter((x) => !ids.has(x)) })).filter((s) => s.kind !== 'group' || s.ctls.length) }));
+  }
   const isRing = $derived(!!c && firstSlot(c) === ringFirst(show?.input));
   const range = (k: Controller) => { const n = surfaceExecs(k).length; return n ? `${k.number}01–${k.number}${String(n).padStart(2, '0')}` : 'no executors'; };
-  const bound = $derived(c ? (show?.input?.bindings ?? []).filter((b) => b.surface === c.id).length : 0);
   const devices = $derived([...new Set([...(inp?.devices ?? []).map((d) => d.name), ...(c?.device ? [c.device] : [])])]);
   let preview = $state<'controls' | 'labels'>('controls');
   let big = $state(false);
-  // The thumbnail is the whole large preview, scaled down.
-  const PV = { w: 1160, h: 620 };
-  let thumbW = $state(320);
   const touchT = TEMPLATES.filter((t) => t.touch), hardT = TEMPLATES.filter((t) => !t.touch);
+  const isIn = (name: string, t: (typeof TEMPLATES)[number]) => !!t.match && name.toLowerCase().includes(t.match);
+  /** A plugged-in controller without a surface: its own template, else pick one. */
+  function addFor(name: string) { const t = hardT.find((x) => isIn(name, x)); if (t) void add(t); else adding = true; }
+
+  // ---- the selected controls' cells ----------------------------------------
+  type Pair<T> = [value: T, label: string];
+  const MIXED = 'Mixed', NONE = '–';
+  const opts = <T,>(now: T | undefined, all: Pair<T>[], set: (v: T) => void) => all.map(([v, label]) => ({ label, on: v === now, run: () => set(v) }));
+  const text = <T,>(now: T | undefined, all: Pair<T>[]) => (now === undefined ? MIXED : all.find(([v]) => v === now)?.[1] ?? NONE);
+  const selIds = $derived(selCtls.map((k) => k.id));
+  const slots = $derived(selCtls.flatMap((k) => execOf.get(k.id)?.slot ?? []));
+  const selExtras = $derived(selIds.filter((id) => extras.has(id)));
+  const plays = $derived(shared(selCtls.map((k): string => (extras.has(k.id) ? extraOf(k.id) : 'exec'))));
+  const PLAYS = $derived.by((): Pair<string>[] => {
+    const t = shared(selCtls.map((k) => isTurn(k.kind)));
+    return [['exec', 'Its executor'], ...(t === undefined ? [['none', 'Nothing'] as Pair<string>] : extraPlays(t, KEY_LABELS).map((x): Pair<string> => [x.id, x.label]))];
+  });
+  const groupNow = $derived(shared(selIds.map((id) => groups.find((g) => g.ctls.includes(id))?.id ?? '')));
+  const high = $derived(shared(selCtls.map(heightOf)));
+  const HEIGHTS = Array.from({ length: MAX_HEIGHT }, (_, i): Pair<number> => [i + 1, i ? `${i + 1} cells` : '1 cell']);
+  const page = $derived(shared(execCtls.map((k) => k.page ?? 0)));
+  const PAGES = $derived([[0, 'Current page'], ...pagesUpTo.map((n) => [n, `Page ${n} only`])] as Pair<number>[]);
+  const lights = $derived(shared(selCtls.map((k) => (k.feedback == null ? 'auto' : k.feedback ? 'on' : 'off'))));
+  const LIGHTS: Pair<string>[] = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']];
+  const mode = $derived(shared(modeCtls.map((k): string => k.mode ?? 'auto')));
+  const MODE = MODES.filter((m) => m.for.includes('encoder')).map((m): Pair<string> => [m.id, m.id === 'auto' ? 'Absolute' : m.label]);
+  const ledRing = $derived(shared(modeCtls.map((k): string => k.ring ?? 'auto')));
+  const RINGS = $derived.by((): Pair<string>[] => {
+    const prof = (inp?.devices ?? []).find((d) => d.name === c?.device)?.profile?.id, autos = [...new Set(modeCtls.map((k) => autoRing(prof, k.control)))];
+    return [['auto', autos.length === 1 ? `Auto, ${RING_LABEL[autos[0]]}` : 'Auto'], ...(['none', 'value', 'mackie'] as const).map((v): Pair<string> => [v, RING_LABEL[v]])];
+  });
+  const byPlace = $derived([...modeCtls].sort((p, q) => p.y - q.y || p.x - q.x));
+  const enc = $derived(byPlace.length > 1 && byPlace.every((k, i) => k.enc === (i < 5 ? i + 1 : -1)) ? 'order' : shared(modeCtls.map((k) => String(k.enc ?? 'off'))));
+  const ENCS = $derived([['off', 'Stays executor'], ['-1', 'Nothing'], ['0', 'Select encoder'], ...(modeCtls.length > 1 ? [['order', modeCtls.length > 5 ? 'Encoders 1-5, left to right, the rest nothing' : `Encoders 1-${modeCtls.length}, left to right`]] : []), ...[1, 2, 3, 4, 5].map((n) => [String(n), `Encoder ${n}`])] as Pair<string>[]);
+  const setEnc = (v: string) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = byPlace.findIndex((o) => o.id === x.id); return i < 0 ? x : { ...x, enc: v === 'order' ? (i < 5 ? i + 1 : -1) : v === 'off' ? undefined : Number(v) }; }) }));
+  const linked = $derived(Object.keys(c?.links ?? {}).length > 0);
+  const unlearned = $derived((c?.ctls ?? []).filter((k) => !k.control).map((k) => k.id));
+  const ringOn = $derived(isRing && !show?.input?.rings_off);
 </script>
 
-<div class="ctl">
-  <Window title="Surfaces" info="they define the executors" style="width:250px;flex:none">
-    <div class="col">
-      {#each list as k (k.id)}
-        <button type="button" class="tile dev" class:sel={c?.id === k.id && !picking} onclick={() => { selId = k.id; picking = false; sel = []; }}>
-          <span class="nm"><span class="m sn2">{k.number}</span> {k.name}</span>
-          <span class="l dim">{k.touch ? 'touch only' : k.device || 'no device'} · {range(k)}</span>
-          {#if !k.touch && k.device}<span class="l" class:pb={online(k.device)} class:dim={!online(k.device)}>{online(k.device) ? 'Connected' : 'Not connected'}</span>{/if}
-        </button>
-      {/each}
-      {#each loose as d (d.name)}
-        <button type="button" class="tile dev" onclick={() => (picking = true)}>
-          <span class="nm">{d.name}</span><span class="l pb">Connected</span><span class="l yl">No surface yet: tap to make one</span>
-        </button>
-      {/each}
-      <button type="button" class="tile c sm" class:sel={picking} onclick={() => (picking = !picking)}>+ New surface</button>
-      <button type="button" class="tile c sm" disabled={!controller.wantsInput || webControllers.hid !== 'on'} title="MIDI controllers are found by themselves. The browser asks once which USB one this screen may use" onclick={() => webControllers.addHid()}>+ USB controller (F1)</button>
-      {#if notRead}<div class="hint err">{notRead}{#if webControllers.midi === 'insecure'} <a href={httpsUrl}>{httpsUrl}</a>{/if}</div>{/if}
-      <div class="hint dim">Executors exist only on surfaces: surface 2 has executors 201-299, in reading order. A fader or knob with the key under it is one executor; every other key is one too. Playbacks windows and each screen's playback bar show a surface.</div>
-    </div>
-  </Window>
-
-  {#if picking || !c}
-    <Window title="New surface" info="touch only, or a controller Pult knows, or your own" style="flex:1">
-      <div class="tpl">
-        <span class="gh dim">Touch only</span>
-        {#each touchT as t (t.id)}
-          <button type="button" class="tile tp" onclick={() => add(t)}><span class="nm">{t.name}</span><span class="l dim2">{t.note}</span></button>
-        {/each}
-        <span class="gh dim">Hardware</span>
-        {#each hardT as t (t.id)}
-          {@const dev = t.match ? (inp?.devices ?? []).find((d) => d.name.toLowerCase().includes(t.match)) : null}
-          <button type="button" class="tile tp" onclick={() => add(t)}>
-            <span class="row"><span class="nm">{t.name}</span>{#if dev}<span class="m pb">{dev.online ? 'plugged in' : 'seen'}</span>{/if}</span>
-            <span class="l dim2">{t.note}</span>
-          </button>
-        {/each}
-      </div>
-    </Window>
-  {:else}
+{#if !c}
+  <div class="cp">
     <div class="mid">
-    <Window title="{c.number} {c.name}" info={c.touch ? 'touch only' : `${c.device || 'no device'} · ${bound} binding${bound === 1 ? '' : 's'} · controller input paused while this page is open`} style="flex:1">
-      {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{#if delArmed}Tap again: delete{:else}<span class="iw"><Icon n="trash" /> Delete surface</span>{/if}</button>{/snippet}
-      <div class="ed">
-        <div class="bar">
-          <span class="dim">Surface</span>
-          <input class="n" type="number" min="1" max="99" value={c.number} aria-label="Surface number" onchange={(e) => setNumber(e.currentTarget.value)} />
-          <input class="nmi" value={c.name} aria-label="Surface name" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} />
-          <Select label="Numbering" value={c.numbering ?? 'reading'} onchange={(v) => update((k) => ({ ...k, numbering: v === 'strips' ? 'strips' : undefined }))}
-            options={[{ value: 'reading', label: 'Numbers in reading order' }, { value: 'strips', label: 'Strips: a column keeps its last digit' }]} />
-          <Select label="Device" value={c.touch ? '__touch' : c.device} placeholder="No device yet" onchange={(v) => update((k) => (v === '__touch' ? { ...k, device: '', touch: true } : { ...k, device: v, touch: undefined }))}
-            options={[{ value: '__touch', label: 'Touch only (no hardware)' }, { value: '', label: 'No device yet (pick it when plugged in)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
-          <span class="sp"></span>
-          {#each [{ id: 'select', label: 'Select' }, ...KINDS] as t}
-            <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}><span class="iw"><Icon n={KIND_ICON[t.id as typeof tool]} /> {t.label}</span></button>
+      {#if adding}
+        <header><button type="button" class="k back" onclick={() => (adding = false)}><Icon n="left" /><span>Back</span></button><h3>New surface</h3></header>
+        <div class="scroll" use:scrollbar>
+          {#each [{ head: 'On screen, touch only', ts: touchT }, { head: 'For a controller', ts: hardT }] as { head, ts } (head)}
+            <h4>{head}</h4>
+            <div class="list">
+              {#each ts as t (t.id)}
+                <button type="button" class="r" onclick={() => add(t)}><span class="who"><b>{t.name}</b><small>{t.note.replace(/^Touch only: ./, (x) => x.slice(-1).toUpperCase())}</small></span><span class="con">{plugged.some((d) => isIn(d.name, t)) ? 'Connected' : ''}</span><Icon n="plus" /></button>
+              {/each}
+            </div>
           {/each}
         </div>
-        <div class="bar">
-          <span class="dim">Add a row of</span>
-          <input class="n" type="number" min="1" max="32" bind:value={rowCount} aria-label="How many" />
-          <Select label="Kind" value={rowKind} onchange={(v) => (rowKind = v)} options={KINDS.map((k) => ({ value: k.id, label: `${k.label}s` }))} />
-          <button type="button" class="tile c xs" onclick={addRow}><span class="iw"><Icon n="plus" /> Add row</span></button>
-          <span class="sp"></span>
-          {#if !c.touch && c.device}
-            {#if queue.length}
-              <span class="m wait">Move: {label(c.ctls.find((k) => k.id === queue[0])!)} ({queue.length} left){unsure ? ' · turn it left and right' : ''}</span>
-              <button type="button" class="tile c xs" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
-              <button type="button" class="tile c xs" onclick={learnStop}>Stop learning</button>
-            {:else}
-              <button type="button" class="tile c xs" disabled={!c.ctls.length} onclick={() => learnStart(sel.length ? sel : c.ctls.filter((k) => !k.control).map((k) => k.id))}>
-                {sel.length ? `Learn ${sel.length} selected` : 'Learn in order'}</button>
-            {/if}
-          {/if}
+      {:else}
+        <section class="now"><div class="nm">Surfaces</div><div class="state">Faders, knobs and keys, on screen or on a controller. They make the executors</div></section>
+        <div class="list" use:scrollbar>
+          {#each list as k (k.id)}
+            <button type="button" class="r" onclick={() => open(k.id)}><span class="no">{k.number}</span><span class="who"><b>{k.name}</b><small>{k.touch ? 'On screen' : k.device || 'No controller picked'}, {range(k)}</small></span>
+              <span class="con" class:offl={!online(k.device)}>{k.touch || !k.device ? '' : online(k.device) ? 'Connected' : 'Not connected'}</span><Icon n="right" /></button>
+          {/each}
+          {#each loose as d (d.name)}
+            <button type="button" class="r" onclick={() => addFor(d.name)}><span class="no"></span><span class="who"><b>{d.name}</b><small class="yl">No surface yet, tap to make one</small></span><span class="con">Connected</span><Icon n="plus" /></button>
+          {/each}
+        </div>
+        <div class="keys">
+          <button type="button" class="k" onclick={() => (adding = true)}><Icon n="plus" /><span>New surface</span></button>
+          <button type="button" class="k" disabled={!controller.wantsInput || webControllers.hid !== 'on'} title="MIDI controllers are found by themselves. The browser asks once which USB one this screen may use" onclick={() => webControllers.addHid()}><Icon n="plus" /><span>USB controller (F1)</span></button>
+        </div>
+        {#if notRead}<div class="state">{notRead}{#if webControllers.midi === 'insecure'} <a href={httpsUrl}>{httpsUrl}</a>{/if}</div>{/if}
+      {/if}
+      {#if err}<div class="state err">{err}</div>{/if}
+    </div>
+  </div>
+{:else}
+  <div class="cp one">
+    <header>
+      <button type="button" class="k back" onclick={() => open(null)}><Icon n="left" /><span>Back</span></button>
+      <h3>{c.number} {c.name}</h3>
+      <span class="sub">{range(c)}{#if !c.touch && c.device}<i class:ok={online(c.device)}>{online(c.device) ? 'Connected' : 'Not connected'}</i>{/if}</span>
+      <button type="button" class="k pv" disabled={!execs.length} title="As the Playbacks window and the playback bar draw it" onclick={() => (big = true)}><Icon n="eye" /><span>Preview</span></button>
+    </header>
+    <div class="ed">
+      <div class="draw">
+        <div class="tools">
+          <button type="button" class="k" class:on={tool === 'select' && !several} onclick={() => { tool = 'select'; several = false; }}><Icon n="pointer" /><span>Select</span></button>
+          <button type="button" class="k" class:on={tool === 'select' && several} title="Every tap adds to the selection" onclick={() => { tool = 'select'; several = true; }}><Icon n="pointer" /><span>Several</span></button>
+          {#each KINDS.filter((t) => !c.touch || (t.id !== 'encoder' && t.id !== 'pad')) as t (t.id)}
+            <button type="button" class="k" class:on={tool === t.id} title="Tap empty cells to place it" onclick={() => (tool = t.id)}><Icon n={KIND_ICON[t.id]} /><span>{t.label}</span></button>
+          {/each}
         </div>
         <div class="bw">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="board-wrap" onpointerdown={(e) => { if (e.target === e.currentTarget && tool === 'select') sel = []; }}>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="board" bind:this={board} style="width:{cols * CELL}px;height:{rows * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
+          <div class="board-wrap" bind:clientWidth={bw} bind:clientHeight={bh} onpointerdown={(e) => { if (e.target === e.currentTarget && tool === 'select') sel = []; }}>
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="board" bind:this={board} style="width:{Math.max(cols, Math.floor(bw / CELL)) * CELL}px;height:{Math.max(rows, Math.floor(bh / CELL)) * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
             {#each execs as e (e.slot)}
               {#if e.main && e.key && !moving && !sizing}
@@ -557,152 +582,89 @@
             {/each}
             {#if lasso}<div class="lasso" style="left:{Math.min(lasso.x0, lasso.x1)}px;top:{Math.min(lasso.y0, lasso.y1)}px;width:{Math.abs(lasso.x1 - lasso.x0)}px;height:{Math.abs(lasso.y1 - lasso.y0)}px"></div>{/if}
           </div>
+          </div>
         </div>
-  <button type="button" class="thumb" aria-label="Enlarge the preview" onclick={() => (big = true)} bind:clientWidth={thumbW} style="height:{Math.round(PV.h * thumbW / PV.w) + 16}px">
-          {#if execs.length}<div class="tv" style="width:{PV.w}px;height:{PV.h}px;transform:scale({thumbW / PV.w})"><SurfaceView surface={c} display="controls" shape /></div>{:else}<span class="dim">No executors yet</span>{/if}
-          <span class="m tl">Preview · tap to enlarge</span>
-        </button>
-        </div>
-        <div class="bar">
-          {#if sel.length}
-            <span class="dim">{sel.length} selected</span>
-            {#if pair}<button type="button" class="tile c xs" onclick={group}>Link: one executor</button>{/if}
-            {#if grouped.length}<button type="button" class="tile c xs" onclick={ungroup}>Key on its own</button>{/if}
-            {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={makeGroup}>Make group</button>{/if}
-            {#if selGroups.length}<button type="button" class="tile c xs" onclick={leaveGroup}>Out of group</button>{/if}
-            {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(true)}>Make extras</button>{/if}
-            {#if selCtls.some((k) => extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(false)}>Executors again</button>{/if}
-            <button type="button" class="tile c xs warnb" onclick={deleteSel}>Delete</button>
-            {#if selCtls.length}
-              {@const hs = selCtls}
-              <Select label={hs.length > 1 ? `Height of ${hs.length}` : 'Height'} title="How many cells tall: make a fader as tall as the keys next to it" placeholder="Mixed"
-                value={shared(hs.map((k) => String(heightOf(k))))} onchange={(v) => setHeight(hs.map((k) => k.id), Number(v))}
-                options={Array.from({ length: MAX_HEIGHT }, (_, i) => ({ value: String(i + 1), label: i ? `${i + 1} cells high` : '1 cell high' }))} />
-            {/if}
-            {#if one}
-              <span class="sp"></span>
-              <input class="nmi" value={one.name ?? ''} placeholder={label(one)} aria-label="Control name" onchange={(e) => setCtl(one.id, { name: e.currentTarget.value || undefined })} />
-            {/if}
-            {#if modeCtls.length}
-              {@const many = modeCtls.length > 1}
-              <Select label={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} title={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} placeholder="Mixed modes"
-                value={shared(modeCtls.map((k) => k.mode ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { mode: v === 'auto' ? undefined : v })}
-                options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
-            {/if}
-            {#if modeCtls.length}
-              {@const many = modeCtls.length > 1}
-              {@const prof = (inp?.devices ?? []).find((d) => d.name === c?.device)?.profile?.id}
-              {@const autos = [...new Set(modeCtls.map((k) => autoRing(prof, k.control)))]}
-              <Select label={many ? `Ring of ${modeCtls.length} knobs` : 'Ring'} title="LED ring: how Pult reaches it. What it shows follows the executor function." placeholder="Mixed rings"
-                value={shared(modeCtls.map((k) => k.ring ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { ring: v === 'auto' ? undefined : v })}
-                options={[{ value: 'auto', label: `Auto · ${autos.length === 1 ? RING_LABEL[autos[0]] : 'from profile'}` }, ...(['none', 'value', 'mackie'] as const).map((r) => ({ value: r, label: RING_LABEL[r] }))]} />
-            {/if}
-            {#if modeCtls.length}
-              {@const many = modeCtls.length > 1}
-              {@const order = [...modeCtls].sort((p, q) => p.y - q.y || p.x - q.x)}
-              {@const inOrder = order.every((k, i) => k.enc === (i < 5 ? i + 1 : -1))}
-              <Select label={many ? `Encoders mode, ${modeCtls.length} knobs` : 'Encoders mode'} title="What the knob turns while the Encoders mode key is on (give a key Encoders mode under Extras)" placeholder="Mixed"
-                value={many ? (inOrder ? 'order' : shared(modeCtls.map((k) => String(k.enc ?? 'off')))) : String(modeCtls[0].enc ?? 'off')}
-                onchange={(v) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = order.findIndex((o) => o.id === x.id); if (i < 0) return x; const n = v === 'order' ? (i < 5 ? i + 1 : -1) : v === 'off' ? undefined : Number(v); return { ...x, enc: n != null && n >= -1 && n <= 5 ? n : undefined }; }) }))}
-                options={[{ value: 'off', label: 'Stays executor' }, { value: '-1', label: 'Nothing (switched off)' }, { value: '0', label: 'Select encoder' }, ...(many ? [{ value: 'order', label: modeCtls.length > 5 ? 'Encoders 1-5, left to right, the rest nothing' : `Encoders 1-${modeCtls.length}, left to right` }] : []), ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Encoder ${n}` }))]} />
-            {/if}
-            {#if !c.touch && execCtls.length}
-              <Select label="Page" title="Follow the current page, or always play one page" placeholder="Mixed pages"
-                value={shared(execCtls.map((k) => k.page ?? 0))} onchange={(v) => setCtls(execCtls.map((k) => k.id), { page: v || undefined })}
-                options={[{ value: 0, label: 'Follows the page' }, ...pagesUpTo.map((n) => ({ value: n, label: `Page ${n} only` }))]} />
-            {/if}
-            {#if !c.touch}
-              <Select label="Motor and lights" title="What Pult sends back to the control" placeholder="Mixed lights"
-                value={shared(selCtls.map((k) => (k.feedback == null ? 'auto' : k.feedback ? 'on' : 'off')))} onchange={(v) => setCtls(selCtls.map((k) => k.id), { feedback: v === 'auto' ? undefined : v === 'on' })}
-                options={[{ value: 'auto', label: 'Motor and lights: Auto' }, { value: 'on', label: 'Motor and lights: On' }, { value: 'off', label: 'Motor and lights: Off' }]} />
-            {/if}
-            {#if one?.kind === 'fader' && !c.touch && c.device}
-              <button type="button" class="tile c xs" class:sel={touchFor === one.id} title="For motor faders Pult doesn't know: tells it when your hand is on the fader" onclick={() => { if (touchFor) stopTouch(); else if (one.touch) setCtl(one.id, { touch: undefined }); else { touchFor = one.id; learn(true); } }}>{touchFor === one.id ? 'Touch the fader…' : one.touch ? `Forget touch ${controlLabel(one.touch)}` : 'Learn touch'}</button>
-            {/if}
-            {#if rangeCtls.length}
-              {@const many = rangeCtls.length > 1}
-              <span class="rg">
-              {#if rangeL}
-                <span class="rl">Move {rangeL.length > 1 ? 'each' : 'it'} to both ends<span class="m">{rangeL.length > 1 ? `${rangeMoved.length} of ${rangeL.length}` : rangeL[0].hi >= rangeL[0].lo ? rangeText([rangeL[0].lo, rangeL[0].hi]) : '…'}</span></span>
-                <button type="button" class="tile c xs" disabled={!rangeMoved.length} onclick={rangeDone}>Done</button>
-                <button type="button" class="tile c xs" onclick={() => (rangeL = null)}>Cancel</button>
-              {:else}
-                <span class="dim">Range</span><span class="m rv">{shared(rangeCtls.map((k) => rangeText(k.range))) ?? 'Mixed'}</span>
-                <button type="button" class="tile c xs" title="Move the control to both ends; Pult takes them as 0 and full" onclick={() => (rangeL = rangeCtls.map((k) => ({ id: k.id, lo: 1, hi: 0 })))}>{many ? `Learn ${rangeCtls.length} ranges` : 'Learn range'}</button>
-                {#if rangeCtls.some((k) => k.range)}<button type="button" class="tile c xs" onclick={() => setCtls(rangeCtls.map((k) => k.id), { range: undefined })}>Full range</button>{/if}
-              {/if}
-              </span>
-            {/if}
-            {#if one}
-              {#if one.control}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { control: undefined })}>Forget {controlLabel(one.control)}</button>{/if}
-            {/if}
+        <div class="foot">
+          {#if queue.length}
+            <span class="wait">Move {label(c.ctls.find((k) => k.id === queue[0])!)}, {queue.length} left{unsure ? '. Turn it left and right' : ''}</span>
+            <button type="button" class="k" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
+            <button type="button" class="k" onclick={learnStop}>Stop</button>
+          {:else if tool !== 'select'}
+            <span>Tap empty cells, or add a whole row</span>
+            <div class="cnt"><SetCell step name="In a row" value={String(rowCount)} opts={Array.from({ length: 16 }, (_, i) => ({ label: String(i + 1), on: rowCount === i + 1, run: () => (rowCount = i + 1) }))} /></div>
+            <button type="button" class="k" onclick={addRow}><Icon n="plus" /><span>Add row</span></button>
           {:else}
-            <span class="dim">Tap a control, or drag a box around several. Drag to move. Pick a + tool to place controls. Select a fader or knob and a key to link them; select several and Make group to colour them together.</span>
+            <span class:err={!!err}>{err || (several ? 'Tap controls to add them, tap again to take them out' : 'Tap a control to set it, drag to move, drag a box for several')}</span>
           {/if}
         </div>
-        {#if err}<div class="hint err">{err}</div>{/if}
       </div>
-    </Window>
-    </div>
 
-    <Window title="Executors" info="{range(c)} · {execs.length} executor{execs.length === 1 ? '' : 's'}" style="width:340px;flex:none">
-      <div class="col">
-        <div class="sec" style="--sc:{EXEC_COLOR}">
-          <div class="kv">
-            <span class="dim">Executors</span><span class="m">{range(c)}</span>
-            <span class="dim">Faders</span><span class="m">{execs.filter((e) => e.kind === 'fader').length}{execs.some((e) => e.kind === 'fader' && !e.key) ? ` (${execs.filter((e) => e.kind === 'fader' && !e.key).length} without a key)` : ''}</span>
-            <span class="dim">Knobs</span><span class="m">{execs.filter((e) => e.kind === 'knob').length}</span>
-            <span class="dim">Buttons</span><span class="m">{execs.filter((e) => e.kind === 'key').length}</span>
+      <div class="side" use:scrollbar>
+        {#if selCtls.length}
+          <h3>{one ? label(one) : `${selCtls.length} controls`}<small>{slots.length ? `Executor ${Math.min(...slots)}${Math.max(...slots) > Math.min(...slots) ? `–${Math.max(...slots)}` : ''}` : 'No executor'}</small></h3>
+          <div class="cells">
+            <label class="f"><span class="n">Name</span><input value={one?.name ?? ''} placeholder={one ? label(one) : NONE} disabled={!one} aria-label="Control name" autocomplete="off" onchange={(e) => one && setCtl(one.id, { name: e.currentTarget.value || undefined })} /></label>
+            <SetCell name="Plays" value={text(plays, PLAYS)} opts={opts(plays, PLAYS, (v) => setPlays(selIds, v === 'exec' ? null : v as ExtraPlay))} />
+            <SetCell step name="Height" value={text(high, HEIGHTS)} opts={opts(high, HEIGHTS, (v) => setHeight(selIds, v))} />
+            <SetCell name="Group" off={selExtras.length > 0} dead={selExtras.length > 0} value={selExtras.length ? NONE : groupNow === undefined ? MIXED : groups.find((g) => g.id === groupNow)?.name ?? 'None'}
+              opts={[{ label: 'None', on: groupNow === '', run: leaveGroup }, ...groups.map((g) => ({ label: g.name, on: groupNow === g.id, run: () => joinGroup(g.id) })), { label: 'New group', on: false, run: makeGroup }]} />
+            <SetCell plain name="Fader or knob + key" off={!pair && !grouped.length} dead={!pair && !grouped.length} value={pair ? 'Link' : grouped.length ? 'Split' : NONE} hint="Select a fader or knob and a key: Link makes them one executor" run={() => (pair ? group() : ungroup())} />
+            {#if c.touch}<SetCell name="Delete" value={one ? 'Control' : `${selCtls.length} controls`} run={deleteSel} />
+            {:else}<SetCell name="Also on screen" off={!selExtras.length} dead={!selExtras.length} on={selExtras.length > 0 && selExtras.every(onScreen)} toggle={() => setScreen(selExtras, !selExtras.every(onScreen))} hint="A control that plays no executor, drawn in Playbacks too" />{/if}
           </div>
-          {#if c.links && Object.keys(c.links).length}<button type="button" class="tile c xs" onclick={resetGroups}>Link like the drawing again</button>{/if}
-          {#if surfaceExecs(c).length >= 99}<div class="hint err">A surface has at most 99 executors; the rest play nothing.</div>{/if}
-        </div>
-        <div class="sec" style="--sc:{groups[0]?.color ?? '#777'}">
-          <div class="sh"><span class="m">Groups</span><span class="dim l">controls that belong together share a colour</span></div>
+          {#if !c.touch}
+            <h4>On the controller</h4>
+            <div class="cells">
+              <SetCell plain name="Message" off={!c.device} dead={!c.device} value={one ? (one.control ? controlLabel(one.control) : 'Learn') : `Learn ${selCtls.length}`} hint="Tap, then move it on the controller" run={() => learnStart(selIds)} />
+              <SetCell plain name="Message" off={!one?.control} dead={!one?.control} value="Forget" run={() => one && setCtl(one.id, { control: undefined })} />
+              <SetCell name="Page" off={!execCtls.length} dead={!execCtls.length} value={execCtls.length ? text(page, PAGES) : NONE} opts={opts(page, PAGES, (v) => setCtls(execCtls.map((k) => k.id), { page: v || undefined }))} />
+              <SetCell name="Motor and lights" value={text(lights, LIGHTS)} opts={opts(lights, LIGHTS, (v) => setCtls(selIds, { feedback: v === 'auto' ? undefined : v === 'on' }))} />
+              {#if rangeL}<SetCell plain name="Move to both ends" value={rangeMoved.length ? (rangeL.length > 1 ? `Done, ${rangeMoved.length} of ${rangeL.length}` : `Done ${rangeText([rangeL[0].lo, rangeL[0].hi])}`) : 'Cancel'} run={() => (rangeMoved.length ? rangeDone() : (rangeL = null))} />
+              {:else}<SetCell plain name="Range" off={!rangeCtls.length} dead={!rangeCtls.length} value={rangeCtls.length ? shared(rangeCtls.map((k) => rangeText(k.range))) ?? MIXED : NONE} hint="Tap, then move it to both ends: Pult takes them as 0 and full" run={() => (rangeL = rangeCtls.map((k) => ({ id: k.id, lo: 1, hi: 0 })))} />{/if}
+              <SetCell plain name="Range" off={!rangeCtls.some((k) => k.range)} dead={!rangeCtls.some((k) => k.range)} value="Reset" run={() => setCtls(rangeCtls.map((k) => k.id), { range: undefined })} />
+              <SetCell name="Turns" off={!modeCtls.length} dead={!modeCtls.length} value={modeCtls.length ? text(mode, MODE) : NONE} opts={opts(mode, MODE, (v) => setCtls(modeCtls.map((k) => k.id), { mode: v === 'auto' ? undefined : v as InputMode }))} />
+              <SetCell name="LED ring" off={!modeCtls.length} dead={!modeCtls.length} value={modeCtls.length ? text(ledRing, RINGS) : NONE} opts={opts(ledRing, RINGS, (v) => setCtls(modeCtls.map((k) => k.id), { ring: v === 'auto' ? undefined : v as Ctl['ring'] }))} />
+              <SetCell name="In Encoders mode" off={!modeCtls.length} dead={!modeCtls.length} value={modeCtls.length ? text(enc, ENCS) : NONE} opts={opts(enc, ENCS, setEnc)} />
+              <SetCell plain name="Touch" off={one?.kind !== 'fader' || !c.device} dead={one?.kind !== 'fader' || !c.device} value={one?.kind !== 'fader' ? NONE : touchFor === one.id ? 'Touch it now' : one.touch ? `Forget ${controlLabel(one.touch)}` : 'Learn'} hint="For motor faders Pult doesn't know: tells it when your hand is on the fader"
+                run={() => { if (!one) return; if (touchFor) stopTouch(); else if (one.touch) setCtl(one.id, { touch: undefined }); else { touchFor = one.id; learn(true); } }} />
+            </div>
+            <button type="button" class="k del" onclick={deleteSel}><Icon n="trash" /><span>Delete {one ? 'control' : `${selCtls.length} controls`}</span></button>
+          {/if}
+        {:else}
+          <h3>Surface</h3>
+          <div class="cells">
+            <label class="f"><span class="n">Name</span><input value={c.name} aria-label="Surface name" autocomplete="off" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} /></label>
+            <label class="f"><span class="n">Number</span><input type="number" min="1" max="99" value={c.number} aria-label="Surface number" onchange={(e) => setNumber(e.currentTarget.value)} /></label>
+            <SetCell name="Controller" value={c.touch ? 'Touch only' : c.device || 'None yet'} opts={opts<string>(c.touch ? '__touch' : c.device, [['__touch', 'Touch only'], ['', 'None yet, pick it when plugged in'], ...devices.map((d): Pair<string> => [d, d])], (v) => update((k) => (v === '__touch' ? { ...k, device: '', touch: true } : { ...k, device: v, touch: undefined })))} />
+            <SetCell name="Numbers run" value={c.numbering === 'strips' ? 'Per strip' : 'In rows'} opts={opts<string>(c.numbering ?? 'reading', [['reading', 'In rows, left to right'], ['strips', 'Per strip: a column keeps its last digit']], (v) => update((k) => ({ ...k, numbering: v === 'strips' ? 'strips' : undefined })))} />
+            <SetCell plain name="Links to keys" off={!linked} dead={!linked} value={linked ? 'Back to drawing' : 'As drawn'} hint="Undoes every Link and Split" run={resetGroups} />
+            {#if !c.touch}<SetCell plain name="Learn in order" off={!c.device || !unlearned.length} dead={!c.device || !unlearned.length} value={unlearned.length ? `${unlearned.length} controls` : 'All learned'} run={() => learnStart(unlearned)} />{/if}
+          </div>
+          {#if execs.length >= 99}<div class="state err">A surface has at most 99 executors, the rest play nothing</div>{/if}
+          <h4>Groups</h4>
           <div class="gl">
             {#each groups as g (g.id)}
               <button type="button" class="sw" style="background:{g.color}" title="Change colour" aria-label="Change the colour of {g.name}" onclick={() => cycleColor(g)}></button>
-              <input class="nmi" value={g.name} aria-label="Group name" onchange={(e) => setGroup(g.id, { name: e.currentTarget.value || g.name })} />
-              <button type="button" class="tile c xs" title="Select its controls" onclick={() => (sel = [...g.ctls])}>{g.ctls.length}</button>
-              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}><Icon n="close" /></button>
-            {:else}
-              <span class="dim l" style="grid-column: 1 / -1">None. Select controls and Make group.</span>
-            {/each}
+              <input value={g.name} aria-label="Group name" autocomplete="off" onchange={(e) => setGroup(g.id, { name: e.currentTarget.value || g.name })} />
+              <button type="button" class="k" title="Select its controls" onclick={() => (sel = [...g.ctls])}>{g.ctls.length}</button>
+              <button type="button" class="k" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}><Icon n="close" /></button>
+            {:else}<span class="none">None. A group gives the controls you select a colour</span>{/each}
           </div>
-        </div>
-        <div class="sec" style="--sc:#c46bff">
-          <div class="kv">
-            <span class="dim">Rings</span>
-            {#if show?.input?.rings_off}<span class="row2"><span class="dim">Off: pads play their own executors.</span><button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Turn on, move here</button></span>
-            {:else if isRing}<span class="row2"><span>Controller rings (F1 pads mode) move on this surface.</span><button type="button" class="tile c xs" onclick={ringsOff}>Turn off</button></span>
-            {:else}<button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Rings move here</button>{/if}
-            <span class="dim">Grid width</span><Select label="Grid width" title="Keys per row, for every ring" value={gridWidth(show?.input)} onchange={(width) => engine.send({ cmd: 'button_grid', width }).catch((e) => (err = e.message))} options={[4, 5, 6, 8, 10, 12, 16].map((n) => ({ value: n, label: `${n} keys per row` }))} />
-            {#if devRing}
-              <span class="dim">Ring size</span><Select label="Ring size" value="{devRing.cols}x{devRing.rows}" onchange={(v) => { const [cols, rows] = v.split('x').map(Number); putRing({ cols, rows }); }}
-                options={[...new Set([...RING_SIZES, `${devRing.cols}x${devRing.rows}`])].map((v) => ({ value: v, label: `${v.replace('x', ' × ')} pads` }))} />
-              <span class="dim">Ring colour</span><span class="row2">{#each RING_COLORS as col (col)}<button type="button" class="rc" class:on={devRing.color === col} style="background:{col}" aria-label="Ring colour {col}" onclick={() => putRing({ color: col })}></button>{/each}</span>
+          <h4>Ring of pad controllers</h4>
+          <div class="cells">
+            <SetCell name="Moves on this surface" on={ringOn} off={!execs.length} dead={!execs.length} toggle={() => (ringOn ? ringsOff() : ringsHere(c))} />
+            <SetCell name="Keys per row" value={String(gridWidth(show?.input))} opts={opts(gridWidth(show?.input), [4, 5, 6, 8, 10, 12, 16].map((n): Pair<number> => [n, String(n)]), (width) => engine.send({ cmd: 'button_grid', width }).catch((e) => (err = e.message)))} />
+            {#if !c.touch}
+              <SetCell name="Ring size" off={!devRing} dead={!devRing} value={devRing ? `${devRing.cols} × ${devRing.rows}` : NONE} opts={devRing ? opts(`${devRing.cols}x${devRing.rows}`, [...new Set([...RING_SIZES, `${devRing.cols}x${devRing.rows}`])].map((v): Pair<string> => [v, v.replace('x', ' × ')]), (v) => { const [w, h] = v.split('x').map(Number); putRing({ cols: w, rows: h }); }) : []} />
+              <div class="f"><span class="n">Ring colour</span><span class="rcs">{#each RING_COLORS as col (col)}<button type="button" class="rc" class:on={devRing?.color === col} disabled={!devRing} style="background:{col}" aria-label="Ring colour {col}" onclick={() => putRing({ color: col })}></button>{/each}</span></div>
             {/if}
           </div>
-        </div>
-        <div class="sec" style="--sc:{EXTRA_COLOR}">
-          <div class="sh"><span class="m">Extras</span><span class="dim l">controls that play no executor</span></div>
-          <div class="kv">
-            {#each allExtras as k (k.id)}
-              <span class="dim ell">{label(k)}</span>
-              <span class="row2">
-                <Select label="Plays" value={extraOf(k.id)} onchange={(v) => setExtra(k.id, v as ExtraPlay)}
-                  options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
-                <button type="button" class="tile c xs scr" class:sel={onScreen(k.id)} disabled={extraOf(k.id) === 'none'} title="Also a button on screen (Playbacks, playback bar)" onclick={() => toggleScreen(k.id)}>{onScreen(k.id) ? 'On screen' : 'Hardware'}</button>
-              </span>
-            {:else}
-              <span class="dim l" style="grid-column: span 2">None. Select controls and Make extras (command keys, page keys, the grand master …).</span>
-            {/each}
-          </div>
-        </div>
+          <button type="button" class="k del" class:arm={delArmed} onclick={remove}><Icon n="trash" /><span>{delArmed ? 'Tap again to delete it' : 'Delete surface'}</span></button>
+        {/if}
       </div>
-    </Window>
-  {/if}
-</div>
+    </div>
+  </div>
+{/if}
 
 {#if big && c}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -722,46 +684,46 @@
 {/if}
 
 <style>
-  .ctl { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .bw { position: relative; flex: 1; min-height: 200px; display: flex; }
-  .bw > .board-wrap { flex: 1; }
-  .thumb { position: absolute; right: 10px; bottom: 10px; width: 300px; z-index: 2; box-shadow: 0 4px 16px rgba(0,0,0,.6); min-height: 60px; padding: 0; background: #0e0e0e; border: 1px solid #2a2a2a; border-radius: 2px; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; }
-  .thumb:hover { border-color: var(--sel-line); }
-  .tv { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
-  .tl { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; font-size: 9px; color: var(--dim); background: #141414; line-height: 16px; }
+  /* The list, and picking a new one: the shared centre page. */
+  .r { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-bottom: 1px solid #232323; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; }
+  .no { width: 28px; flex: none; font-size: 18px; font-weight: 700; color: var(--sel); }
+  .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 0; } .who b { font-size: 16px; font-weight: 600; color: #eee; } .who small { font-size: 13px; line-height: 1.35; color: #8a8a8a; } .who small.yl { color: var(--sel); }
+  .con { flex: none; color: #8fd69a; } .con.offl { color: #7a7a7a; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; } .scroll .list { flex: none; overflow: visible; }
+  /* One surface: the drawing and, beside it (upright: under it), what you can set. */
+  .one { flex-direction: column; justify-content: flex-start; gap: 8px; padding: 8px; container-type: inline-size; }
+  .one h3 { flex: 0 1 auto; } .pv { margin-left: auto; width: 140px; } .sub { font-size: 14px; color: #8f8f8f; } .sub i { margin-left: 12px; font-style: normal; }
+  .ed { flex: 1; min-height: 0; display: flex; gap: 8px; }
+  .draw { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tools { flex: none; display: flex; gap: 4px; } .tools .k { flex: 1; height: 48px; font-size: 14px; } .tools .k.on { background: #4a3e14; color: var(--sel); }
+  .bw { position: relative; flex: 1; min-height: 0; display: flex; }
+  .board-wrap { flex: 1; min-width: 0; overflow: auto; background: #0e0e0e; }
+  .foot { flex: none; min-height: 56px; display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 14px; color: #a8a8a8; } .foot > span { flex: 1; min-width: 0; } .foot .k { padding: 0 18px; } .cnt { width: 170px; height: 56px; }
+  .wait { color: var(--sel); animation: pulse 1.4s ease-in-out infinite; }
+  .side { width: 340px; flex: none; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .side h3 { flex: none; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-left: 4px; } .side h3 small { font-size: 14px; font-weight: 400; color: #8f8f8f; }
+  .side h4 { margin-top: 4px; padding-left: 4px; } .side .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+  .side .f input:disabled { color: #6f6f6f; } .side .f { overflow: hidden; }
+  /* Name takes two cells, and so does the last one when it would leave a hole. */
+  .side .cells > label.f:first-child { grid-column: span 2; } .side .cells > label.f:first-child ~ :global(:last-child:nth-child(even)) { grid-column: span 2; }
+  .gl { flex: none; display: grid; grid-template-columns: 48px minmax(0, 1fr) 56px 48px; gap: 4px; background: none; } .gl .k { height: 48px; } .gl .none { grid-column: 1 / -1; padding: 4px; font-size: 14px; color: #8a8a8a; }
+  .gl input { min-width: 0; height: 48px; padding: 0 12px; border: 0; border-radius: 0; background: #232323; color: #fff; font: inherit; font-size: 15px; font-weight: 600; outline: none; } .gl input:focus { box-shadow: inset 0 0 0 1px var(--sel); }
+  .sw { height: 48px; padding: 0; border: 0; border-radius: 0; }
+  .rcs { display: flex; gap: 3px; height: 21.6px; } .rc { flex: 1; min-width: 0; padding: 0; border: 2px solid transparent; border-radius: 0; } .rc.on { border-color: #fff; } .rc:disabled { opacity: .25; }
+  .del { flex: none; color: #f0a49a; } .del.arm { background: #4a1f1c; color: #fff; }
+  @container (max-width: 900px) {
+    .ed { flex-direction: column; } .draw { flex: 1 1 60%; } .side { width: auto; flex: 0 1 38%; }
+    .side .cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .tools .k { font-size: 13px; padding: 0 4px; gap: 5px; }
+  }
+
   .ov { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; }
   .pop { width: min(1180px, 96vw); height: min(670px, 88vh); background: #141414; border: 1px solid #3a3a3a; border-radius: 3px; display: flex; flex-direction: column; }
   .ph { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #262626; }
   .pb2 { flex: 1; min-height: 0; }
-  .mid { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-  .col { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
-  .dev { min-height: 54px; padding: 6px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
-  .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .l { font-size: 11px; }
-  .dim2 { color: #a8a8a8; }
-  .hint { padding: 8px; font-size: 11px; line-height: 1.5; }
-  .err { color: var(--warn); }
-  .sm { height: 34px; font-size: 12px; }
-  .xs { height: 28px; font-size: 11px; padding: 0 8px; }
-  .tile.warn { border-color: var(--red, #e5484d); color: var(--red, #e5484d); }
-  .warnb { color: #e58b8b; }
-  button:disabled { opacity: .4; cursor: default; }
-  input { height: 28px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; font-size: 12px; min-width: 0; }
-  input.n { width: 56px; }
-  .nmi { width: 180px; }
-  .rl { display: inline-flex; gap: 8px; align-items: baseline; color: var(--sel, #e6b84a); font-size: 12px; }
-  .rv { font-size: 12px; color: #d8d8d8; }
-  .rg { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
-  .tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px; padding: 3px; }
-  .tp { min-height: 76px; padding: 8px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
-  .tp .row { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
-  .ed { display: flex; flex-direction: column; gap: 4px; padding: 4px; min-height: 100%; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; }
-  .bar :global(.sel-field), .kv :global(button) { min-width: 0; }
+  .xs { height: 48px; font-size: 14px; padding: 0 18px; }
   .sp { flex: 1; }
-  .wait { color: #e2b93b; font-size: 12px; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .5; } }
-  .board-wrap { flex: 1; min-height: 200px; overflow: auto; background: #0e0e0e; border: 1px solid #262626; border-radius: 2px; }
   .board { position: relative; touch-action: none; user-select: none; }
   /* The grid fades out over its last cells (right and bottom). */
   .board::before { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -785,31 +747,17 @@
     background: repeating-linear-gradient(90deg, var(--sel-line) 0 2px, transparent 2px 5px); opacity: .85; }
   .hgrip::before { content: ''; position: absolute; left: -6px; right: -6px; top: -8px; bottom: -6px; }
   .knob .ic, .encoder .ic { border-radius: 50%; border: 2px solid #777; background: #2a2a2a; }
+  .knob .ic, .encoder .ic { width: calc(var(--cell) * .3); height: calc(var(--cell) * .3); box-sizing: border-box; }
   .encoder .ic { border-style: dotted; }
-  .fader .ic { width: 6px; height: 20px; background: #333; border-radius: 2px; box-shadow: inset 0 -8px 0 #888; }
+  .fader .ic { width: 6px; height: calc(var(--cell) * .3); background: #333; border-radius: 2px; box-shadow: inset 0 -8px 0 #888; }
   .key .ic { width: 22px; height: 12px; border-radius: 2px; background: #3a3a3a; border: 1px solid #555; }
   .pad .ic { width: 20px; height: 20px; border-radius: 3px; background: #33302a; border: 1px solid #6b5a24; }
-  .cl { font-size: 8px; color: #ddd; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .ex { font-size: 8px; color: #8fd1a4; white-space: nowrap; line-height: 1; }
-  .xtra .ex { color: #c3a6ea; }
-  .gl { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
-  .sw { width: 22px; height: 22px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); padding: 0; }
+  .cl { line-height: 1.1; font-size: calc(var(--cell) * .17); color: #ddd; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .ex { font-size: calc(var(--cell) * .17); max-width: 100%; color: #8fd1a4; white-space: nowrap; line-height: 1; }
+  .xtra .ex { color: #c3a6ea; white-space: normal; text-align: center; font-family: inherit; }
   .grp { position: absolute; border: 1.5px solid rgba(255, 255, 255, .28); border-radius: 6px; background: rgba(255, 255, 255, .03); pointer-events: none; }
   .ex { color: color-mix(in srgb, var(--sc) 70%, #fff) !important; }
   .ex.nokey { color: #888 !important; }
-  .gh { grid-column: 1 / -1; font-size: 11px; padding: 6px 2px 0; }
-  .sn2 { color: var(--sel); margin-right: 4px; }
-  .cc { font-size: 7.5px; color: #8a8a8a; white-space: nowrap; }
+  .cc { line-height: 1; font-size: calc(var(--cell) * .15); color: #8a8a8a; white-space: nowrap; }
   .lasso { position: absolute; border: 1px dashed var(--sel-line); background: color-mix(in srgb, var(--sel-line) 12%, transparent); pointer-events: none; }
-  .sec { border: 1px solid #2a2a2a; border-left: 3px solid var(--sc); border-radius: 2px; background: #151515; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
-  .sh { display: flex; align-items: center; gap: 6px; }
-  .sw { width: 16px; height: 16px; border-radius: 3px; background: var(--sc); border: 0; flex: none; }
-  .sn { flex: 1; height: 26px; }
-  .x { background: none; border: 0; color: #888; font-size: 12px; }
-  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; align-items: center; font-size: 12px; }
-  .row2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .kv .row2 > .rc { flex: 1; min-width: 0; height: 28px; padding: 0; border: 2px solid transparent; border-radius: 2px; } .kv .row2 > .rc.on { border-color: #fff; }
-  .scr { flex: none; width: 82px; }
-  .row2 :global(.sel-field), .row2 > :global(button:first-child) { flex: 1; min-width: 0; }
-  .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

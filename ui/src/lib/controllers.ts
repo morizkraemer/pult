@@ -455,6 +455,11 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
+    id: 'draw', name: 'Empty (draw your own)', match: '', touch: true,
+    note: 'Touch only: put faders, knobs and buttons where you want them.',
+    make: () => ({ ctls: [], sections: [] }),
+  },
+  {
     id: 'f1', name: 'Traktor Kontrol F1', match: 'traktor kontrol f1',
     note: '4 knobs with the pad under them, 12 pads, 4 faders with the Stop button under them: 20 executors. Top buttons = Label, Move, Delete, Update, Store, Clear, Calc; Shift = pads mode (ring), Browse = focused value.',
     make() {
@@ -547,8 +552,8 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: 'empty', name: 'Empty (draw your own)', match: '',
-    note: 'Start with nothing: add rows of knobs, faders and keys, and learn them if it is hardware.',
+    id: 'empty', name: 'Empty (another controller)', match: '',
+    note: 'Draw its faders, knobs and keys, then move each one once so Pult learns it.',
     make: () => ({ ctls: [], sections: [] }),
   },
 ];
