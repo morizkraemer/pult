@@ -190,10 +190,8 @@
     const at = cellAt(ev);
     const hit = c.ctls.find((k) => covers(k, at.x, at.y));
     if (tool !== 'select') {
-      if (hit) return;
-      const id = newId('c');
-      update((k) => ({ ...k, ctls: [...k.ctls, { id, kind: tool as CtlKind, x: at.x, y: at.y }] }));
-      sel = [id];
+      (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+      laying = { x0: at.x, y0: at.y, x1: at.x, y1: at.y };
       return;
     }
     (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
@@ -208,13 +206,40 @@
     }
   }
   let start = { x: 0, y: 0 };
+  // Placing: a tap puts down one control, a drag a row or a block. Cells that are taken stay as they are.
+  let laying = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  let over = $state<{ x: number; y: number } | null>(null); // a mouse shows where the tap goes
+  const inWay = (x: number, y: number) => !!c?.ctls.some((k) => covers(k, x, y));
+  const block = $derived.by(() => {
+    if (!laying || tool === 'select') return null;
+    const { x0, x1, y0, y1 } = laying, x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0) + 1, h = Math.abs(y1 - y0) + 1;
+    return { x, y, w, h, cells: Array.from({ length: w * h }, (_, i) => ({ x: x + (i % w), y: y + Math.floor(i / w) })).filter((q) => !inWay(q.x, q.y)) };
+  });
+  const ghosts = $derived(block?.cells ?? (over && tool !== 'select' && !inWay(over.x, over.y) ? [over] : []));
+  /** The first free row, where the hint stands. */
+  const freeRow = $derived(c?.ctls.length ? Math.max(...c.ctls.map(bottomOf)) + 1 : 0);
+  function lay() {
+    const cells = block?.cells ?? [], kind = tool as CtlKind;
+    laying = null; over = null;
+    if (!cells.length) return;
+    const put = cells.map((q) => ({ id: newId('c'), kind, ...q }));
+    update((k) => ({ ...k, ctls: [...k.ctls, ...put] }));
+    sel = put.map((k) => k.id);
+  }
   function boardMove(ev: PointerEvent) {
     if (!board) return;
     const at = cellAt(ev);
+    if (tool !== 'select') {
+      const x = Math.max(0, Math.min(Math.floor(board.clientWidth / CELL) - 1, at.x)), y = Math.max(0, Math.min(Math.floor(board.clientHeight / CELL) - 1, at.y));
+      if (laying) { if (x !== laying.x1 || y !== laying.y1) laying = { ...laying, x1: x, y1: y }; }
+      else if (ev.pointerType === 'mouse' && (over?.x !== x || over?.y !== y)) over = { x, y };
+      return;
+    }
     if (moving) moving = { ...moving, dx: at.x - start.x, dy: at.y - start.y };
     else if (lasso) lasso = { ...lasso, x1: at.px, y1: at.py };
   }
   function boardUp() {
+    if (laying) { lay(); return; }
     if (moving && c && (moving.dx || moving.dy)) {
       const { dx, dy } = moving;
       const ids = new Set(sel);
@@ -275,16 +300,6 @@
   const sized = $derived(sizing && c ? new Map(withHeight(c.ctls, sizing.ids, sizing.h).map((k) => [k.id, k])) : null);
   const drawnH = (k: Ctl) => heightOf(sized?.get(k.id) ?? k);
 
-  let rowCount = $state(8);
-  /** A row of the kind in hand, under everything drawn. */
-  function addRow() {
-    if (tool === 'select') return;
-    const kind = tool;
-    const y = c && c.ctls.length ? Math.max(...c.ctls.map(bottomOf)) + 1 : 0;
-    const ids = Array.from({ length: rowCount }, () => newId('c'));
-    update((k) => ({ ...k, ctls: [...k.ctls, ...ids.map((id, x) => ({ id, kind, x, y }))] }));
-    sel = ids; tool = 'select';
-  }
   function deleteSel() {
     const ids = new Set(sel);
     update((k) => ({ ...k, ctls: k.ctls.filter((x) => !ids.has(x.id)), sections: k.sections.map((s) => ({ ...s, ctls: s.ctls.filter((x) => !ids.has(x)) })).filter((s) => s.ctls.length) }));
@@ -547,7 +562,7 @@
           <button type="button" class="k" class:on={tool === 'select' && !several} onclick={() => { tool = 'select'; several = false; }}><Icon n="pointer" /><span>Select</span></button>
           <button type="button" class="k" class:on={tool === 'select' && several} title="Every tap adds to the selection" onclick={() => { tool = 'select'; several = true; }}><Icon n="pointer" /><span>Several</span></button>
           {#each KINDS.filter((t) => !c.touch || (t.id !== 'encoder' && t.id !== 'pad')) as t (t.id)}
-            <button type="button" class="k" class:on={tool === t.id} title="Tap empty cells to place it" onclick={() => (tool = t.id)}><Icon n={KIND_ICON[t.id]} /><span>{t.label}</span></button>
+            <button type="button" class="k" class:on={tool === t.id} title="Tap an empty cell, or drag across several" onclick={() => (tool = t.id)}><Icon n={KIND_ICON[t.id]} /><span>{t.label}</span></button>
           {/each}
         </div>
         <div class="bw">
@@ -555,7 +570,7 @@
           <div class="board-wrap" bind:clientWidth={bw} bind:clientHeight={bh} onpointerdown={(e) => { if (e.target === e.currentTarget && tool === 'select') sel = []; }}>
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="board" bind:this={board} style="width:{Math.max(cols, Math.floor(bw / CELL)) * CELL}px;height:{Math.max(rows, Math.floor(bh / CELL)) * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
-            onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
+            onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={() => { laying = null; boardUp(); }} onpointerleave={() => (over = null)}>
             {#each execs as e (e.slot)}
               {#if e.main && e.key && !moving && !sizing}
                 {@const x0 = Math.min(e.main.x, e.key.x)} {@const y0 = Math.min(e.main.y, e.key.y)}
@@ -580,6 +595,11 @@
                 {/if}
               </div>
             {/each}
+            {#if tool !== 'select'}
+              {#if !block}<span class="say" style="top:{freeRow * CELL}px;height:{CELL}px"><Icon n={KIND_ICON[tool]} />Tap a cell for one, drag for a row or a block</span>{/if}
+              {#each ghosts as q (q.x + '.' + q.y)}<span class="gh" style="left:{q.x * CELL + 2}px;top:{q.y * CELL + 2}px"><Icon n={KIND_ICON[tool]} /></span>{/each}
+              {#if block && block.w * block.h > 1}<b class="size" style="left:{(block.x + block.w / 2) * CELL}px;top:{(block.y + block.h / 2) * CELL}px">{block.h > 1 ? `${block.w} × ${block.h}` : block.w}</b>{/if}
+            {/if}
             {#if lasso}<div class="lasso" style="left:{Math.min(lasso.x0, lasso.x1)}px;top:{Math.min(lasso.y0, lasso.y1)}px;width:{Math.abs(lasso.x1 - lasso.x0)}px;height:{Math.abs(lasso.y1 - lasso.y0)}px"></div>{/if}
           </div>
           </div>
@@ -590,9 +610,7 @@
             <button type="button" class="k" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
             <button type="button" class="k" onclick={learnStop}>Stop</button>
           {:else if tool !== 'select'}
-            <span>Tap empty cells, or add a whole row</span>
-            <div class="cnt"><SetCell step name="In a row" value={String(rowCount)} opts={Array.from({ length: 16 }, (_, i) => ({ label: String(i + 1), on: rowCount === i + 1, run: () => (rowCount = i + 1) }))} /></div>
-            <button type="button" class="k" onclick={addRow}><Icon n="plus" /><span>Add row</span></button>
+            <span class:err={!!err}>{err}</span>
           {:else}
             <span class:err={!!err}>{err || (several ? 'Tap controls to add them, tap again to take them out' : 'Tap a control to set it, drag to move, drag a box for several')}</span>
           {/if}
@@ -698,7 +716,7 @@
   .tools { flex: none; display: flex; gap: 4px; } .tools .k { flex: 1; height: 48px; font-size: 14px; } .tools .k.on { background: #4a3e14; color: var(--sel); }
   .bw { position: relative; flex: 1; min-height: 0; display: flex; }
   .board-wrap { flex: 1; min-width: 0; overflow: auto; background: #0e0e0e; }
-  .foot { flex: none; min-height: 56px; display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 14px; color: #a8a8a8; } .foot > span { flex: 1; min-width: 0; } .foot .k { padding: 0 18px; } .cnt { width: 170px; height: 56px; }
+  .foot { flex: none; min-height: 56px; display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 14px; color: #a8a8a8; } .foot > span { flex: 1; min-width: 0; } .foot .k { padding: 0 18px; }
   .wait { color: var(--sel); animation: pulse 1.4s ease-in-out infinite; }
   .side { width: 340px; flex: none; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
   .side h3 { flex: none; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-left: 4px; } .side h3 small { font-size: 14px; font-weight: 400; color: #8f8f8f; }
@@ -731,6 +749,10 @@
     mask-image: linear-gradient(to right, #000 calc(100% - 2.5 * var(--cell)), transparent), linear-gradient(to bottom, #000 calc(100% - 2.5 * var(--cell)), transparent);
     mask-composite: intersect; -webkit-mask-composite: source-in; }
   .board.place { cursor: copy; }
+  /* Placing: the controls to be, where they will stand, and how many. */
+  .gh { position: absolute; z-index: 2; width: calc(var(--cell) - 4px); height: calc(var(--cell) - 4px); box-sizing: border-box; display: flex; align-items: center; justify-content: center; pointer-events: none; border: 2px dashed var(--sel); background: rgba(212, 177, 6, .12); color: var(--sel); font-size: 20px; }
+  .size { position: absolute; z-index: 3; transform: translate(-50%, -50%); padding: 6px 14px; pointer-events: none; background: #000; color: var(--sel); font-size: 22px; white-space: nowrap; }
+  .say { position: absolute; left: 0; display: flex; align-items: center; gap: 10px; padding: 0 14px; pointer-events: none; background: #0e0e0e; color: var(--sel); font-size: 16px; font-weight: 600; white-space: nowrap; }
   .cx { position: absolute; width: calc(var(--cell) - 4px); height: calc(var(--cell) - 4px); border: 1px solid #333; border-left: 3px solid var(--sc); border-radius: 3px; background: #1c1c1c;
     display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2px 1px; box-sizing: border-box; overflow: hidden; cursor: grab; }
   .cx.lit { border-color: #f0c040; box-shadow: 0 0 10px rgba(240, 192, 64, .55); }

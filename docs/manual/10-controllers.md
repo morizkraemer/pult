@@ -108,8 +108,9 @@ no controller settings, so you can build one on a tablet.
    X-Touch Compact, nanoKONTROL2, APC mini mk2, or Empty for another one). A
    plugged-in device is picked automatically; otherwise choose it under
    **Controller**.
-2. **Draw**: pick **Knob**, **Fader**, **Button** … at the top and tap empty
-   cells, or set **In a row** and tap **Add row**. With **Select** you tap a
+2. **Draw**: pick **Knob**, **Fader**, **Button** … at the top, then tap an
+   empty cell for one, or drag across empty cells for a row or a block (cells
+   that are taken stay as they are). With **Select** you tap a
    control to set it, drag to move it, or drag a box to select several. With
    **Several** every tap adds a control to the selection or takes it out.
    Every control shows the executor it plays.
