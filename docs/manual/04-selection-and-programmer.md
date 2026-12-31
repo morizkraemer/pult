@@ -55,6 +55,13 @@ programmer stay untouched.
   Grid when the group has a grid of its own.
 - **All fixtures**, right, as **Tiles** or **List**: tap a fixture to add it or
   take it out, **All** does a whole fixture type.
+- **Sub-fixtures** (cells) are folded under their fixture on both sides: tap the
+  arrow to unfold them, **Unfold all** / **Fold all** does every fixture on the
+  right. Tap a cell to add it or take it out alone; "1/2" beside a fixture says
+  how many of its cells are in. A cell taken out of a whole fixture leaves the
+  other cells in its place, and the fixture's own attributes (often Pan and Tilt)
+  are then no longer in the group. Tapping the fixture puts it back in whole.
+  Whole, it is one step in fans and phasers; single cells are a step each.
 - **References** lists the cues, layouts and executors that use the group.
 
 If cues use the group, Pult asks **Update cues?** once, when you close the
