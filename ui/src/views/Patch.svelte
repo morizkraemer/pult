@@ -824,9 +824,9 @@
 </div>
 
 {#snippet universeBar()}
-    <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
+    <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512`}</span>
       <div class="legend">
-        <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
+        {#if COLS === 32}<span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>{/if}
         {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
         {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
