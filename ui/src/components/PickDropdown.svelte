@@ -2,7 +2,7 @@
   import type { Choice } from '../lib/lineCells';
   /** One pick list for the shared Dropdown: what a tile or ▾ button offers. */
   export type PickSpec = {
-    title: string; choices: Choice[]; onpick: (words: string | null) => void;
+    title: string; /** Help line under the title. */ hint?: string; choices: Choice[]; onpick: (words: string | null) => void;
     none?: boolean; noneLabel?: string; noneOn?: boolean; numbers?: boolean;
     actions?: { label: string; run: () => void }[];
     /** Optional tabs; each choice then needs its tab id in `tabOf`. */
@@ -41,6 +41,6 @@
   const actions = $derived((spec.actions ?? []).map((a) => ({ label: a.label, run: () => { onclose(); a.run(); } })));
 </script>
 
-<Dropdown {at} title={spec.title} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true} tiles={!!spec.tiles}
+<Dropdown {at} title={spec.title} hint={spec.hint} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true} tiles={!!spec.tiles}
   none={!!spec.none && !filter.trim()} noneLabel={spec.noneLabel} noneOn={spec.noneOn} {actions}
   onpick={(w) => { const stay = spec.multi; spec.onpick(w); if (!stay) onclose(); }} {onclose} />

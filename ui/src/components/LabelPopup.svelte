@@ -92,7 +92,8 @@
   .pop.top { top: 56px; }
   .pt { height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: #232323; border-bottom: 1px solid #3a3a3a;
     color: #d6d6d6; white-space: nowrap; overflow: hidden; }
-  .pt .x { margin-left: auto; width: 40px; height: 31px; border: 0; border-left: 1px solid #3a3a3a; background: #2a2a2a; color: #d6d6d6; font: inherit; }
+  .pt b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pt .x { margin-left: auto; flex: none; width: 40px; height: 31px; border: 0; border-left: 1px solid #3a3a3a; background: #2a2a2a; color: #d6d6d6; font: inherit; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 6px; padding: 8px; }
   input { height: 40px; box-sizing: border-box; min-width: 0; background: #0b0b0b; border: 1px solid var(--sel); color: #f2f2f2; border-radius: 2px;
     font-family: var(--mono, ui-monospace, monospace); font-size: 18px; padding: 0 10px; user-select: text; outline: none; }

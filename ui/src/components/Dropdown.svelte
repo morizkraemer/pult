@@ -9,8 +9,10 @@
   import GoboDisc from './GoboDisc.svelte';
   import PresetPicture from './PresetPicture.svelte';
 
-  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, tiles = false, actions = [], ontype, onpick, onclose }: {
+  let { at, title, hint = '', choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, tiles = false, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
+    /** A line of help under the title; wraps inside the list. */
+    hint?: string;
     /** Text of the None row (e.g. "None · own Speed fader") and whether it is the current pick. */
     noneLabel?: string; noneOn?: boolean;
     /** Optional tabs under the header (e.g. Sequences / Masters); `tab` is the shown one. */
@@ -59,6 +61,7 @@
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
+  {#if hint}<div class="ht">{hint}</div>{/if}
   {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
   <div class="ls" class:plain={!numbers} class:tl={tiles} style="--nw:{nw}ch;--cols:{cols}" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '', modal: true }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
@@ -78,12 +81,13 @@
   .veil { position: fixed; inset: 0; z-index: 60; }
   .cp { position: fixed; z-index: 61; background: var(--win); border: 1px solid #4a4a4a; box-shadow: 0 10px 30px #000c; display: flex; flex-direction: column; }
   .hd { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
-  .hd b { flex: none; color: var(--bright); font-weight: 600; }
-  .hd input { flex: 1; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  .hd b { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bright); font-weight: 600; }
+  .hd input { flex: 1 0 96px; width: 96px; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  .ht { padding: 5px 8px 6px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
   .tb { display: flex; gap: 2px; padding: 3px 4px; border-bottom: 1px solid var(--line); }
   .tb .tile { flex: 1; min-width: 0; height: 32px; font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ls { max-height: calc(8 * 32px); min-height: 0; flex: 0 1 auto; overflow-y: auto; }
-  .hd, .tb { flex: none; }
+  .hd, .ht, .tb { flex: none; }
   .opt { display: grid; grid-template-columns: var(--nw, 6ch) 1fr; gap: 8px; align-items: center; width: 100%; height: 32px; padding: 0 8px; text-align: left;
     background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
   .opt:hover { background: #171717; }

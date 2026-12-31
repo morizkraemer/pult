@@ -254,6 +254,7 @@
   .calc.small { width: min(300px, calc(100vw - 16px)); }
   .ct { height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding-left: 10px; background: #232323; border-bottom: 1px solid #3a3a3a;
     color: var(--bright); white-space: nowrap; overflow: hidden; }
+  .ct b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .ct .ctx { overflow: hidden; text-overflow: ellipsis; }
   .x { margin-left: auto; width: 36px; height: 29px; flex: none; border: 0; border-left: 1px solid #3a3a3a; background: #2a2a2a; color: var(--bright); }
   .inrow { display: flex; gap: 4px; padding: 6px; }

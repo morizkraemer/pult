@@ -162,7 +162,7 @@
   </button>
 {/snippet}
 
-<div class="cp">
+<div class="midpage">
   <div class="mid">
     {#if step === 'start'}
       <section class="now">

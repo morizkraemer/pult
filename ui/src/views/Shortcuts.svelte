@@ -93,7 +93,7 @@
   {/if}
 {/snippet}
 
-<div class="cp sc">
+<div class="midpage sc">
   <div class="mid">
     <div class="top">
       <p class:err={!!error}>{error || 'Tap a key or press it, then pick what it does.'}</p>

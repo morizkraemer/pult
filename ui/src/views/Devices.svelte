@@ -31,7 +31,7 @@
   const screensOf = (x: KnownDevice) => (x.screens.length ? `Screen ${x.screens.join(', ')}` : '');
 </script>
 
-<div class="cp">
+<div class="midpage">
   <div class="mid">
     {#if d}
       <header><button type="button" class="k back" onclick={() => { id = null; error = ''; }}><Icon n="left" /><span>Back</span></button><h3>{nameOf(d)}</h3></header>

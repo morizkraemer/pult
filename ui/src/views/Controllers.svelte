@@ -516,7 +516,7 @@
 </script>
 
 {#if !c}
-  <div class="cp">
+  <div class="midpage">
     <div class="mid">
       {#if adding}
         <header><button type="button" class="k back" onclick={() => (adding = false)}><Icon n="left" /><span>Back</span></button><h3>New surface</h3></header>
@@ -551,7 +551,7 @@
     </div>
   </div>
 {:else}
-  <div class="cp one">
+  <div class="midpage one">
     <header>
       <button type="button" class="k back" onclick={() => open(null)}><Icon n="left" /><span>Back</span></button>
       <h3>{c.number} {c.name}</h3>

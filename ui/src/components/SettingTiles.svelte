@@ -22,7 +22,7 @@
   function open(d: SettingDef, el: Element) {
     const at = el.getBoundingClientRect(), o = opts(d);
     if (d.number && !o.length) return type(d, at);
-    list = { at, spec: { title: d.hint ? `${d.label}: ${d.hint}` : d.label, numbers: false, choices: o.map((c, i) => ({ words: String(i), no: '', name: c.label, on: c.value === value(d) })),
+    list = { at, spec: { title: d.label, hint: d.hint, numbers: false, choices: o.map((c, i) => ({ words: String(i), no: '', name: c.label, on: c.value === value(d) })),
       actions: d.number ? [{ label: 'Type a number', run: () => type(d, at) }] : undefined, onpick: (w) => w != null && set(d.key, o[Number(w)].value) } };
   }
 </script>

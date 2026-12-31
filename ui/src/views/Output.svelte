@@ -128,7 +128,7 @@
   <input type="number" {min} {max} bind:value={l[k]} aria-label={name} />
 {/snippet}
 
-<div class="cp">
+<div class="midpage">
   <div class="mid">
     {#if draft}
       <header><button type="button" class="k back" onclick={() => (draft = null)}><Icon n="left" /><span>Back</span></button><h3>{was ? `Node ${was.to}` : 'Add a node'}</h3></header>
