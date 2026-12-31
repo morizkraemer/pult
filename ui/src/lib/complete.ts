@@ -40,14 +40,16 @@ export function complete(line: string, p: Pools, macro = false): { from: number;
   const from = line.search(/\S*$/), typed = line.slice(from), t = typed.toLowerCase();
   const before = line.slice(0, from).trim().split(/\s+/).filter(Boolean), last = before.at(-1) ?? '', prev = what(last);
   const none = { from, list: [] };
-  if ((line.match(/"/g)?.length ?? 0) % 2 || (!typed && !before.length)) return none;
-  const words = (l: string[]) => l.filter((w) => w.toLowerCase().startsWith(t) || (!!t && what(t) !== undefined && what(t) === what(w))).map((word) => ({ word }));
+  if ((line.match(/"/g)?.length ?? 0) % 2 || !typed) return none;
+  const short = (w: string) => what(t) !== undefined && what(t) === what(w);
+  // What a short form means comes first: "pa" is Page, though Pause starts with it too.
+  const words = (l: string[]) => l.filter((w) => short(w) || w.toLowerCase().startsWith(t)).sort((a, b) => +short(b) - +short(a)).map((word) => ({ word }));
   // The object the line is on: "Group", "Group 1 Thru", "Group 1 +".
   const obj = prev && WORDS[last.toLowerCase()]?.obj ? prev : ['thru', '+', '-'].includes(prev ?? '') ? before.map((w) => WORDS[w.toLowerCase()]?.obj).filter(Boolean).at(-1) : undefined;
   let list: Suggestion[];
   if (obj && prev !== undefined) list = pool(obj, p).filter((x) => x.word.startsWith(t) || (/[a-z]/.test(t) && x.name?.toLowerCase().split(/\s+/).some((w) => w.startsWith(t))));
   else if (!before.length) list = words([...OBJECTS.slice(0, 6), ...VERBS, ...OBJECTS.slice(6), ...(macro ? ['Wait'] : [])]);
-  else if (prev === 'at') list = words([...VALUES, ...OBJECTS.filter((w) => w !== 'Preset')]);
+  else if (prev === 'at') list = [...words(VALUES), ...words(OBJECTS.filter((w) => w !== 'Preset'))];
   else if (TAKES.has(last.toLowerCase()) || (prev && TAKES.has(prev))) list = words(OBJECTS);
   else if (/^[\d.]+$/.test(last)) list = words(before.length === 1 ? ['Thru', '+', 'At'] : AFTER);
   else return none;
@@ -65,3 +67,23 @@ export function ghost(typed: string, s: Suggestion): { rest: string; swap: boole
 
 /** The suggestions the line steps through: a keyword that is typed in full has nothing to show. */
 export const inline = (typed: string, list: Suggestion[]) => list.filter((s) => s.name || s.word.toLowerCase() !== typed.toLowerCase());
+
+/** Every keyword as it is written in full, by what it means. */
+const FULL = new Map([...OBJECTS, ...VERBS, ...AFTER, ...VALUES, 'ViewButton', 'Speed1', 'Rate1', 'AlignTransition', 'Patch', 'Property', 'FeatureGroup', 'Attribute', 'If', 'CueFade', 'CueDelay', 'Phase', 'Step']
+  .map((w) => [what(w), w]));
+
+/** The line once a space ends its last word: a short form ("del") or the start of
+ * only one keyword ("dele") is written out in full. Names stay as typed. */
+export function writeOut(line: string, p: Pools, macro = false): string {
+  const m = /^(.*?)([a-z]+\d?) $/i.exec(line);
+  if (!m || (m[1] && !/\s$/.test(m[1])) || (line.match(/"/g)?.length ?? 0) % 2) return line;
+  const before = m[1].trim().split(/\s+/), last = what(before.at(-1)!);
+  // Label Group 3 Front wash: after the number the rest is the name.
+  if ((what(before[0]) === 'label' && /\d/.test(m[1])) || last === 'attribute' || last === 'feature') return line;
+  const means = what(m[2]);
+  const { list } = complete(line.slice(0, -1), p, macro);
+  // After At a value comes before an object: "At f" is Full, not Fixture.
+  const val = last === 'at' ? VALUES.find((v) => v.toLowerCase().startsWith(m[2].toLowerCase())) : undefined;
+  const word = val ?? (means ? FULL.get(means) : list.length === 1 && !list[0].name && /^[a-z]/i.test(list[0].word) ? list[0].word : undefined);
+  return word ? `${m[1]}${word} ` : line;
+}

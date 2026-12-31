@@ -1,16 +1,17 @@
 <script lang="ts">
   // Completion inside a command field: the rest of the word stands faintly after
   // the typed text. Tab or a tap takes it, Up and Down step through the other
-  // matches. Enter stays the field's own (it runs what is typed).
+  // matches. Space writes a short form out in full. Enter stays the field's own (it runs what is typed).
   import type { Snippet } from 'svelte';
-  import { complete, ghost, inline, type Suggestion } from '../lib/complete';
+  import { complete, ghost, inline, writeOut, type Suggestion } from '../lib/complete';
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
 
   let { el, value = $bindable(), macro = false, children }: { el: HTMLInputElement | undefined; value: string; /** A macro line: also offers Wait, and Esc only hides the suggestion. */ macro?: boolean; /** The input itself. */ children: Snippet } = $props();
   let open = $state(false), at = $state(0), font = $state(''), pad = $state(0);
-  const r = $derived(open ? complete(value, { show: engine.show, macros: ui.macros, views: screens.views, sequence: ui.selectedSequence }, macro) : { from: 0, list: [] });
+  const pools = $derived({ show: engine.show, macros: ui.macros, views: screens.views, sequence: ui.selectedSequence });
+  const r = $derived(open ? complete(value, pools, macro) : { from: 0, list: [] });
   const typed = $derived(value.slice(r.from));
   const list = $derived(inline(typed, r.list));
   const cur = $derived(list[at]);
@@ -24,7 +25,13 @@
   $effect(() => {
     const i = el;
     if (!i) return;
-    const input = () => {
+    const input = (e: Event) => {
+      const kind = (e as InputEvent).inputType ?? '';
+      if (i.selectionStart === i.value.length && !kind.startsWith('delete')) {
+        const full = writeOut(i.value, pools, macro);
+        // The field too, so its own binding reads the same line.
+        if (full !== i.value) { i.value = full; value = full; }
+      }
       // Text longer than the field scrolls, so there is no room after it.
       open = i.selectionStart === i.value.length && i.scrollWidth <= i.clientWidth; at = 0;
       const c = getComputedStyle(i);
@@ -39,6 +46,8 @@
       if (e.key === 'Enter') open = false;
       if (e.key === 'Escape') { if (macro && n) stop(e); open = false; }
       if (e.key === 'Tab' && !e.shiftKey && cur) { stop(e); take(cur); }
+      // Stepped to another match: Space means the one shown.
+      if (e.key === ' ' && at > 0 && cur && !cur.name) { stop(e); take(cur); }
       if (e.key === 'ArrowDown' && n) { stop(e); at = (at + 1) % n; }
       if (e.key === 'ArrowUp' && n) { stop(e); at = (at + n - 1) % n; }
     };
