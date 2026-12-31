@@ -260,7 +260,7 @@ Apply for just these. → [DMX curves](03-patch.md#dmx-curves)
 ### …make a pool window start at object 41?
 
 Tap the pool's title block for its settings, then **First index** >
-**Type…** > `41`. **1** sets it back. → [Window types](02-views-and-windows.md#window-types)
+`41` > **Please**. `1` sets it back. → [Window types](02-views-and-windows.md#window-types)
 
 ### …see my rig in 3D?
 

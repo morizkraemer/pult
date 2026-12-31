@@ -21,9 +21,9 @@
   }
   function open(d: SettingDef, el: Element) {
     const at = el.getBoundingClientRect(), o = opts(d);
-    if (d.number && !o.length) return type(d, at);
+    if (d.number) return type(d, at);
     list = { at, spec: { title: d.label, hint: d.hint, numbers: false, choices: o.map((c, i) => ({ words: String(i), no: '', name: c.label, on: c.value === value(d) })),
-      actions: d.number ? [{ label: 'Type a number', run: () => type(d, at) }] : undefined, onpick: (w) => w != null && set(d.key, o[Number(w)].value) } };
+      onpick: (w) => w != null && set(d.key, o[Number(w)].value) } };
   }
 </script>
 
@@ -42,7 +42,7 @@
           {@const on = value(d) === true}
           <button type="button" class="st tg" class:on title={d.hint} aria-pressed={on} onclick={() => set(d.key, !on)}><span class="nm">{d.label}</span><span class="v">{on ? 'On' : 'Off'}</span><span class="ch"></span></button>
         {:else}
-          <button type="button" class="st" title={d.hint} aria-haspopup="listbox" onclick={(e) => open(d, e.currentTarget)}><span class="nm">{d.label}</span><span class="v">{text(d)}</span><span class="ch"><Icon n="right" /></span></button>
+          <button type="button" class="st" title={d.hint} aria-haspopup={d.number ? 'dialog' : 'listbox'} onclick={(e) => open(d, e.currentTarget)}><span class="nm">{d.label}</span><span class="v">{text(d)}</span><span class="ch"><Icon n="right" /></span></button>
         {/if}
       {/each}
     </div>

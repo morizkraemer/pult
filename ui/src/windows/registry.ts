@@ -59,7 +59,7 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
   section?: string;
   /** One short line under the setting. */
   hint?: string;
-  /** A typed number (opens the calculator) instead of choices only; the choices are quick picks beside it. */
+  /** A typed number (opens the calculator) instead of a list. */
   number?: { min: number; max: number };
   /** A slider in percent (no choices). The pop-up then opens beside the window, so the change is seen. */
   slider?: { min: number; max: number } }
@@ -309,7 +309,7 @@ const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles'
 // MA3 pool window setting First Index: the window starts at this object number (Sequences from 41).
 const FIRST_INDEX: SettingDef = { key: 'firstIndex', label: 'First index', default: 1, number: { min: 1, max: 9999 },
   hint: 'The pool starts at this number. Search still finds every object.',
-  choices: () => [{ value: 1, label: '1' }] };
+  choices: () => [] };
 // MA3 pool window setting Default Pool Action: what a tap on a tile does with an empty command line.
 const poolAction = (t: WindowType): SettingDef[] => {
   const a = poolActions(t);

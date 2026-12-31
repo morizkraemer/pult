@@ -112,10 +112,10 @@ doesn't scroll the pool.
 > [preset editor](05-presets.md#preset-editor)); MA3's Presets pool starts on SelFix/At, Pult's on At.
 
 **First index** (as on MA3): every pool window can start at another object
-number than 1. Open the pool's settings (tap its title block), tap **Type…**
-next to *First index* and enter the number, for example 41 for a Sequences
+number than 1. Open the pool's settings (tap its title block), tap
+**First index** and type the number, for example 41 for a Sequences
 pool that shows your band's sequences 41 and up. The window starts there in
-Tiles and in List display, and objects below it are not shown; **1** sets it
+Tiles and in List display, and objects below it are not shown; typing 1 sets it
 back. A list's search still finds every object.
 
 **Search** (List display): type in the top half of the pool's header. A
