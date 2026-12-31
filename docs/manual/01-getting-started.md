@@ -231,7 +231,7 @@ stays on or off through a pultd restart.
 
 ## Lock the screens and controllers
 
-Tap the **padlock** in the header (or **Menu > Lock**, or press **F9** or
+Tap the **padlock** in the header (or press **F9** or
 **Pause** on a keyboard) to open the Lock pop-up. Pick one:
 
 - **Screens + controls**: nothing works until you unlock.

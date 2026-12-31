@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Lock pop-up (header padlock key, Menu > Lock, F9) and the lock itself.
+  // Lock pop-up (header padlock key, F9) and the lock itself.
   // MA3 desk lock locks everything and shows "The desk is locked"; Pult can
   // also lock only the screens (controllers keep playing) or only the
   // controllers (screens keep working). Unlock: slide (Moriz, 22 Dec: no

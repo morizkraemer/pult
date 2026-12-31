@@ -61,7 +61,7 @@ and the feature **Filter** chips.
 
 ### Store settings
 
-Hold **Store** (or Menu > Store settings) to set what every Store does
+Hold **Store** for a second to set what every Store does
 without options, per screen:
 
 | Setting | Choices |

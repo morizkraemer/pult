@@ -1,6 +1,6 @@
 <script lang="ts">
   import { movable } from '../lib/movable';
-  // MA3's Store Settings pop-up (hold Store ~1 s, or Menu › Store settings):
+  // MA3's Store Settings pop-up (hold Store ~1 s):
   // the defaults every Store starts from. Board A on the thread canvas
   // "Pult: skip tracked values on Store".
   import { storePrefs } from '../lib/storePrefs.svelte';

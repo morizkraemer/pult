@@ -308,8 +308,10 @@ under the view bar and onto the command line.
 
 The **Menu** key (the yellow cog in the header) opens full-screen setup pages in MA3
 order: **Backup**, **Patch**, **DMX**, **Surfaces**, **Keyboard shortcuts**,
-**Configure display**, **Devices**, **Help**, **Store settings**, **Lock**. The encoder bar and
-playback bar hide while the Menu is open; the command line stays.
+**Configure display**, **Devices**, **Help**. The encoder bar and
+playback bar hide while the Menu is open; the command line stays. Store settings
+(hold **Store**) and the lock (padlock in the header, **F9**) are pop-ups, not Menu
+pages, as in MA3.
 
 ## Command line
 

@@ -1,4 +1,4 @@
-// MA3 Store Settings (hold Store ~1 s, or Menu › Store settings): the
+// MA3 Store Settings (hold Store ~1 s): the
 // defaults every Store starts from. Changes apply at once; Save prefs keeps
 // them for this screen (MA3 keeps them per user), Load prefs brings the
 // saved ones back.

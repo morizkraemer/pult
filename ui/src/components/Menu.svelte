@@ -10,9 +10,7 @@
   import Shortcuts from '../views/Shortcuts.svelte';
   import Controllers from '../views/Controllers.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
-  import { storePrefs } from '../lib/storePrefs.svelte';
   import Help from './Help.svelte';
-  import { lock } from '../lib/lock.svelte';
   import Icon from './Icon.svelte';
   import type { IconName } from '../lib/icons';
 
@@ -33,10 +31,7 @@
     {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} {@attach seen(t.id)} onclick={() => (screens.menu = t.id)}><Icon n={t.icon} />&nbsp;{t.name}</button>
       <!-- MA3 keeps Partial Show Read inside Show Creator: Pult opens it from Backup, so its tab shows only while it is open. -->
       {#if t.id === 'backup' && screens.menu === 'psr'}<button type="button" class="tab on"><Icon n="download" />&nbsp;Partial show read</button>{/if}{/each}
-    <!-- MA3 Store Settings is a pop-up, not a Menu page: it opens over the screen. -->
-    <button type="button" class="tab" onclick={() => { screens.menu = null; storePrefs.open = true; }}><Icon n="save" />&nbsp;Store settings</button>
-    <!-- MA3 locks from the power menu; Pult has none, so Lock sits here (and in the header). -->
-    <button type="button" class="tab" onclick={() => { screens.menu = null; lock.open = true; }}><Icon n="lock" />&nbsp;Lock</button>
+    <!-- Only real pages here. Store settings (hold Store) and Lock (header padlock, F9) are pop-ups, as in MA3 (Moriz, 31 Dec). -->
     <span style="flex:1"></span>
     <button type="button" class="tab x" onclick={() => (screens.menu = null)} aria-label="Close menu"><Icon n="close" /> Close</button>
   </div>
@@ -63,4 +58,6 @@
   .tab.x { position: sticky; right: 0; background: #141414; }
   .mb { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   .mb > .win { flex: 1; }
+  /* An upright iPad: words only, so every page shows without scrolling. */
+  @media (max-width: 900px) { .mt .tab:not(.x) :global(svg) { display: none; } .mt .tab:not(.x) { padding: 0 7px; } }
 </style>
