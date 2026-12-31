@@ -198,17 +198,18 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
     last cue has finished) or **Wait** n s (turn off n s after the last cue
     started). Tap the cell to change it.
   - **+ Add cue**: stores the programmer as a new cue after the last one (an
-    empty programmer makes an empty cue). **+ Add cue** and **+ Add line**
-    take two taps: the first turns the row green ("Tap again to add"), the
+    empty programmer makes an empty cue). **+ Add cue** and the two add
+    halves under the lines take two taps: the first turns the row green ("Tap again to add"), the
     second adds. A tap anywhere else, or 4 s, cancels.
 - **Lines** of the selected cue (recipes): target, content, own timing. Tap a
   line to open it in the line editor; drag a line onto another to move it;
-  **+ Add line** always adds: the programmer goes in as new lines at the end,
-  and the lines already there stay as they are. With an empty programmer, or
-  while the cue is open with **Edit**, it adds an empty line and opens the line editor with
-  **Selection** armed, then **Values**; tapping groups, presets or the
-  *MAtricks* pool fills the armed box. Recipe cells pick from a dropdown in
-  place, as in MA3's recipe sheet.
+  The row under the lines has two halves. **+ Empty line** adds an empty line
+  and opens its **Selection** list, then **Values**, whatever is in the
+  programmer. **+ From programmer** adds the programmer as new lines at the
+  end; the lines already there stay as they are. It is grey while the
+  programmer is empty, and while the cue is open with **Edit** (the programmer
+  then holds the cue itself). Recipe cells pick from a dropdown in place, as in
+  MA3's recipe sheet.
   A line's **Fade** and **Delay** cells show per-fixture times too. Typing a
   time replaces them; clearing the cell (Please on nothing, or the **Cue
   time** key in the calculator) makes the line follow the cue's time again.
