@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   // The line editor pop-up for one cue line (boards 17A/17B): MA3's recipe
   // line cells. Selection and Values take a pool tile tap (Groups, Presets
   // incl. phaser presets, a fixture in the Layout view) or a typed number; MAtricks and
@@ -144,6 +145,7 @@
   const showing = $derived(mx.delay ? 'delay' : mx.fade ? 'fade' : null);
   const count8 = $derived(compact ? 8 : 12);
   const fixtures = $derived(targetFixtures(show, line).length);
+  clearCloses(() => true, () => onclose());
 </script>
 
 {#snippet stepper(name: string, value: string, on: boolean, down: () => void, up: () => void, raw?: number, set?: (v: number) => void)}

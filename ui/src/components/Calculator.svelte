@@ -4,6 +4,7 @@
   // number pad, MA3's function keys, Please, a readout button and the
   // Specials / Presets / Channel sets tabs. It sizes to the screen: large has
   // the tabs beside the pad, medium under it, small behind More.
+  import { clearCloses } from '../lib/popups.svelte';
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { untrack } from 'svelte';
   import { flipSign, formatTime, numberAt, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
@@ -169,6 +170,7 @@
   const range = $derived(!r ? '' : r.min !== undefined && r.max !== undefined ? `[${lim(r.min)} … ${lim(r.max)}${u2}]`
     : r.max !== undefined ? `[up to ${lim(r.max)}${u2}]` : r.unit ? `[${r.unit}]` : '');
   const NUM = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.'];
+  clearCloses(() => !!r, () => calc.close(), true);
 </script>
 
 <svelte:window bind:innerWidth={W} bind:innerHeight={H} />

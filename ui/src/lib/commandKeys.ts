@@ -9,6 +9,7 @@ import { calc } from './calc.svelte';
 import { focus } from './focus.svelte';
 import { storePrefs } from './storePrefs.svelte';
 import { keysPopup } from './keysPopup.svelte';
+import { popups } from './popups.svelte';
 import { shortcuts } from './shortcuts.svelte';
 
 export type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
@@ -84,8 +85,13 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: '0', kind: 'num', act: w('0') }, { l: 'Prev', act: fire('select_prev') }, { l: 'Next', act: fire('select_next') }, { l: 'All', act: fire('select_all') },
   { l: 'Oops', act: () => (ui.line.trim() ? ui.backspace() : ui.run('Oops')) },
   { l: 'Go-', act: f('Go-') }, { l: 'Off', act: f('Off') }, { l: 'Pause', act: f('Pause') }, { l: 'Go+', act: f('Go+') },
-  // MA3: Clear empties a typed command line first, then the programmer.
-  { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : clear()) },
+  // Clear goes one step at a time: a question or list in the way, the typed
+  // command line (MA3), any other pop-up, then the programmer (MA3).
+  { l: 'Clear', act: () => {
+    if (popups.modal) popups.closeTop();
+    else if (ui.line.trim()) ui.line = '';
+    else if (!popups.closeTop()) clear();
+  } },
   { l: 'Please', kind: 'go', act: () => (calc.req && !ui.line.trim() ? calc.please?.() : ui.run()) },
 ];
 

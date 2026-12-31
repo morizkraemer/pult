@@ -6,6 +6,7 @@
   // MA3 asks before a Delete changes the stage output: deleting a sequence
   // that sits on an executor or is running. Delete re-runs the line with
   // /force; /NoConfirmation (or /force) typed on the line skips this.
+  import { clearCloses } from '../lib/popups.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -18,6 +19,7 @@
   function onKey(e: KeyboardEvent) {
     if (ask && e.key === 'Escape') ui.deleteWith(false);
   }
+  clearCloses(() => !!ask, () => void ui.deleteWith(false), true);
 </script>
 
 <svelte:window onkeydown={onKey} />

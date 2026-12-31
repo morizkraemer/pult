@@ -352,7 +352,7 @@ The defaults:
 | Key | Does |
 |-----|------|
 | **S** | Store (hold about a second: Store settings) |
-| **C** | Clear (empties a typed line first, then the three Clear steps) |
+| **C** | Clear (closes a pop-up or empties a typed line first, then the three Clear steps) |
 | **D** | Delete |
 | **L** | Label (then tap an object to name it) |
 | Numbers, `.` `+` `-` Space | Type on the command line as before: **S** **5** Enter = `Store 5` |

@@ -4,6 +4,7 @@
   // by dragging or typing, and adds floors and boxes. The live picture only
   // reads the DMX that goes out, and is drawn in a worker, which gets every
   // frame itself (lib/stage3d/feed.ts), so it can't hold up faders or the output.
+  import { clearCloses } from '../lib/popups.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { engine, socketUrl } from '../lib/engine.svelte';
   import { scrollbar } from '../lib/scrollbar';
@@ -534,6 +535,7 @@
   }
   function removeObject() { edit({ op: 'delete_stage_objects', ids: [object] }); object = null; }
   const labelled = $derived(setup || settings.labels === 'all' ? spots : settings.labels === 'selected' ? spots.filter((s) => selection.includes(s.p.fixture)) : []);
+  clearCloses(() => storing, () => (storing = false));
 </script>
 
 {#snippet slider(name: string, unit: string, value: string, by: number | null, slides: boolean, down: (e: PointerEvent) => void, tap: (e: MouseEvent) => void)}

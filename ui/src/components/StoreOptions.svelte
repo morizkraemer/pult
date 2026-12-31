@@ -7,6 +7,7 @@
   // asks Merge, Overwrite or Remove. Cues add Cue only (tracking sequences
   // keep the next cue as it was); presets add the preset mode (Selective =
   // per fixture, Global = per fixture type, Universal = every fixture).
+  import { clearCloses } from '../lib/popups.svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { presetAddress } from '../lib/types';
@@ -52,6 +53,7 @@
     if (!ask) return;
     if (e.key === 'Escape') close();
   }
+  clearCloses(() => !!ask, close, true);
 </script>
 
 <svelte:window onkeydown={onKey} />

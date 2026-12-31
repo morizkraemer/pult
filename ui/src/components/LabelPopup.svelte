@@ -3,6 +3,7 @@
   // with the old name selected, OK, Cancel, Clear and the keyboard key.
   // Full keyboard is the shared floating one (KeyboardDock), Compact sits in the
   // pop-up (floating too on a phone), Hidden types with a hardware keyboard.
+  import { clearCloses } from '../lib/popups.svelte';
   import { onDestroy, tick } from 'svelte';
   import { swipey } from '../lib/swipey.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
@@ -56,6 +57,7 @@
     input?.focus();
   }
   function clear() { keyboard.target = input ?? null; keyboard.clear(); input?.focus(); }
+  clearCloses(() => true, cancel, true);
 </script>
 
 <svelte:window bind:innerWidth={vw} />

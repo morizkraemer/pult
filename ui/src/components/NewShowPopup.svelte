@@ -4,6 +4,7 @@
   // Output Stations, DMX Protocols); Pult shows the same segments as
   // Keep / Clear tiles and splits Patch and Views out of Show Data.
   // Engine: new_show {name, keep[]} writes v0001 of the new show at once.
+  import { clearCloses } from '../lib/popups.svelte';
   import { engine } from '../lib/engine.svelte';
   import NameField from './NameField.svelte';
   import Icon from './Icon.svelte';
@@ -78,6 +79,7 @@
     } catch (e) { error = (e as Error).message; }
     busy = false;
   }
+  clearCloses(() => true, () => onclose(), true);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

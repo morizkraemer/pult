@@ -1,6 +1,7 @@
 <script lang="ts">
   // A group or preset change left cues out of date (MA3 would need a
   // re-Cook). Pult asks: Update all, Choose which, or Keep them as stored.
+  import { clearCloses } from '../lib/popups.svelte';
   import { engine } from '../lib/engine.svelte';
   import { recook, why, cueKey } from '../lib/recook.svelte';
   import { cueNum } from '../lib/execDisplay';
@@ -17,6 +18,7 @@
   function onKey(e: KeyboardEvent) {
     if (ask && e.key === 'Escape') recook.answer('keep');
   }
+  clearCloses(() => !!ask, () => void recook.answer('keep'), true);
 </script>
 
 <svelte:window onkeydown={onKey} />

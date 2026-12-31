@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   import type { IconName } from '../lib/icons';
   // Menu > Surfaces (canvas "Pult · Surfaces and executors", screen E):
   // the surfaces of the show. A surface is a controller drawn like the
@@ -496,6 +497,7 @@
   const linked = $derived(Object.keys(c?.links ?? {}).length > 0);
   const unlearned = $derived((c?.ctls ?? []).filter((k) => !k.control).map((k) => k.id));
   const ringOn = $derived(isRing && !show?.input?.rings_off);
+  clearCloses(() => big, () => (big = false), true);
 </script>
 
 {#if !c}

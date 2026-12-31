@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   import { untrack } from 'svelte';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
@@ -561,6 +562,7 @@
     const k = layerInfo(l).kind;
     return `border-bottom:3px solid ${LAYER_COLOR[k]};${l === layer ? '' : `color:${k === 'value' ? 'inherit' : LAYER_COLOR[k]};background:${LAYER_TINT[k] ?? 'var(--tile)'}`}`;
   };
+  clearCloses(() => !!pop, () => (pop = null), true);
 </script>
 
 {#snippet fgButtons()}

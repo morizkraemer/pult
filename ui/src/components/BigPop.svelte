@@ -4,6 +4,7 @@
   export interface PopCell { k: string; v: string; on?: boolean; red?: boolean; off?: boolean; run?: (el: Element) => void; dd?: () => PickSpec }
 </script>
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   // Pult's pop-up frame: every editor opens in it. The title is a pool cell in
   // the object's colour (tap the name to rename), the object's own settings are
   // cells beside it, the editor fills the rest. It leaves a margin on every
@@ -47,6 +48,8 @@
   const cur = $derived(look == null ? undefined : engine.show?.appearances?.find((a) => a.id === look));
   const lookSpec = () => appearanceSpec(engine.show, 'Appearance', look, 'None', (n) => void ui.run(`Assign Appearance ${n ?? 0} At ${words}`, true));
   const tap = (c: PopCell, el: Element) => (c.dd ? (list = { spec: c.dd(), at: el.getBoundingClientRect() }) : c.run?.(el));
+  clearCloses(() => true, () => onClose());
+  clearCloses(() => naming, () => (naming = false));
 </script>
 
 <svelte:window onresize={() => (g = area())} onkeydown={(e) => { if (e.key !== 'Escape' || (e.defaultPrevented && !(e.target as Element).closest?.('[data-cmdline-bar]'))) return; if (list) list = null; else if (!naming) onClose(); }} />
