@@ -66,8 +66,9 @@
     {#each lines as l, i}
       <div class="ln">
         <span class="m dim n">{i + 1}</span>
-        <input class="m" type="text" autocomplete="off" spellcheck="false" bind:this={fields[i]} bind:value={l.cmd} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
-        <Complete el={fields[i]} bind:value={l.cmd} macro />
+        <Complete el={fields[i]} bind:value={l.cmd} macro>
+          <input class="m" type="text" autocomplete="off" spellcheck="false" bind:this={fields[i]} bind:value={l.cmd} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        </Complete>
         {#if waitSeconds(l.cmd) === null}
           <button type="button" class="btn sm ex" class:on={l.execute} aria-pressed={l.execute} aria-label="Execute line {i + 1}"
             title={l.execute ? 'Runs right away' : 'Only typed on the command line: finish it or press Please'} onclick={() => (l.execute = !l.execute)}>Execute</button>

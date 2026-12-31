@@ -1,18 +1,20 @@
 <script lang="ts">
-  // The completion list of a command field: opens while typing, Tab takes the
-  // marked entry, the arrows move the mark, a tap takes one. Enter stays the
-  // field's own (it runs what is typed).
-  import { complete, type Suggestion } from '../lib/complete';
+  // Completion inside a command field: the rest of the word stands faintly after
+  // the typed text. Tab or a tap takes it, Up and Down step through the other
+  // matches. Enter stays the field's own (it runs what is typed).
+  import type { Snippet } from 'svelte';
+  import { complete, ghost, inline, type Suggestion } from '../lib/complete';
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
 
-  let { el, value = $bindable(), macro = false }: { el: HTMLInputElement | undefined; value: string; /** A macro line: also offers Wait, and Esc only closes the list. */ macro?: boolean } = $props();
-  const MAX = 8;
-  let open = $state(false), at = $state(0), box = $state<DOMRect | null>(null);
+  let { el, value = $bindable(), macro = false, children }: { el: HTMLInputElement | undefined; value: string; /** A macro line: also offers Wait, and Esc only hides the suggestion. */ macro?: boolean; /** The input itself. */ children: Snippet } = $props();
+  let open = $state(false), at = $state(0), font = $state(''), pad = $state(0);
   const r = $derived(open ? complete(value, { show: engine.show, macros: ui.macros, views: screens.views, sequence: ui.selectedSequence }, macro) : { from: 0, list: [] });
-  const first = $derived(Math.max(0, Math.min(at - MAX + 1, r.list.length - MAX)));
-  const above = $derived(!!box && innerHeight - box.bottom < MAX * 40 + 40);
+  const typed = $derived(value.slice(r.from));
+  const list = $derived(inline(typed, r.list));
+  const cur = $derived(list[at]);
+  const g = $derived(cur && ghost(typed, cur));
 
   function take(s: Suggestion) {
     value = `${value.slice(0, r.from)}${s.word} `;
@@ -22,39 +24,53 @@
   $effect(() => {
     const i = el;
     if (!i) return;
-    const input = () => { open = i.selectionStart === i.value.length; at = 0; box = i.getBoundingClientRect(); };
-    const blur = () => (open = false);
+    const input = () => {
+      // Text longer than the field scrolls, so there is no room after it.
+      open = i.selectionStart === i.value.length && i.scrollWidth <= i.clientWidth; at = 0;
+      const c = getComputedStyle(i);
+      font = c.font; pad = parseFloat(c.paddingLeft) + parseFloat(c.borderLeftWidth);
+    };
+    // Later: closing the pop-up removes a focused field mid-update, where Svelte allows no state change.
+    const blur = () => queueMicrotask(() => (open = false));
+    // The suggestion belongs to the end of the line: gone once the caret leaves it.
+    const caret = () => { if (i.selectionStart !== i.value.length) open = false; };
     const key = (e: KeyboardEvent) => {
-      const n = r.list.length;
+      const n = list.length;
       if (e.key === 'Enter') open = false;
       if (e.key === 'Escape') { if (macro && n) stop(e); open = false; }
-      if (e.key === 'Tab' && !e.shiftKey && n) { stop(e); take(r.list[at]); }
+      if (e.key === 'Tab' && !e.shiftKey && cur) { stop(e); take(cur); }
       if (e.key === 'ArrowDown' && n) { stop(e); at = (at + 1) % n; }
       if (e.key === 'ArrowUp' && n) { stop(e); at = (at + n - 1) % n; }
     };
     const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
     i.addEventListener('input', input); i.addEventListener('blur', blur); i.addEventListener('keydown', key);
-    return () => { i.removeEventListener('input', input); i.removeEventListener('blur', blur); i.removeEventListener('keydown', key); };
+    i.addEventListener('keyup', caret); i.addEventListener('pointerup', caret);
+    return () => {
+      i.removeEventListener('input', input); i.removeEventListener('blur', blur); i.removeEventListener('keydown', key);
+      i.removeEventListener('keyup', caret); i.removeEventListener('pointerup', caret);
+    };
   });
-  // On <body>, as a transformed pop-up would move and clip a fixed list.
-  function portal(node: HTMLElement) { document.body.appendChild(node); return { destroy() { node.remove(); } }; }
 </script>
 
-{#if r.list.length && box}
-  <div use:portal class="co" role="listbox" aria-label="Completion" style="left:{box.left}px;{above ? `bottom:${innerHeight - box.top + 6}px` : `top:${box.bottom + 4}px`}">
-    {#each r.list.slice(first, first + MAX) as s, i (s.word)}
-      <button type="button" role="option" aria-selected={first + i === at} class:on={first + i === at} onpointerdown={(e) => { e.preventDefault(); e.stopPropagation(); }} onclick={() => take(s)}>
-        <b>{s.word}</b>{#if s.name}<span>{s.name}</span>{/if}{#if first + i === at}<kbd>Tab</kbd>{/if}</button>
-    {/each}
-    {#if r.list.length > MAX}<div class="more">{r.list.length - MAX} more, keep typing</div>{/if}
-  </div>
-{/if}
+<span class="ci">
+  {@render children()}
+  {#if cur && g}
+    <span class="gh" style:font style:padding-left="{pad}px">
+      <span class="ty" aria-hidden="true">{value}</span>
+      <button type="button" tabindex="-1" aria-label="Complete: {cur.word}{cur.name ? ` ${cur.name}` : ''}"
+        onpointerdown={(e) => { e.preventDefault(); e.stopPropagation(); }} onclick={() => take(cur)}>
+        {#if g.swap}<span class="to">=</span>{/if}<span>{g.rest}</span>{#if cur.name}<span class="nm">{cur.name}</span>{/if}{#if list.length > 1}<span class="ct">{at + 1}/{list.length}</span>{/if}
+      </button>
+    </span>
+  {/if}
+</span>
 
 <style>
-  .co { position: fixed; z-index: 60; width: 300px; background: #1a1a1a; border: 1px solid #555; box-shadow: 0 10px 30px #000; }
-  button { width: 100%; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-bottom: 1px solid #101010; border-radius: 0; background: none; color: var(--bright); font: inherit; font-size: 14px; text-align: left; }
-  b { min-width: 34px; font-weight: 600; } span { flex: 1; min-width: 0; color: #a8a8a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .on { background: var(--sel-bg); color: var(--sel); } .on span { color: var(--sel); }
-  kbd { margin-left: auto; padding: 2px 7px; border: 1px solid var(--sel-line); border-radius: 3px; font: 11px var(--mono); }
-  .more { padding: 7px 12px; font-size: 11px; color: #8a8a8a; }
+  .ci { position: relative; flex: 1; min-width: 0; display: flex; align-self: stretch; align-items: center; }
+  .gh { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; }
+  .ty { visibility: hidden; flex: none; }
+  button { pointer-events: auto; align-self: stretch; min-width: 44px; display: flex; align-items: center; padding: 0 12px 0 0; border: 0; background: none; color: #7d7d7d; font: inherit; white-space: pre; }
+  .to { margin: 0 8px; }
+  .nm { margin-left: 10px; }
+  .ct { margin-left: 14px; font-size: 11px; }
 </style>

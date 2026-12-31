@@ -14,15 +14,17 @@ Names go in quotes, or without quotes at the end of a Label command.
 
 ## Completion
 
-While you type, a list above the command line offers keywords and stored objects:
-`Gr` offers Group, `Group ba` offers the groups with that in their name.
+While you type, the rest of the word stands faintly in the line itself: `St`
+shows `ore` after it, for Store. Stored objects show their name: `Group ba`
+shows `= 2 Back spots`, and Tab puts the number in.
 
-- **Tab** or a tap takes the marked entry; the arrow keys move the mark.
+- **Tab** or a tap on the faint text takes it.
+- **Up** and **Down** step through the other matches; `1/2` says how many there are.
 - **Enter** always runs exactly what is typed.
 - **Escape** clears the line.
 
-Up and Down go through the history while no list is open. The macro editor
-completes its lines the same way; there Escape only closes the list.
+Up and Down go through the history while nothing is suggested. The macro editor
+completes its lines the same way; there Escape only hides the suggestion.
 
 > **Not yet:** layout, page, master and shape numbers, options and property names.
 

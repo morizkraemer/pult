@@ -55,3 +55,13 @@ export function complete(line: string, p: Pools, macro = false): { from: number;
   if (list.length === 1 && list[0].word.toLowerCase() === t) return none;
   return { from, list };
 }
+
+/** What the line shows faintly after the typed text: the rest of the word, or
+ * the whole word (`swap`) when it takes the place of what is typed (a short form, a name). */
+export function ghost(typed: string, s: Suggestion): { rest: string; swap: boolean } {
+  const swap = !s.word.toLowerCase().startsWith(typed.toLowerCase());
+  return { rest: swap ? s.word : s.word.slice(typed.length), swap };
+}
+
+/** The suggestions the line steps through: a keyword that is typed in full has nothing to show. */
+export const inline = (typed: string, list: Suggestion[]) => list.filter((s) => s.name || s.word.toLowerCase() !== typed.toLowerCase());
