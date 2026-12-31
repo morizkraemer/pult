@@ -356,15 +356,15 @@ immutable, so a new UI build is never hidden by a browser cache.
 
 The engine also pushes `{"type": "input", "target": "key", "key": "Please", "pressed": true}`
 and `{"type": "input", "target": "encoder", "index": 1, "delta": 0.01}` for
-controls bound to command keys and encoders; the screen with controller
-input on (Input mapping, "This screen") acts on them.
+controls bound to command keys and encoders; the screen that takes them
+(Configure display, "Controller keys go to") acts on them.
 
 ## Controllers
 
-Menu → Input mapping (v4 board "Input mapping"). Any MIDI device, DMX
-input or gamepad: pick a console target (executor fader or key on the
-current page or a fixed page, encoder 1-6, a command key, grand master,
-blackout, page ±), then move the hardware (learn). Bindings are stored in
+Menu → Surfaces. Any MIDI device, DMX input or gamepad: draw its controls and
+move the hardware (learn). A control plays an executor on the current page or a
+fixed page, or is an extra (encoder, command key, grand master, blackout,
+page ±). Bindings are stored in
 the show (`show.input`) and point at console controls, never at show
 objects, so a controller can be swapped and the show still works.
 
@@ -482,7 +482,7 @@ than to a fixed device.
   It edits the same phaser and step as the encoder bar. `Edit Phaser 2`
   picks phaser 2 and turns on the Phaser layer. Edits are live; a run of
   changes to one phaser is one Oops step.
-- **Menu** (under the view bar), MA3 order: Backup (Save, Save as, Load, New show, versions), Patch, Output configuration (interface, Art-Net and sACN routes, ArtPoll), Input mapping, Network (engine, connected screens and rights, this screen) and Configure display (screen
+- **Menu** (under the view bar), MA3 order: Backup (Save, Save as, Load, New show, versions), Patch, DMX (interface, Art-Net and sACN nodes, ArtPoll, Art-Net and sACN in), Surfaces, Keyboard shortcuts, Devices (name and rights per device, kept by the engine in `station.json`), Help and Configure display (screen
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).

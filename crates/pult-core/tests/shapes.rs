@@ -13,7 +13,15 @@ fn wave() -> Phaser {
 }
 
 fn unlock(show: &mut Show, id: u32) {
-    apply_all(show, vec![Edit::Lock { pool: Pool::Shape, id, lock: false }]).unwrap();
+    apply_all(
+        show,
+        vec![Edit::Lock {
+            pool: Pool::Shape,
+            id,
+            lock: false,
+        }],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -177,12 +185,7 @@ fn old_shows_get_the_new_standard_shapes_once() {
     let names =
         |show: &Show| -> Vec<String> { show.shapes.iter().map(|s| s.name.clone()).collect() };
     let n = names(&show);
-    for want in [
-        "Circle",
-        "Figure 8",
-        "Rectangle",
-        "Random",
-    ] {
+    for want in ["Circle", "Figure 8", "Rectangle", "Random"] {
         assert_eq!(n.iter().filter(|x| *x == want).count(), 1, "{want}");
     }
     // Only once: a new shape deleted later does not come back.
@@ -190,7 +193,11 @@ fn old_shows_get_the_new_standard_shapes_once() {
     apply_all(
         &mut show,
         vec![
-            Edit::Lock { pool: Pool::Shape, id, lock: false },
+            Edit::Lock {
+                pool: Pool::Shape,
+                id,
+                lock: false,
+            },
             Edit::DeleteShape { id },
         ],
     )
@@ -241,7 +248,11 @@ fn locked_shapes_refuse_changes_until_unlocked() {
     apply_all(
         &mut show,
         vec![
-            Edit::Lock { pool: Pool::Shape, id: 2, lock: false },
+            Edit::Lock {
+                pool: Pool::Shape,
+                id: 2,
+                lock: false,
+            },
             Edit::PutShape { shape: sine },
         ],
     )

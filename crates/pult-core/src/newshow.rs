@@ -22,8 +22,6 @@ pub enum ShowPart {
     Patch,
     /// The View pool and each screen's windows, view buttons and bars.
     Views,
-    /// Screen rights (MA3 Local Settings).
-    LocalSettings,
     /// Controller mappings and DMX input (MA3 Output Stations hold the MIDI
     /// setup).
     Controllers,
@@ -32,11 +30,10 @@ pub enum ShowPart {
 }
 
 impl ShowPart {
-    pub const ALL: [ShowPart; 6] = [
+    pub const ALL: [ShowPart; 5] = [
         ShowPart::ShowData,
         ShowPart::Patch,
         ShowPart::Views,
-        ShowPart::LocalSettings,
         ShowPart::Controllers,
         ShowPart::DmxProtocols,
     ];
@@ -47,8 +44,6 @@ pub fn ui_key_part(key: &str) -> ShowPart {
     if key == "views" || key.starts_with("screen.") || key.starts_with("saved.") {
         // Saved window settings (`saved.window.<type>`) go with the windows.
         ShowPart::Views
-    } else if key == "rights" {
-        ShowPart::LocalSettings
     } else if key == "controllers" {
         // Surfaces (hardware drawings and touch surfaces) are the desk.
         ShowPart::Controllers
@@ -114,7 +109,6 @@ mod tests {
             "saved.window.clock".into(),
             json!([{"name": "A", "settings": {}}]),
         );
-        s.ui.insert("rights".into(), json!({"2": "playback"}));
         s.ui.insert("macros".into(), json!([1]));
         s.output.sacn_source_name = "Desk".into();
         s

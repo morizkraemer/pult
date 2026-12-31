@@ -1,5 +1,5 @@
 // The command keys: on screen (CommandKeys) and from controllers bound to
-// `Key · <label>` in Input mapping. One list so both do the same thing.
+// a surface's extras. One list so both do the same thing.
 // Prev / Next / All step through the selection; Clear is MA3's three steps.
 
 import { cursor } from './cursor.svelte';

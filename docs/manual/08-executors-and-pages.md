@@ -156,7 +156,7 @@ masters on their settings page): **Stay**, **Back to 50 %** or **Back to 0**
 when you let go of the fader or knob. Pult addition, e.g. a speed master
 that springs back to ×1 after you push it, keeping the tapped or Link BPM. It
 works on faders and knobs on screen, and on motor faders that report touch
-(X-Touch, or a **Touch** learned in Input mapping); the motor drives the
+(X-Touch, or a **Learn touch** in *Menu > Surfaces*); the motor drives the
 fader back. Other hardware faders can't tell Pult that you let go and stay
 where they are: use the **Fader 50 %** key for those.
 

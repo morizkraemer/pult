@@ -98,8 +98,8 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
 - **Touchscreen PC (Linux, Windows):** `scripts/kiosk.sh https://<ip>:7443` or
   `scripts\kiosk.ps1` opens Pult full screen in Chrome kiosk mode, with pinch
   zoom and swipe-back turned off. Leave with Alt+F4.
-- **Menu > Network > This screen** shows touch support, wake lock and the
-  round trip to the engine.
+- Tap the **engine** dot in the header for the engine's address, how fast it
+  answers, touch support and wake lock.
 
 ## The standard show
 
@@ -110,7 +110,7 @@ with. Start your own with **New Show** (below).
 
 ## Output: Art-Net and sACN
 
-**Menu > Output configuration** sets where DMX goes:
+**Menu > DMX** sets where DMX goes, and what Pult takes in:
 
 - The top shows whether Pult is sending, frame rate, packets and errors, and
   warns when a patched universe goes to no node. **Turn off** stops all DMX (see
@@ -128,13 +128,16 @@ with. Start your own with **New Show** (below).
   each Pult universe it should get, and set where it goes in the node: net,
   subnet and universe, or the sACN universe and priority (0-200). **Save**
   sends it. Tap a node in the list to change it or **Remove** it.
+- **In, from another desk**: **Art-Net in** and **sACN in** (with the universes
+  to listen to) let another desk play Pult's executors; map its channels in
+  *Menu > Surfaces*. Off by default.
 - **Oops** undoes every change here except Turn off.
 
 Tip: many Art-Net nodes call their first output "Universe 1" but listen on port
 address 0. If a node shows nothing, try port address 0.
 
 The frame rate in the header opens this page; tap the show name for Backup and
-the engine dot for Network.
+the engine dot for the engine's address and speed.
 
 ## Shows, saving and autosave
 
@@ -186,22 +189,32 @@ the autosave.
 > **Differs from MA3:** MA3 saves the show file over itself; Pult keeps every
 > saved version. There is no rename or delete of shows in the UI yet.
 
-## Screens and rights
+## Screens and devices
 
 Each browser has a **screen number** (Menu > Configure display, or
 `?screen=2` in the URL). Two browsers with the same number show the same
-screen and mirror each other. **Menu > Network** lists connected screens and
-sets their rights: **Full** (everything), **Program** (programmer, Store and
-editing; no Patch, output or show loading) or **Playback only** (executors,
-faders, Go and views; nothing stored).
+screen and mirror each other. One device (a computer or iPad) can open several
+screens, and decides itself which.
 
-> **Differs from MA3:** MA3 has users and user profiles. Pult has screen
-> numbers with rights instead; views and screen layouts live in the show.
+**Menu > Devices** lists every device that has opened Pult, also when it is
+off. Tap one to give it a **name** and set **what it may do**: **Full**
+(everything), **Program** (programmer, Store and editing; no Patch, output or
+show loading) or **Playback only** (executors, faders, Go and views; nothing
+stored). This counts for every screen it opens. New devices start with Full,
+and the computer the engine runs on always has it. **Forget this device** takes
+one that is off out of the list.
+
+The engine remembers devices, not the show, so they stay the same in every
+show. A device is one browser (or the Pult app): another browser on the same
+computer, or cleared browser data, counts as a new device.
+
+> **Differs from MA3:** MA3 has users and user profiles. Pult has devices
+> with rights instead; views and screen layouts live in the show.
 
 ## Turn the output off
 
 When another console on the same network runs the lights, turn Pult's output
-off: **Menu > Output configuration > Turn off**, or `Output Off` from the
+off: **Menu > DMX > Turn off**, or `Output Off` from the
 command line or a macro. Pult then sends no Art-Net and no sACN at all.
 
 Output never comes back by itself. Every screen shows **Output is off**:

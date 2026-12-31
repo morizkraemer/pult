@@ -1,7 +1,7 @@
 <script lang="ts">
   // Menu > Keyboard shortcuts (MA3: Preferences and Timings > Keyboard Shortcuts).
   // Left: the list, tap a row to edit it. Right: the editor: press the key,
-  // then pick what it does: a command key (same list as Input mapping's Key
+  // then pick what it does: a command key (same list as a surface's extras
   // target) or a command, run at once or put on the line. The list is kept
   // in the show; Load defaults brings back S C D L.
   import Window from '../components/Window.svelte';
@@ -62,7 +62,7 @@
     try { await shortcuts.save(put(shortcuts.list, s, editing ?? undefined)); editing = key; msg = `Saved: ${keyText(key)} = ${doesText(s.does)}`; }
     catch (e) { msg = (e as Error).message; }
   }
-  // Two taps for anything that throws work away (as in Input mapping).
+  // Two taps for anything that throws work away.
   function arm(a: 'defaults' | 'delete', go: () => void) {
     if (armed !== a) { armed = a; setTimeout(() => { if (armed === a) armed = null; }, 3000); return; }
     armed = null; go();

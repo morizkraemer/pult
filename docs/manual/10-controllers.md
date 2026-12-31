@@ -5,12 +5,12 @@ controllers. Nothing is tied to one brand: you map controls to console
 functions yourself. Controllers plug into either computer:
 
 - **The screen's computer.** The screen that takes keys and encoders (Menu >
-  Input mapping > This screen) reads MIDI (Web MIDI) and USB HID (WebHID)
+  Configure display > Controller keys go to) reads MIDI (Web MIDI) and USB HID (WebHID)
   controllers in its browser and forwards them to the engine, LEDs and motor
   faders included. Needs Chrome or Edge, opened over HTTPS
   (`https://<engine ip>:7443`, see Getting started); Safari has neither. MIDI
   devices are found by themselves after the browser asks once; for a USB
-  controller such as the F1 tap **+ USB controller (F1)** under This browser
+  controller such as the F1 tap **+ USB controller (F1)** in Menu > Surfaces
   once and pick it, and the browser remembers it.
 - **The engine's computer.** `pultd` reads MIDI and HID plugged into its own
   machine too. If a screen forwards a device with the same name, the screen's
@@ -27,21 +27,12 @@ functions yourself. Controllers plug into either computer:
 Bindings name the device, so they work whichever computer reads it, as long
 as the port name is the same there.
 
-## Input mapping
+## Connecting a controller
 
-**Menu > Input mapping.** Left: input devices (online/offline). Middle: the
-bindings. Right: the binding being edited.
-
-Surfaces (below) write the executor bindings for you; Input mapping is for
-anything else and for fine-tuning.
-
-1. Pick a **Console target**: **Fader exec** (executor fader by slot), **Button
-   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-5 or the *Select encoder*), **Key**
-   (any command key, such as Store, Clear, Go+, Next Step, Calc, Feature +), or
-   **Master** (Grand master, Blackout, Page −, Page +, Page 1-8).
-2. Move or press the control on the hardware (the **Learn** panel listens). Or **Bind a run** to bind a
-   row of consecutive notes/CCs to consecutive targets in one go.
-3. Set behaviour (absolute / relative encoder, feedback on or off, motor).
+**Menu > Surfaces** lists your surfaces on the left, each **Connected** or
+**Not connected**. A controller that is plugged in but has no surface yet is
+listed there too: tap it to make one. What every control does is set on its
+surface (see [Surfaces define the executors](#surfaces-define-the-executors)).
 
 Motor faders stay where you leave them: Pult sends the motor the fader's
 position when you let go or stop moving it. A fader that reports touch gets
@@ -49,27 +40,27 @@ the position of your hand while you move it too, so it doesn't run back to an
 older level when you let go. On an X-Touch that reports touch, positions the motor passes on its way to a level Pult sent are
 ignored unless your hand is on the fader.
 
-**Touch** (fader bindings, when editing one): for a touch-sensitive motor
-fader without a profile, tap **Learn touch** and touch the fader; the note it
-sends becomes its touch message. Pult then knows when your hand is on it and
-when you let go (needed for the executor's **On release**). The X-Touch
-profile knows its touch notes already.
+**Learn touch** (a fader selected in *Menu > Surfaces*): for a touch-sensitive
+motor fader without a profile, tap it and touch the fader; the note it sends
+becomes its touch message. Pult then knows when your hand is on it and when you
+let go (needed for the executor's **On release**). The X-Touch profile knows its
+touch notes already.
 
-Executor targets are by slot on the current page, so a controller follows
-the page.
+**Page**: a control plays its executor on the current page, or always on one
+page (**Page n only**). **Motor and lights**: *Auto* uses what the controller's
+profile can do; *On* or *Off* sets it per control.
 
 Page keys light up to show where your pages are. **Page −** and **Page +**
 are lit when a page in that direction has executors, and dark (or dim,
 where the controller can dim) when there is nothing that way. A **Page n**
 key is lit on the current page and dim when its page has executors. Fixed
-executors belong to every page and don't count. Bindings are stored in the show. **Reset to <profile> defaults**
-(tap twice) restores a known device's default layout.
+executors belong to every page and don't count. Surfaces are stored in the show.
 
 Command keys and encoders from a controller act on exactly one screen,
-like the one console in MA3: the screen set to **Takes keys and encoders**
-(Input mapping, *This screen*; screen 1 by default). If several screens
-are set to it, the one where you turned it on last acts; the others show
-**Another screen takes keys and encoders** (tap it to take them over).
+like the one console in MA3. **Controller keys go to** in Menu > Configure
+display shows which one (screen 1 by default); tap it on another screen to take
+them over there. If several screens are set to it, the one where you turned it
+on last acts.
 A screen that connects or reloads never takes them from another one, and
 when the acting screen closes, the next one takes over. So two open
 screens never run a key or a turn twice, and the select encoder only turns
@@ -181,8 +172,7 @@ switch).
    left to right, the rest nothing*: knobs past the fifth get *Nothing* (they
    do nothing while the mode is on, ring dark). Then pick single knobs and
    change them, for example one to *Select encoder*.
-2. Make a button an extra and set it to **Encoders mode** (also in *Input
-   mapping*). Tap = on until tapped again, hold = on while held. Its LED is
+2. Make a button an extra and set it to **Encoders mode**. Tap = on until tapped again, hold = on while held. Its LED is
    lit while on.
 
 While on, knob n turns encoder n of the encoder bar on the screen with
@@ -207,8 +197,8 @@ Its top buttons are extras on the F1's default keys: Sync = Label, Quant =
 Move, Capture = Delete, Type = Update, Size = Store, Browse button = Clear,
 encoder push = Calc, Shift = pads mode (ring), Browse = focused value.
 
-Every change writes the bindings for that device (they show in *Input
-mapping*; changing a surface replaces only its own). Opening a show writes
+Every change is sent to the engine at once and replaces only that device's
+settings. Opening a show writes
 them too, when they are out of step.
 
 While *Menu > Surfaces* is open, the controller's input is paused (so
@@ -306,7 +296,8 @@ executors.
 - **Shift** (F1) switches the pads between the ring and their own bindings:
   tap to latch, hold for momentary. The box is dashed while the pads are not
   on it.
-- Ring size, colour and grid width are set per device in Input mapping.
+- Ring size, colour and grid width are set per device in *Menu > Surfaces*
+  (*Rings*, on the right).
 - **Turn off** (Menu > Surfaces, on the ring surface) switches rings off for
   the show: the pads then play their own surface's executors.
 - While a command is typed (Store, Label, Move…), a pad completes it with

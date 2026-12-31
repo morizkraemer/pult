@@ -217,8 +217,7 @@ on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
 
 ### …follow the DJ's tempo?
 
-Turn **Link on** in Menu > Network, then set the speed master's **BPM from** to
-**Ableton Link** (executor settings, or the **Link** tile in the Masters window).
+Set the speed master's **BPM from** to **Ableton Link** (executor settings, or the **Link** tile in the Masters window).
 The DJ software or app has to have Link switched on and be on the same network.
 → [Tempo from Ableton Link](09-masters.md#tempo-from-ableton-link)
 
@@ -240,9 +239,15 @@ Enter stores cue 5. → [Keyboard shortcuts](02-views-and-windows.md#keyboard-sh
 Menu > **Keyboard shortcuts** > **New shortcut**, press F1, pick **Command**,
 type `Go+ Executor 1.101`, **Run at once**, **Save**. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
 
+### …let an iPad only play, not change anything?
+
+Open Pult on the iPad once, then on another device tap it in Menu > **Devices**
+and pick **Playback only**. It stays that way in every show. →
+[Screens and devices](01-getting-started.md#screens-and-devices)
+
 ### …start a new show but keep my patch?
 
-Menu > Backup > **New show**, set **Patch** to Keep (Views, screen rights,
+Menu > Backup > **New show**, set **Patch** to Keep (Views,
 controllers and DMX protocols are kept by default), give it a name. → [Shows](01-getting-started.md#shows-saving-and-autosave)
 
 ### …make cheap dimmers fade smoothly or stay dark at the bottom?

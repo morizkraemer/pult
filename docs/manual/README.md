@@ -20,7 +20,7 @@ not have.
 | 7 | [Cues and sequences](07-cues-and-sequences.md) | Store, Store options, tracking, cue timing (0/5), Edit Cue, Sequence sheet, tracking sheet, recipes, selected sequence, MIB |
 | 8 | [Executors and pages](08-executors-and-pages.md) | Assign, executor settings, keys and faders, button executors, pages, Fix, priority, exclusive groups, off fade |
 | 9 | [Masters](09-masters.md) | Grand master, group masters, speed masters 3.1-3.16, rate |
-| 10 | [Controllers](10-controllers.md) | MIDI, HID (Traktor F1), DMX in, gamepads, Input mapping, controller ring |
+| 10 | [Controllers](10-controllers.md) | MIDI, HID (Traktor F1), DMX in, gamepads, Surfaces, controller ring |
 | 11 | [Command line reference](11-command-line.md) | Every keyword, syntax and examples; macros |
 | 12 | [How do I…](12-how-do-i.md) | Task recipes for common questions |
 

@@ -108,7 +108,6 @@ export function readControllers(show: Show | null | undefined): Controller[] {
     .map((c, i) => ({ ...c, number: c.number ?? i + 1 }))
     .sort((a, b) => a.number! - b.number!);
 }
-export const readSurfaces = readControllers;
 
 let n = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;

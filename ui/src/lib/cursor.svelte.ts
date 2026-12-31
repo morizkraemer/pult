@@ -12,7 +12,7 @@
 
 import { listKey, uiMemory } from './uiMemory.svelte';
 
-/** Input mapping encoder index of the "List cursor" target (1-6 are the encoder bar, 0 the focused value). */
+/** Controller encoder index of the "List cursor" target (1-6 are the encoder bar, 0 the focused value). */
 export const LIST_CURSOR = 9;
 
 /** Wheel distance (px) that counts as one notch; a mouse notch is ~100 px, trackpads send many small deltas. */

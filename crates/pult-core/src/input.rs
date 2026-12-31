@@ -370,7 +370,7 @@ pub struct Binding {
     /// device profile has feedback for this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<bool>,
-    /// A touch-sensitive fader's touch message (learned in Input mapping):
+    /// A touch-sensitive fader's touch message (learned in Menu > Surfaces):
     /// pressed = hand on, released = let go (executor On release). Profiles
     /// that know their touch notes (X-Touch) need none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

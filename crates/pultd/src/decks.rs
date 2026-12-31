@@ -4,7 +4,7 @@
 //! linkscope that hangs or goes away never touches the engine.
 //!
 //! linkscope is found on the network by its mDNS announcement
-//! (`_linkscope._tcp`), or at the address typed in Menu > Network (show
+//! (`_linkscope._tcp`), or at the address typed in the DJ decks window settings (show
 //! setting `ui.linkscope`, "host:port"). pultd connects only while a screen
 //! has a DJ decks window open (`decks_watch`).
 
@@ -35,7 +35,7 @@ pub struct DecksStatus {
     pub address: Option<String>,
     /// Name it announced itself with (mDNS), else None.
     pub host: Option<String>,
-    /// The address was typed (Menu > Network), not found.
+    /// The address was typed (the DJ decks window settings), not found.
     pub typed: bool,
     pub error: Option<String>,
 }

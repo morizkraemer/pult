@@ -307,8 +307,8 @@ under the view bar and onto the command line.
 ## Menu
 
 The **Menu** key (the yellow cog in the header) opens full-screen setup pages in MA3
-order: **Backup**, **Patch**, **Output configuration**, **Input mapping**,
-**Network**, **Configure display**, **Store settings**. The encoder bar and
+order: **Backup**, **Patch**, **DMX**, **Surfaces**, **Keyboard shortcuts**,
+**Configure display**, **Devices**, **Help**, **Store settings**, **Lock**. The encoder bar and
 playback bar hide while the Menu is open; the command line stays.
 
 ## Command line
@@ -363,7 +363,8 @@ While a name pop-up, the calculator, Store settings or any other text field
 has the typing, shortcuts pause and **ShCuts** turns red; typing goes into
 that field. The setting is kept per browser and starts off. On a phone the
 button is hidden (F10 still works with a keyboard plugged in). A controller
-button can toggle it too: Input mapping target **Key · Shortcuts**.
+button can toggle it too: make it an extra in *Menu > Surfaces* and pick
+**Key · Shortcuts**.
 
 ### Your own shortcuts
 

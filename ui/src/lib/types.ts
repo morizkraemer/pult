@@ -475,7 +475,7 @@ export interface LibraryHit {
 export interface LibrarySearchResult { hits: LibraryHit[]; errors: Partial<Record<LibrarySource, string>>; gdtf_share_configured: boolean }
 export interface LibrarySettings { gdtf_share: { user: string; password_set: boolean }; dir: string }
 
-// Connected screens and their rights (pultd identify / list_clients).
+// Devices and their rights (pultd identify / list_devices).
 export type Rights = 'full' | 'program' | 'playback';
 /** A computer or tablet that opened Pult here once (Menu > Devices). */
 export interface KnownDevice { id: string; name: string; kind: string; rights: Rights; /** Last connected, Unix seconds. */ seen: number; online: boolean; local: boolean; addr: string | null; screens: number[] }

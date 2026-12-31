@@ -4,8 +4,8 @@
 //! peers are in. It does not announce itself, so other Link apps don't
 //! count it as a peer and it never changes their tempo.
 //!
-//! Turned on with the show's `ui.link` setting (Menu > Network). Speed
-//! masters set to Link follow the tempo (`EngineState::follow_link`).
+//! Listens while a speed master is set to Link; those follow the tempo
+//! (`EngineState::follow_link`).
 
 use crate::engine::{lock, Shared};
 use serde::Serialize;
@@ -21,7 +21,7 @@ const ALIVE: u8 = 1;
 const RESPONSE: u8 = 2;
 const BYEBYE: u8 = 3;
 
-/// What the Network page shows.
+/// What the speed master settings show.
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct LinkStatus {
     pub enabled: bool,

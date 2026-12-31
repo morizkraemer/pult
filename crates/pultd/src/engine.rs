@@ -564,7 +564,7 @@ impl Engine {
         fb
     }
 
-    /// Devices for the Input mapping view: MIDI ports, anything that sent
+    /// Devices for Menu > Surfaces: MIDI ports, anything that sent
     /// input, and devices bindings name that are not here.
     fn input_snapshot(&self) -> Value {
         use pult_core::input::profile_for;

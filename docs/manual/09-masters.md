@@ -8,7 +8,7 @@ assigns the next free speed master to a free executor.
 
 The grand master scales all intensity output. It has a fader at the end of
 the encoder bar, a strip in the *Masters* window, and can be bound to a
-controller fader (Input mapping > Grand master). **B.O.** in the playback bar
+controller fader (*Menu > Surfaces*, an extra set to Grand master). **B.O.** in the playback bar
 (or a mapped key) is blackout. Both act on intensity only. The header shows
 "Grand nn" while it is below full.
 
@@ -45,11 +45,10 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 
 DJ software and apps on the same network (Traktor, Rekordbox, Ableton Live,
 CDJs through Pioneer's PRO DJ LINK Bridge, your own show control app) can share
-their tempo with Ableton Link. Turn **Link on** in Menu > Network: pultd then
-listens to the Link session and shows how many Link apps it sees and their
-tempo. A speed master set to **Ableton Link** takes that tempo as its BPM and
-follows every change; its fader still scales it as usual. With no Link app on
-the network, or Link off, it keeps the last BPM.
+their tempo with Ableton Link. Set a speed master to **Ableton Link**: it takes that
+tempo as its BPM and follows every change; its fader still scales it as usual.
+There is no other switch: pultd listens as long as a speed master is on Link.
+With no Link app on the network it keeps the last BPM.
 
 Learn, a typed BPM, Half, Double or Speed1 switch the master back to
 **Manual**. The Masters window marks masters on Link with a green **LINK** tag,
@@ -65,7 +64,7 @@ Playback). It shows the Pro DJ Link players (CDJs) as **linkscope** sees them:
 tempo, pitch, Play/Cue, Master, On air, Sync, the beat in the bar and the
 scrolling colour waveform with beat grid and cues. linkscope is a separate app
 on a computer on the DJ network; Pult finds it on its own when linkscope
-announces itself, or reads the address typed in Menu > Network > linkscope
+announces itself, or reads the **linkscope address** typed in the window's settings
 (host:port). The window only shows: the tempo still reaches speed masters over
 Ableton Link.
 
@@ -75,7 +74,7 @@ overview. The window setting **Show: Single deck** shows one deck big, with
 tabs to pick it; **Auto** follows the master deck. **Waveform: Overview only**
 shows just the whole-track waveform per deck, with cues and the played part
 dimmed, instead of the scrolling one (lighter, it redraws a few times a second). pultd reads linkscope only
-while a DJ decks window (or Menu > Network) is open, and the waveforms move
+while a DJ decks window or its settings are open, and the waveforms move
 only while the window is on screen and a deck plays.
 
 ### Who follows which speed master
