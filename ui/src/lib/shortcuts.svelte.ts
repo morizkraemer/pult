@@ -43,7 +43,7 @@ export function keyName(k: KeyInfo): string | null {
 
 /** How a key name reads on screen: "S", "Shift+S", "F1", "Enter", "Space", "+". */
 export function keyText(name: string): string {
-  const cap = (p: string) => (p.length === 1 ? p.toUpperCase() : (p[0].toUpperCase() + p.slice(1)).replace(/^(Arrow)(\w)/, (_, a, b) => a + b.toUpperCase()));
+  const cap = (p: string) => (p === 'ß' ? p : p.length === 1 ? p.toUpperCase() : (p[0].toUpperCase() + p.slice(1)).replace(/^(Arrow)(\w)/, (_, a, b) => a + b.toUpperCase()));
   return name.startsWith('shift+') ? `Shift+${cap(name.slice(6))}` : cap(name);
 }
 export function doesText(d: ShortcutDoes): string {
@@ -85,8 +85,8 @@ class Shortcuts {
   on = $state(false);
   /** Another text field has focus (name pop-up, calculator, a sheet cell). */
   textFocus = $state(false);
-  /** The editor is waiting for a key: it gets every key, nothing fires. */
-  learning = $state<((name: string) => void) | null>(null);
+  /** Menu > Keyboard shortcuts is open: a key press picks that key there, nothing fires. */
+  picking = $state<((name: string, code: string) => void) | null>(null);
   /** The show's list, else the defaults. */
   readonly list: Shortcut[] = $derived(valid(engine.show?.ui?.shortcuts) ?? DEFAULTS);
   constructor() {
@@ -123,15 +123,14 @@ class Shortcuts {
     document.addEventListener('focusout', () => queueMicrotask(() => (this.textFocus = isOtherText(document.activeElement))));
     // Capture: runs before the command line's own key handler and typing.
     window.addEventListener('keydown', (e) => {
-      if (this.learning) {
+      if (e.key === 'F10') { e.preventDefault(); if (!e.repeat) this.toggle(); return; }
+      if (this.picking) {
+        const n = isOtherText(e.target as Element) ? null : keyName({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
+        if (!n) return;
         e.preventDefault(); e.stopPropagation();
-        if (e.repeat) return;
-        if (e.key === 'Escape') { this.learning = null; return; }
-        const n = keyName({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey });
-        if (n) { const f = this.learning; this.learning = null; f(n); }
+        if (!e.repeat) this.picking(n, e.code);
         return;
       }
-      if (e.key === 'F10') { e.preventDefault(); if (!e.repeat) this.toggle(); return; }
       if (!this.on || this.suspended || isOtherText(e.target as Element)) return;
       const d = decide({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, this.list);
       if (d === 'pass') return;
