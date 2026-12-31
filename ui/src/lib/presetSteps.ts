@@ -16,8 +16,16 @@ export interface FixedLevels {
   fixtures: Record<string, AttributeValues>;
 }
 
-/** The preset's fixed values per level (model.rs Preset::fixed_entries). */
+const levels = new WeakMap<Preset, FixedLevels>();
+/** The preset's fixed values per level (model.rs Preset::fixed_entries).
+ * Kept per preset and shared between callers: don't change it. */
 export function fixedLevels(p: Preset): FixedLevels {
+  let out = levels.get(p);
+  if (!out) levels.set(p, (out = readLevels(p)));
+  return out;
+}
+
+function readLevels(p: Preset): FixedLevels {
   const c = p.content;
   const out: FixedLevels = { shared: {}, types: {}, fixtures: {} };
   const take = (from: AttributeValues | undefined, into: AttributeValues) => {

@@ -23,18 +23,14 @@
   let { id, settings = {}, head }: { id: string; settings?: WindowSettings; head?: PoolHead } = $props();
 
   const show = $derived(engine.show);
-  const prog = $derived(engine.snap?.state.programmer);
   const dynamic = $derived(!settings.pool || settings.pool === 'dynamic');
   // A window saved on the old Phasers pool shows the All pool.
   const kind = $derived<PresetKind>(dynamic ? ui.presetPool : settings.pool === 'phaser' ? 'all' : (settings.pool as PresetKind));
   const pool = $derived(PRESET_POOLS.find((p) => p.kind === kind));
-  // On its own, so a turned encoder (new values, same lines) leaves the tiles alone.
-  const lines = $derived(prog?.lines);
-  const used = $derived(new Set((lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
+  const used = $derived(new Set(engine.lines.flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
 
   // MA3: presets with nothing for the selection are greyed out (the engine refuses them).
-  const selection = $derived(prog?.selection);
-  const sel = $derived(selection ?? []);
+  const sel = $derived(engine.selected);
   const given = $derived(show ? allSources(show) : new Set<number>());
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
   const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', cls: show && !presetFits(show, p, sel) ? 'nofit' : undefined, swatch: show && !presetPhaser(p) && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!presetPhaser(p), matricks: !!presetMatricks(p), range: isRange(p), link: linkMark(p, given), action: poolActions('presets').find((a) => a === p.action), modes: presetModes(p), ...(p.lock ? { locked: true } : {}) })));

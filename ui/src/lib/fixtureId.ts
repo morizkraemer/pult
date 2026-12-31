@@ -41,21 +41,21 @@ export function cellCount(m: Mode | undefined): number {
 // Lookups per show. A show from the engine is never changed in place (a
 // change arrives as a new show), so its fixtures and modes are indexed once
 // instead of searched on every call: the encoder bar and the fixture sheet
-// ask for them for every selected unit on every state update (25 Hz). The
-// cache also checks the fixture and type lists, for shows built by hand.
+// ask for them for every selected unit on every state update (25 Hz). Kept per
+// fixture list, which stays the same object while other parts change (lib/share).
 type Index = {
-  fixtures: Show['fixtures'];
   types: Show['fixture_types'];
   byId: Map<number, Show['fixtures'][number]>;
   modes: Map<number, Mode | undefined>;
   units: Map<FixtureId, string[]>;
+  reach: Map<FixtureId, Set<string>>;
 };
-const indexes = new WeakMap<Show, Index>();
+const indexes = new WeakMap<Show['fixtures'], Index>();
 function index(show: Show): Index {
-  let ix = indexes.get(show);
-  if (!ix || ix.fixtures !== show.fixtures || ix.types !== show.fixture_types) {
-    ix = { fixtures: show.fixtures, types: show.fixture_types, byId: new Map(show.fixtures.map((f) => [f.id, f])), modes: new Map(), units: new Map() };
-    indexes.set(show, ix);
+  let ix = indexes.get(show.fixtures);
+  if (!ix || ix.types !== show.fixture_types) {
+    ix = { types: show.fixture_types, byId: new Map(show.fixtures.map((f) => [f.id, f])), modes: new Map(), units: new Map(), reach: new Map() };
+    indexes.set(show.fixtures, ix);
   }
   return ix;
 }
@@ -161,9 +161,18 @@ export function expandSlots(show: Show, ids: FixtureId[], attr: string): { units
 
 /** Attributes reachable through an id: its own, and for a fixture also its cells'. */
 export function reachableAttributes(show: Show, id: FixtureId): string[] {
-  const out = new Set<string>();
-  for (const u of withCells(show, id)) for (const a of unitAttributes(show, u)) out.add(a);
-  return [...out];
+  return [...reachable(show, id)];
+}
+
+/** The same as a set, shared between callers: don't change it. */
+export function reachable(show: Show, id: FixtureId): ReadonlySet<string> {
+  const { reach } = index(show);
+  let out = reach.get(id);
+  if (!out) {
+    out = new Set(withCells(show, id).flatMap((u) => unitAttributes(show, u)));
+    reach.set(id, out);
+  }
+  return out;
 }
 
 /** Compact text for a list of ids: "301", "1 thru 4", "301.1 thru 301.10", "5 fixtures". */

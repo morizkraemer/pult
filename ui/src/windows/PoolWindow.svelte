@@ -22,12 +22,16 @@
   let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views' | 'layouts'; settings?: WindowSettings; head?: PoolHead } = $props();
 
   const show = $derived(engine.show);
-  const prog = $derived(engine.snap?.state.programmer);
-  const running = $derived(new Set(engine.snap?.playbacks.filter((p) => !p.releasing).map((p) => p.sequence) ?? []));
+  const sources = $derived(engine.programmer?.sources);
+  // Which cue each running sequence is in, as text: a fade under way moves
+  // the playbacks all the time, but changes nothing here.
+  const playing = $derived(kind === 'sequences' ? JSON.stringify(engine.playbacks.filter((p) => !p.releasing).map((p) => [p.sequence, `Cue ${cueNum(p.cue_number)}${p.cue_name ? ' ' + p.cue_name : ''}`])) : '[]');
+  const running = $derived(new Map(JSON.parse(playing) as [number, string][]));
+  const page = $derived(engine.snap?.state.page ?? 1);
 
   const tiles = $derived.by<Tile[]>(() => {
     switch (kind) {
-      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, look: findLook(show, g.appearance), cols: [String(g.fixtures.length), fxRange(g.fixtures)], state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
+      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, look: findLook(show, g.appearance), cols: [String(g.fixtures.length), fxRange(g.fixtures)], state: sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
       case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, look: findLook(show, s.appearance), cols: seqCols(s.id, s.cues.length), state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
       case 'layouts': {
         const ls = readLayouts(show?.ui);
@@ -42,11 +46,9 @@
   // List display columns (window setting Display = List).
   const colNames = $derived({ groups: ['Fixtures', 'Which'], sequences: ['Cues', 'Running', 'Executor'], views: ['Windows', 'Which'], layouts: ['Elements'] }[kind]);
   function seqCols(id: number, cues: number): string[] {
-    const pb = engine.snap?.playbacks.find((p) => p.sequence === id && !p.releasing);
-    const page = engine.snap?.state.page ?? 1;
     const execs = (show?.executors ?? []).filter((e) => typeof e.assignment === 'object' && 'sequence' in e.assignment && e.assignment.sequence === id);
     const e = execs.find((x) => x.page === page) ?? execs[0];
-    return [String(cues), pb ? `Cue ${cueNum(pb.cue_number)}${pb.cue_name ? ' ' + pb.cue_name : ''}` : '', e ? `${e.page}.${e.slot}` : ''];
+    return [String(cues), running.get(id) ?? '', e ? `${e.page}.${e.slot}` : ''];
   }
   /** "1 Thru 4 + 7" style fixture list, short. */
   function fxRange(ids: (number | string)[]): string {
@@ -69,12 +71,11 @@
     const base = { words, name: t.label, empty, edit: POOLS[POOL_OF[kind]].edit };
     switch (kind) {
       case 'groups': {
-        const used = prog?.sources?.some((s) => 'group' in s && s.group === t.id);
+        const used = sources?.some((s) => 'group' in s && s.group === t.id);
         return { ...base, assignable: true, noMove: used ? 'clear the programmer first' : undefined };
       }
       case 'sequences': {
         const execs = (show?.executors ?? []).filter((e) => typeof e.assignment === 'object' && 'sequence' in e.assignment && e.assignment.sequence === t.id);
-        const page = engine.snap?.state.page ?? 1;
         const e = execs.find((x) => x.page === page) ?? execs[0];
         return { ...base, assignable: true, noMove: running.has(t.id) ? 'it is running' : undefined,
           settings: e ? () => openExecutor(e.id) : undefined };

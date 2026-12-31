@@ -5,6 +5,7 @@
 
 import type { FixtureId, Phaser, Preset, Show } from './types';
 import { isIntensity, layerValue, moving, presetPhaser } from './phaser';
+import { perPreset } from './perPreset';
 import { fixedLevels } from './presetSteps';
 import { presetColor, rgbOf, unitWith } from './color';
 import { isRange, rangePicture } from './presetRange';
@@ -79,7 +80,7 @@ export function pathPicture(ph: Phaser): Picture {
   return { kind: 'path', d, start: at(pts[0]) };
 }
 
-export function presetPicture(show: Show, p: Preset): Picture | undefined {
+export const presetPicture = perPreset((show, p): Picture | undefined => {
   if (isRange(p)) return rangePicture(show, p);
   const ph = presetPhaser(p);
   if (!ph) {
@@ -120,4 +121,4 @@ export function presetPicture(show: Show, p: Preset): Picture | undefined {
   const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
   const pts = curvePoints((x) => 0.2 + 0.6 * ((both(ph, a, x) ?? 0) - lo) / span);
   return { kind: 'curve', d: pts.map((q, i) => `${i ? 'L' : 'M'}${q[0]} ${q[1]}`).join('') };
-}
+});

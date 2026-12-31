@@ -3,6 +3,7 @@
 // values gives units without any of its colour attributes a converted
 // colour: their R/G/B (W/A off), else C/M/Y, else the nearest wheel slot.
 
+import { perPreset } from './perPreset';
 import { channelOf, rangeAt } from './channels';
 import { modeOf, parts, unitAttributes } from './fixtureId';
 import type { FixtureId, Mode, Preset, Show } from './types';
@@ -67,17 +68,18 @@ export function convertTargets(show: Show, id: FixtureId): string[] {
 }
 
 /** Swatch colour of a preset: its shared fixed values, else any type or fixture level. */
-export function presetColor(show: Show, p: Preset): string | undefined {
+export const presetColor = perPreset((show, p): string | undefined => {
   const firstOfType = (t: string) => show.fixtures.find((f) => f.fixture_type === t)?.id;
   const f = fixedLevels(p);
   const sharedUnit = unitWith(show, Object.keys(f.shared).filter((a) => a === 'ColorWheel' || /^Color\d+$/.test(a)));
-  const rgb = rgbOf(f.shared, sharedUnit === undefined ? undefined : { show, id: sharedUnit })
-    ?? Object.entries(f.types).map(([t, v]) => {
-      const id = firstOfType(t);
-      return rgbOf(v, id === undefined ? undefined : { show, id });
-    }).find(Boolean)
-    ?? Object.entries(f.fixtures).map(([id, v]) => rgbOf(v, { show, id: /\./.test(id) ? id : Number(id) })).find(Boolean);
+  let rgb = rgbOf(f.shared, sharedUnit === undefined ? undefined : { show, id: sharedUnit });
+  // Up to the first level with a colour: a preset can hold values for hundreds of units.
+  for (const [t, v] of rgb ? [] : Object.entries(f.types)) {
+    const id = firstOfType(t);
+    if ((rgb = rgbOf(v, id === undefined ? undefined : { show, id }))) break;
+  }
+  for (const [id, v] of rgb ? [] : Object.entries(f.fixtures)) if ((rgb = rgbOf(v, { show, id: /\./.test(id) ? id : Number(id) }))) break;
   if (!rgb) return undefined;
   const c = (v: number) => Math.round(v * 255);
   return `rgb(${c(rgb[0])},${c(rgb[1])},${c(rgb[2])})`;
-}
+});

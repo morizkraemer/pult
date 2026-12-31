@@ -1,10 +1,13 @@
 // The one connection to pultd. Holds the latest show and state snapshot as
 // reactive values; everything on screen reads from here.
 
-import { keepParts } from './keepParts';
-import type { Command, Show, Snapshot } from './types';
+import { share } from './share';
+import type { Command, CueLine, FixtureId, PlaybackView, Show, Snapshot } from './types';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+
+// One empty list each, so "nothing" is not a change either.
+const NOTHING: FixtureId[] = [], NO_LINES: CueLine[] = [], NO_PLAYBACKS: PlaybackView[] = [];
 
 class Engine {
   connected = $state(false);
@@ -12,6 +15,12 @@ class Engine {
   // the snapshot) and never changed in place, so a deep proxy only costs.
   show = $state.raw<Show | null>(null);
   snap = $state.raw<Snapshot | null>(null);
+  // Parts of the snapshot, each new only when its content is (lib/share). A
+  // window with real work to do hangs on these, not on `snap` (new 25 times a second).
+  readonly programmer = $derived(this.snap?.state.programmer);
+  readonly selected = $derived(this.programmer?.selection ?? NOTHING);
+  readonly lines = $derived(this.programmer?.lines ?? NO_LINES);
+  readonly playbacks = $derived(this.snap?.playbacks ?? NO_PLAYBACKS);
   /** Browser seconds when the last snapshot arrived (for engineNow). */
   snapAt = 0;
   /** Engine seconds now, from the last snapshot's time (null before one). */
@@ -120,17 +129,17 @@ class Engine {
       case 'hello':
         this.version = msg.version;
         this.build(msg.ui);
-        this.show = msg.show;
+        this.show = share(this.show, msg.show as Show);
         break;
       case 'show':
-        this.show = msg.show;
+        this.show = share(this.show, msg.show as Show);
         break;
       case 'ui':
         this.build(msg.ui);
         break;
       case 'state':
         this.snapAt = performance.now() / 1000;
-        this.snap = this.keepUnchanged(msg);
+        this.snap = share(this.snap, msg as Snapshot);
         // pultd holds back newer snapshots until this screen has kept up
         // (no reply; must match SEEN in pultd's api.rs).
         this.ws?.send('{"cmd":"seen"}');
@@ -160,26 +169,6 @@ class Engine {
         break;
       }
     }
-  }
-
-  // The programmer and the selection rarely change between snapshots, but
-  // arrive as new objects every time. Keeping the previous object when the
-  // content is the same lets everything derived from them (encoder bar,
-  // touched attributes) skip the work.
-  private lastProg = '';
-  private lastSel = '';
-  private keepUnchanged(msg: Snapshot): Snapshot {
-    const prev = this.snap;
-    const prog = JSON.stringify(msg.state?.programmer);
-    if (prev && prog === this.lastProg) msg.state.programmer = prev.state.programmer;
-    // While a value moves, its selection and lines don't: what hangs on
-    // those alone (preset pools) has nothing to work out again.
-    else if (prev && msg.state?.programmer) keepParts(prev.state.programmer, msg.state.programmer);
-    this.lastProg = prog;
-    const sel = JSON.stringify(msg.selection);
-    if (prev && sel === this.lastSel) msg.selection = prev.selection;
-    this.lastSel = sel;
-    return msg;
   }
 
   /** Sends one command; resolves with its data or rejects with the engine's error. */
