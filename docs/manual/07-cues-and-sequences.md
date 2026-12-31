@@ -66,8 +66,9 @@ without options, per screen:
 
 | Setting | Choices |
 |---------|---------|
+| Source | Programmer, or Output: what the lamps show now, masters included, as fixed values, for the selected fixtures or for all when none are selected. Remove and Release still go by the programmer |
 | If not empty | Ask (the pop-up), Merge, Overwrite, Remove, Release |
-| Cue | Tracking, Cue Only |
+| Cue Only | Off (tracking), On |
 | Shield tracked values | Off, ↑0, >0 (MA3 Tracking Shield: storing into an earlier cue doesn't change later cues' intensity from or above zero) |
 | Skip tracked values | Off, On (Pult, from dot2: values that already track in unchanged are not stored again) |
 | Preset Mode | Selective, Global, Universal ([chapter 5](05-presets.md)) |

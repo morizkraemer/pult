@@ -29,6 +29,8 @@ const seqOf = (e: Executor | undefined) =>
   e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
 
 /** Store settings' Tracking Shield for a Store from the pop-up. */
+/** Store settings Source: Output. */
+export const sourceOf = () => (storePrefs.get().source === 'output' ? { output: true } : {});
 const shieldOf = () => { const sh = storePrefs.get().shield; return sh !== 'off' ? { shield: sh } : {}; };
 
 class Ui {
@@ -543,14 +545,14 @@ class Ui {
     try {
       if (ask.kind === 'cue') {
         // Create second cue: no number, the engine stores the next whole cue.
-        await engine.send({ cmd: 'store_cue', sequence: ask.sequence, ...(mode === 'second' ? {} : { number: ask.number, mode }),
+        await engine.send({ cmd: 'store_cue', sequence: ask.sequence, ...(mode === 'second' ? {} : { number: ask.number, mode }), ...sourceOf(),
           ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.skipTracked ? { skip_tracked: true } : {}), ...(shieldOf()), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
         if (ask.second && mode !== 'second') this.oneCueChoice[ask.sequence] = mode;
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
         this.echo = { text: `${mode === 'second' ? `Store Sequence ${ask.sequence} /CreateSecondCue` : `Store Cue ${ask.number} /${mode}`}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
-        await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
+        await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...sourceOf(), ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };
       }
       this.storeAsk = null;

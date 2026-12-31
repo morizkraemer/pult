@@ -3,7 +3,7 @@
 //! and tests all drive the console the same way.
 
 use crate::api::{Command, ExecRef};
-use pult_core::edit::Renumber;
+use pult_core::edit::{Renumber, StoreMode};
 use pult_core::model::{Assignment, SpeedMasterId, SPEED_MASTERS};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
@@ -400,6 +400,25 @@ impl Engine {
                 })
             }
         }
+    }
+
+    /// Store with Source Output: a programmer holding what the stage shows
+    /// now for the selection (with its cells), or for every fixture.
+    fn store_source(&self, output: bool) -> Option<EngineState> {
+        let frame = self.last_frame.as_ref().filter(|_| output)?;
+        let sel = self.state.programmer.active_selection();
+        let wanted =
+            |f: &FixtureId| sel.is_empty() || sel.contains(f) || sel.contains(&f.main());
+        let mut st = self.state.clone();
+        st.programmer = pult_core::state::Programmer {
+            selection: sel.clone(),
+            values: (frame.fixtures.iter())
+                .filter(|(f, _)| wanted(f))
+                .map(|(f, v)| (*f, v.clone()))
+                .collect(),
+            ..Default::default()
+        };
+        Some(st)
     }
 
     fn frame_inner(&mut self) -> Frame {
@@ -1120,10 +1139,13 @@ impl Engine {
                 filter,
                 shield,
                 skip_tracked,
+                output,
             } => {
+                let taking = matches!(mode, StoreMode::Remove | StoreMode::Release);
+                let from = self.store_source(output && !taking);
                 let number = state::store_cue_with(
                     &mut self.show,
-                    &self.state,
+                    from.as_ref().unwrap_or(&self.state),
                     sequence,
                     number,
                     name,
@@ -1223,10 +1245,12 @@ impl Engine {
                 kind,
                 scope,
                 mode,
+                output,
             } => {
+                let from = self.store_source(output && mode != Some(StoreMode::Remove));
                 let id = state::store_preset(
                     &mut self.show,
-                    &self.state,
+                    from.as_ref().unwrap_or(&self.state),
                     &preset,
                     name,
                     kind,
@@ -2386,6 +2410,48 @@ mod tests {
             assert_eq!(turn(&mut e, a, 0.1, "Pan Tilt"), Align::Rise);
         }
         assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Off);
+    }
+
+    #[test]
+    fn store_from_output_takes_what_the_stage_shows() {
+        let mut e = engine();
+        // On stage by a cue, not in the programmer.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[11,12]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.7}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"store_cue","sequence":77}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":77}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        // Only the selected fixture.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[11]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"1.70","output":true}"#,
+        )
+        .unwrap();
+        let held = |e: &Engine| {
+            let p = e.show.presets.iter().find(|p| p.address() == "1.70");
+            p.unwrap().content.steps[0].fixtures.clone()
+        };
+        let f = |n: u32| FixtureId::new(n);
+        assert_eq!(held(&e).keys().copied().collect::<Vec<_>>(), [f(11)]);
+        assert_eq!(held(&e)[&f(11)][&Attribute::Dimmer], 0.7);
+        // Nothing selected: every fixture.
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"1.70","mode":"merge","output":true}"#,
+        )
+        .unwrap();
+        assert!(held(&e).len() > 2);
+        // The programmer itself is left alone, a cue can be stored too.
+        assert!(e.state.programmer.is_empty());
+        cmd(&mut e, r#"{"cmd":"store_cue","sequence":78,"output":true}"#).unwrap();
+        assert!(!e.show.sequence(78).unwrap().cues[0].lines.is_empty());
     }
 
     #[test]

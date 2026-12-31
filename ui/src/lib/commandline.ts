@@ -1238,7 +1238,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const typedSkip = p.options.includes('skiptracked') ? true : p.options.includes('noskiptracked') ? false : undefined;
       const skipTracked = typedSkip ?? d?.skipTracked ?? false;
       const shield = d?.shield && d.shield !== 'off' ? { shield: d.shield } : {};
-      const cueOpts = { ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...shield };
+      const output = d?.source === 'output' ? { output: true } : {};
+      const cueOpts = { ...output, ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...shield };
       // Store Cue 5 /color /position: only those feature groups.
       const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
       const f = filter.length ? { filter } : {};
@@ -1283,7 +1284,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const { page, slot } = execRef(ctx, ref);
           onSurface(ctx, slot);
           return { commands: [
-            { cmd: 'store_cue', sequence: id, ...(p.label ? { name: p.label } : {}) },
+            { cmd: 'store_cue', sequence: id, ...output, ...(p.label ? { name: p.label } : {}) },
             { cmd: 'edit', op: 'assign', page, slot, assignment: { sequence: id }, fader: 'master' },
           ] };
         }
@@ -1302,7 +1303,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const scope = typedScope ?? dm;
           const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
           if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(typedScope ? { scope: typedScope } : {}) } };
-          return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          return { commands: [{ cmd: 'store_preset', preset, ...output, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }

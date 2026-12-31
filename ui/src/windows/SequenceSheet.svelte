@@ -19,7 +19,7 @@
   // cue goes into the programmer, Blind is on and Preview shows the cue, so
   // the stage keeps what it had until Store.
   import { engine } from '../lib/engine.svelte';
-  import { ui } from '../lib/ui.svelte';
+  import { sourceOf, ui } from '../lib/ui.svelte';
   import { linePhaser } from '../lib/phaser';
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Cue, type CueLine, type FixtureId, type PresetKind, type Sequence, type Show, type Trigger } from '../lib/types';
@@ -220,7 +220,7 @@
   async function addCue() {
     if (!seq) return;
     const n = Math.floor(seq.cues.at(-1)?.number ?? 0) + 1;
-    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: n }); selNo.v = n; selNos = [n]; selLine = null; }
+    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: n, ...sourceOf() }); selNo.v = n; selNos = [n]; selLine = null; }
     catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   // The Off row (MA3 OffCue): its fade is the sequence's off fade; its
@@ -265,7 +265,7 @@
       return;
     }
     if (mode) {
-      try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+      try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode, ...sourceOf() }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
     } else ui.storeAsk = { kind: 'cue', sequence: seq.id, number: cue.number };
   }
   // The line editor pop-up (boards 17A/17B).

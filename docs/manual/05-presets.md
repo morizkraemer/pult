@@ -53,6 +53,13 @@ handy as targets for Layout elements with **Copy into**.
 With only a preset called in the programmer, Store makes a preset that
 [follows it](#a-preset-that-follows-another-one).
 
+**A mix** works too: call Red and Wash Stage, type the dimmer at 80 and store.
+The values from Red and Wash Stage [stay linked](#presets-that-take-values-from-others)
+to them, the 80 is the new preset's own.
+
+With **Store settings > Source** on Output, Store takes what the lamps show now
+instead ([chapter 7](07-cues-and-sequences.md#store-settings)).
+
 Storing into a preset that already holds something asks (Store options
 pop-up): **Merge** (add the programmer), **Overwrite** (replace),
 **Remove** (take the programmer's attributes out), **Cancel**. Type the
@@ -110,13 +117,16 @@ selection stay as they are; every change goes into the preset at once, and
 **Oops** takes it back.
 
 Along the top: the name (tap it to rename), **Appearance**, **Tap does**,
-**Preset Mode**, **Lock** and **References** (the cues, layouts and presets that
-use it; tap one to go there).
+**Preset Mode**, **Lock**, **Takes from** (the presets it takes values from) and
+**Used in** (the cues, layouts and presets that use it). Tap one in either list to
+go there.
 
 On the left are the values, one of four kinds:
 
 - **Own values**: a table with a column per attribute and a row for all
-  fixtures, each fixture type or each fixture. Tap a value to type it.
+  fixtures, each fixture type or each fixture. Tap a value to type it. A white
+  value comes from the preset named under it; typing over it makes it the
+  preset's own (yellow).
 - **From a preset**: pick the preset it follows (see below).
 - **Range**: points the values run through over the fixtures (see below).
 - **Phaser** (or **New phaser**): the curve and a block per step. **Own
@@ -141,6 +151,21 @@ such as "Crowd" and "Crowd fan" with a fade over the fixtures.
 Storing, updating or typing other values into the follower gives it its own
 values and ends the link. When the first preset is deleted, the follower keeps
 its last values.
+
+## Presets that take values from others
+
+MA3 calls these embedded presets. Each value stored from a called preset stays
+linked to it: change Red, and every preset (and cue) that took its red from it
+changes too. The tiles show it with MA3's arrows:
+
+- **Line over the arrow:** takes values from other presets.
+- **Line under the arrow:** other presets take values from it.
+- **Line over and under:** both.
+
+`Edit Preset` shows which value comes from where. A link ends when you type,
+store or update another value there, or when the source preset is deleted; the
+value stays. A phaser or a range preset is not linked this way: a phaser is
+copied in, a range leaves each fixture's value.
 
 ## Range presets
 

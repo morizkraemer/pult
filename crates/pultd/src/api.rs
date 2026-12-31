@@ -370,6 +370,9 @@ pub enum Command {
         /// what tracks into the cue from the same source are not stored.
         #[serde(default)]
         skip_tracked: bool,
+        /// MA3 Data Source Output (see [`Command::StorePreset`]).
+        #[serde(default)]
+        output: bool,
     },
     StoreGroup {
         group: GroupId,
@@ -388,6 +391,11 @@ pub enum Command {
         /// On an existing preset: merge (default), overwrite, remove, create.
         #[serde(default)]
         mode: Option<StoreMode>,
+        /// MA3 Data Source Output: what the stage shows now instead of the
+        /// programmer, for the selection, or every fixture without one.
+        /// Remove and Release still go by the programmer.
+        #[serde(default)]
+        output: bool,
     },
     /// MA3 Edit Cue: the cue's lines replace the programmer.
     LoadCue {
