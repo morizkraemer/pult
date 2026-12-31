@@ -105,9 +105,8 @@
 {#if p?.kind === 'add'}
   <AddWindow rect={p.rect} />
 {:else if p?.kind === 'settings' && win}
-  {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
-  <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
-  <BigPop size="side" side={beside !== null && beside <= 0 ? 'left' : 'right'} no="Window settings" name={def?.title?.(win, engine.show) ?? def?.name ?? win.type} color={def?.color} onClose={close}
+  <!-- Opens by the window's ≡. A window with a panel or sliders is seen changing, so it isn't covered where there is room. -->
+  <BigPop size="side" by={{ rect: win, grid: screens.screen.grid, seen: !!def?.panel || !!def?.settings?.some((d) => d.slider) }} no="Window settings" name={def?.title?.(win, engine.show) ?? def?.name ?? win.type} color={def?.color} onClose={close}
     cells={[...(rights.canProgram ? [{ k: 'Settings', v: 'Save', on: saving, run: () => (saving = !saving) }] : []), { k: 'Settings ', v: 'Load', off: !saved.length, run: (el: Element) => (loadAt = el.getBoundingClientRect()) }, { k: 'Window', v: 'Delete', red: true, run: () => screens.deleteWindow(win.id) }]}>
     {#if saving}<SavedSettings list={saved} current={win.settings ?? {}} start={loaded?.name}
       onsave={(n, s) => screens.setSaved(scope, withSaved(saved, n, s))} ondelete={(n) => screens.setSaved(scope, withoutSaved(saved, n))} onclose={() => (saving = false)} />{/if}

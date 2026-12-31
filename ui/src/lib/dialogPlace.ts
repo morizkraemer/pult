@@ -32,3 +32,28 @@ export function placeDialog(area: Box, screen: Size, want: Size, min: Size): Box
   if (Math.max(above, below) >= h + 2 * GAP) return at(midX(s), below >= above ? area.y + area.h + GAP : area.y - GAP - h, s);
   return at(midX(s), midY(s), s);
 }
+
+export type SettingsSide = 'below' | 'above' | 'left' | 'right' | 'over';
+
+/**
+ * Where a window's settings open: by its ≡ (top left), with the window itself
+ * still in sight. Below or above it; else beside it, on the right only when that
+ * is still near the ≡, or when the window must be `seen` changing (sliders);
+ * else over it, under its title.
+ */
+export function settingsSide(win: Box, area: Box, size: Size, seen: boolean): SettingsSide {
+  const fitsH = (room: number) => room >= size.h + 2 * GAP, fitsW = (room: number) => room >= size.w + 2 * GAP;
+  const right = fitsW(area.x + area.w - win.x - win.w);
+  if (fitsH(area.y + area.h - win.y - win.h)) return 'below';
+  if (fitsH(win.y - area.y)) return 'above';
+  if (right && win.w <= size.w) return 'right';
+  if (fitsW(win.x - area.x)) return 'left';
+  return right && seen ? 'right' : 'over';
+}
+
+/** Its top left corner on that side, whole inside the area. `title` is the height of the window's title. */
+export function settingsAt(side: SettingsSide, win: Box, area: Box, size: Size, title: number): { x: number; y: number } {
+  const x = side === 'left' ? win.x - GAP - size.w : side === 'right' ? win.x + win.w + GAP : win.x;
+  const y = side === 'below' ? win.y + win.h + GAP : side === 'above' ? win.y - GAP - size.h : side === 'over' ? win.y + title + GAP : win.y;
+  return { x: Math.round(clamp(x, area.x + GAP, area.x + area.w - GAP - size.w)), y: Math.round(clamp(y, area.y + GAP, area.y + area.h - GAP - size.h)) };
+}
