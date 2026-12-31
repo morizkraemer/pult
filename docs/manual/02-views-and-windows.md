@@ -370,17 +370,22 @@ button can toggle it too: select it in *Menu > Surfaces* and set **Plays** to
 
 ### Your own shortcuts
 
-Menu > **Keyboard shortcuts** (or hold / right-click **ShCuts**) lists every
-shortcut. Tap a row to change it, or **New shortcut**:
+Menu > **Keyboard shortcuts** (or hold / right-click **ShCuts**) shows your
+keyboard with what each key does.
 
-1. **Key:** tap the box and press the key: a letter, Shift + letter, a
-   number, F1–F12, Enter, arrows… (not F10 or Esc). If the key is already
-   used, a red line says what it does now; Save replaces it.
-2. **Does:** a **Command key** (every key of the Keys pop-up, sorted the same
-   way, plus controller keys like Help, Calc, Next Step) or a **Command**:
-   text such as `Go+ Executor 1.101` that either **runs at once** or is **put on
-   the line** for you to finish (`Group 1 At` …).
-3. **Save.** **Delete** and **Load defaults** (back to S C D L) take two taps.
+1. **Tap a key**, or press it. For a Shift + letter tap **Shift** first, or press
+   both. Esc, Tab, Caps and F10 can't be used.
+2. **Pick what it does** below: a command key, on the same pages as the Keys
+   pop-up (**Keys**, **Options**, **Number pad**), one of the controller keys under
+   **More** (Help, Calc, Next Step), or your **Own command**, such as
+   `Go+ Executor 1.101`. With **Run at once** off, the text goes on the command
+   line for you to finish (`Group 1 At` …).
+
+It counts right away. **Does nothing** clears the key, **Load defaults** (two
+taps) brings back only S C D L. While the page is open, keys pick a key there
+and don't fire. If the letters in the picture aren't where they are on your
+keyboard, press one that is wrong (Y or Z): the picture changes between the US
+and the German layout.
 
 Binding a number, Enter or Backspace means it no longer types while
 shortcuts are on. The list is saved with the show; on/off is per browser.

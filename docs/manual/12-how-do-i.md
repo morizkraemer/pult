@@ -236,8 +236,8 @@ Enter stores cue 5. → [Keyboard shortcuts](02-views-and-windows.md#keyboard-sh
 
 ### …put my own command on a key (e.g. F1 = Go+ on executor 1.1)?
 
-Menu > **Keyboard shortcuts** > **New shortcut**, press F1, pick **Command**,
-type `Go+ Executor 1.101`, **Run at once**, **Save**. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
+Menu > **Keyboard shortcuts**, tap F1 in the picture, then **Own command** and
+type `Go+ Executor 1.101`. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
 
 ### …let an iPad only play, not change anything?
 

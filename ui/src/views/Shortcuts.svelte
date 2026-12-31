@@ -1,212 +1,171 @@
 <script lang="ts">
   // Menu > Keyboard shortcuts (MA3: Preferences and Timings > Keyboard Shortcuts).
-  // Left: the list, tap a row to edit it. Right: the editor: press the key,
-  // then pick what it does: a command key (same list as a surface's extras
-  // target) or a command, run at once or put on the line. The list is kept
-  // in the show; Load defaults brings back S C D L.
-  import Window from '../components/Window.svelte';
+  // A picture of the keyboard with what each key does. Tap a key, or press it,
+  // and pick what it does below; it counts at once. The list is kept in the show.
+  import '../center.css';
+  import SetCell from '../components/SetCell.svelte';
+  import Icon from '../components/Icon.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
-  import { POPUP_PAGES, POPUP_PAD, LONG } from '../lib/keysPopup.svelte';
-  import { shortcuts, keyText, doesText, put, DEFAULTS, type Shortcut } from '../lib/shortcuts.svelte';
+  import { POPUP_PAGES, POPUP_PAD, LONG, type Section } from '../lib/keysPopup.svelte';
+  import { shortcuts, keyText, doesText, put, DEFAULTS, type ShortcutDoes } from '../lib/shortcuts.svelte';
+  import { rows, LAST, nameOf, guess, fits, type Cap, type Layout } from '../lib/keyboardMap';
 
-  // Sorted like the Keys pop-up (board K3) so a key is found where it sits there.
-  const SECTIONS: { name: string; keys: string[] }[] = [
-    ...POPUP_PAGES.keys, ...POPUP_PAGES.options,
-    { name: 'Number pad', keys: POPUP_PAD },
-    { name: 'Controller keys', keys: CONTROLLER_KEYS.map((k) => k.l).filter((l) => l !== 'Shortcuts') },
+  // The pages of the Keys pop-up, so a key is found where it sits there.
+  const PAGES: { id: string; name: string; sections: Section[] }[] = [
+    { id: 'keys', name: 'Keys', sections: POPUP_PAGES.keys },
+    { id: 'options', name: 'Options', sections: POPUP_PAGES.options },
+    { id: 'pad', name: 'Number pad', sections: [{ name: 'Number pad', keys: POPUP_PAD }] },
+    { id: 'more', name: 'More', sections: [{ name: 'Encoders, steps and cursor', keys: CONTROLLER_KEYS.map((k) => k.l).filter((l) => l !== 'Shortcuts') }] },
   ];
   // Anything a command key has that the pop-up leaves out still gets a place.
-  const placed = new Set(SECTIONS.flatMap((x) => x.keys));
+  const placed = new Set(PAGES.flatMap((p) => p.sections.flatMap((x) => x.keys)));
   const rest = COMMAND_KEYS.map((k) => k.l).filter((l) => !placed.has(l));
-  if (rest.length) SECTIONS.push({ name: 'Other', keys: rest });
+  if (rest.length) PAGES[3].sections.push({ name: 'Other', keys: rest });
   const EXAMPLES = [
-    { cmd: 'Go+ Executor 1.1', run: true }, { cmd: 'Off Executor 1.1', run: true },
+    { cmd: 'Go+ Executor 1.101', run: true }, { cmd: 'Off Executor 1.101', run: true },
     { cmd: 'Group 1 At', run: false }, { cmd: 'Store Cue', run: false },
   ];
+  const LAYOUT = 'pult.keyboardLayout';
 
-  const list = $derived([...shortcuts.list].sort((a, b) => a.key.localeCompare(b.key)));
-  /** The row being edited (its key), or null for a new shortcut. */
-  let editing = $state<string | null>(null);
+  let layout = $state<Layout>((localStorage.getItem(LAYOUT) as Layout | null) ?? guess(navigator.language));
+  let shift = $state(false);
   let key = $state<string | null>(null);
-  let kind = $state<'key' | 'cmd'>('key');
-  let target = $state<string | null>(null);
+  let page = $state('keys');
   let cmd = $state('');
   let run = $state(true);
-  let msg = $state('');
-  // Full key names (Sequence, Executor …) where the grid is wide enough, short ones (Sequ, Exec) as on the M pop-up.
-  let keysW = $state(600);
-  const long = $derived(keysW >= 520);
-  let armed = $state<'defaults' | 'delete' | null>(null);
+  let error = $state('');
+  let sure = $state(false);
 
-  function edit(s: Shortcut | null) {
-    editing = s?.key ?? null; key = s?.key ?? null; msg = ''; armed = null;
-    if (s && 'cmd' in s.does) { kind = 'cmd'; cmd = s.does.cmd; run = s.does.run; target = null; }
-    else { kind = 'key'; target = s ? (s.does as { key: string }).key : null; cmd = ''; run = true; }
-    if (!s) learn();
+  const does = $derived(new Map(shortcuts.list.map((s) => [s.key, s.does])));
+  const now = $derived(key ? does.get(key) : undefined);
+  let width = $state(1000);
+  const long = (d: ShortcutDoes) => ('key' in d ? (LONG[d.key] ?? d.key) : doesText(d));
+  /** On the key itself: the pop-up's short names (Sequ, Exec) when keys are narrow. */
+  const brief = (d: ShortcutDoes) => (width < 900 && 'key' in d ? d.key : long(d));
+  /** A key's shortcut name on the layer shown; Shift only makes another key of letters and named keys. */
+  function nameAt(c: Cap): string | null {
+    const n = nameOf(c.code, layout);
+    if (c.fixed) return null;
+    return !shift ? n : n.length > 1 || /^[a-z]$/.test(n) ? `shift+${n}` : null;
   }
-  function learn() {
-    msg = '';
-    shortcuts.learning = (n) => { key = n; };
+  const drawn = $derived(new Set([...rows(layout).flat(), ...LAST].filter((c) => !c.fixed).map((c) => nameOf(c.code, layout))));
+  /** Bound or picked keys this keyboard's picture doesn't have ("*", "!"). */
+  const extra = $derived([...new Set([...does.keys(), ...(key ? [key] : [])])].filter((n) => !drawn.has(n.replace(/^shift\+/, ''))).slice(0, 5));
+
+  function pick(name: string) {
+    key = name; error = '';
+    shift = name.startsWith('shift+');
+    const d = does.get(name);
+    if (d && 'cmd' in d) { page = 'own'; cmd = d.cmd; run = d.run; return; }
+    cmd = ''; run = true;
+    if (d) page = PAGES.find((p) => p.sections.some((s) => s.keys.includes(d.key)))?.id ?? page;
   }
-  const other = $derived(key ? shortcuts.list.find((s) => s.key === key && s.key !== editing) : undefined);
-  const ready = $derived(!!key && (kind === 'key' ? !!target : !!cmd.trim()));
-  const changed = $derived.by(() => {
-    const s = shortcuts.list.find((x) => x.key === editing);
-    if (!s || key !== editing) return true;
-    return kind === 'key' ? !('key' in s.does) || s.does.key !== target : !('cmd' in s.does) || s.does.cmd !== cmd.trim() || s.does.run !== run;
+  $effect(() => {
+    shortcuts.picking = (name, code) => {
+      const l = fits(layout, code, name.replace(/^shift\+/, ''));
+      if (l !== layout) { layout = l; localStorage.setItem(LAYOUT, l); }
+      pick(name);
+    };
+    return () => (shortcuts.picking = null);
   });
-  async function save() {
-    if (!key || !ready) return;
-    const s: Shortcut = { key, does: kind === 'key' ? { key: target! } : { cmd: cmd.trim(), run } };
-    try { await shortcuts.save(put(shortcuts.list, s, editing ?? undefined)); editing = key; msg = `Saved: ${keyText(key)} = ${doesText(s.does)}`; }
-    catch (e) { msg = (e as Error).message; }
+  async function save(list: Parameters<typeof shortcuts.save>[0]) {
+    try { await shortcuts.save(list); error = ''; } catch (e) { error = (e as Error).message; }
   }
-  // Two taps for anything that throws work away.
-  function arm(a: 'defaults' | 'delete', go: () => void) {
-    if (armed !== a) { armed = a; setTimeout(() => { if (armed === a) armed = null; }, 3000); return; }
-    armed = null; go();
+  const set = (d: ShortcutDoes) => key && save(put(shortcuts.list, { key, does: d }));
+  const own = () => cmd.trim() && set({ cmd: cmd.trim(), run });
+  function clear() { cmd = ''; void save(shortcuts.list.filter((s) => s.key !== key)); }
+  function defaults() {
+    if (!sure) { sure = true; setTimeout(() => (sure = false), 3000); return; }
+    sure = false; key = null; void save(null);
   }
-  async function remove() {
-    if (editing == null) return;
-    await shortcuts.save(shortcuts.list.filter((s) => s.key !== editing));
-    msg = `Deleted ${keyText(editing)}`; editing = null; key = null; target = null; cmd = '';
-  }
-  async function defaults() {
-    await shortcuts.save(null);
-    msg = 'Defaults loaded: S Store, C Clear, D Delete, L Label'; editing = null; key = null; target = null; cmd = '';
-  }
-  $effect(() => () => { shortcuts.learning = null; });
 </script>
 
-<div class="page">
-  <Window title="Keyboard shortcuts" info="{list.length} key{list.length === 1 ? '' : 's'}" style="width:var(--list-w);flex:none">
-    {#snippet right()}
-      <button type="button" class="tile c hb" class:sel={shortcuts.on} onclick={() => shortcuts.toggle()} title="Same as ShCuts on the command line and F10">ShCuts {shortcuts.on ? 'on' : 'off'}</button>
-    {/snippet}
-    <table>
-      <thead><tr><th style="width:110px">Key</th><th>Does</th><th class="kd" style="width:140px">Kind</th></tr></thead>
-      <tbody>
-        {#each list as s (s.key)}
-          <tr class:cur={editing === s.key} onclick={() => edit(s)}>
-            <td><span class="kc">{keyText(s.key)}</span></td>
-            <td class:m={'cmd' in s.does}>{doesText(s.does)}</td>
-            <td class="dim kd">{'key' in s.does ? 'Command key' : s.does.run ? 'Command, runs' : 'Command, on line'}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    <div class="lf">
-      <button type="button" class="tile c t" class:sel={editing == null && !key} onclick={() => edit(null)}>New shortcut</button>
-      <button type="button" class="tile c t" class:warn={armed === 'defaults'} onclick={() => arm('defaults', defaults)}>{armed === 'defaults' ? 'Tap again to load defaults' : 'Load defaults'}</button>
-    </div>
-    <p class="hint dim">Unbound letters do nothing while shortcuts are on; numbers, Enter and Backspace type unless you bind them. Shift+letter types the letter. F10 and Esc can't be bound. The list is saved with the show.</p>
-  </Window>
+{#snippet cap(c: Cap)}
+  {#if c.code.startsWith('Shift')}
+    <button type="button" class="key mod" class:cur={shift} style:flex-grow={c.w} aria-pressed={shift} onclick={() => { shift = !shift; key = null; }}><span class="c">Shift</span></button>
+  {:else}
+    {@const n = nameAt(c)}{@const d = n ? does.get(n) : undefined}
+    <button type="button" class="key" class:bound={!!d} class:cur={!!n && key === n} style:flex-grow={c.w} disabled={!n} aria-label={n ? `${keyText(n)}: ${d ? long(d) : 'nothing'}` : c.fixed} onclick={() => n && pick(n)}>
+      <span class="c">{#if c.code.startsWith('Arrow')}<Icon n={c.code.slice(5).toLowerCase() as 'left'} size={14} />{:else}{c.fixed ?? keyText(nameOf(c.code, layout))}{/if}</span>
+      <span class="d">{c.code === 'F10' ? 'ShCuts' : d ? brief(d) : ''}</span>
+    </button>
+  {/if}
+{/snippet}
 
-  <Window title={editing ? `Edit ${keyText(editing)}` : 'New shortcut'} info="press a key, pick what it does" style="flex:1">
-    <div class="ed">
-      <div class="side">
-        <div class="step">
-          <div class="sl">1 · Key</div>
-          <button type="button" class="hwbox" class:wait={!!shortcuts.learning} onclick={learn}>
-            {#if shortcuts.learning}<span class="big">Press a key…</span><div class="small dim">Esc cancels</div>
-            {:else if key}<span class="big kc">{keyText(key)}</span><div class="small dim">tap to press another key</div>
-            {:else}<span class="big">Tap, then press a key</span>{/if}
-          </button>
-          {#if other}<div class="small err">{keyText(other.key)} is {doesText(other.does)} now. Save replaces it.</div>{/if}
-        </div>
-        <div class="step">
-          <div class="sl">2 · Does</div>
-          <div class="g2">
-            <button type="button" class="tile c t" class:sel={kind === 'key'} onclick={() => (kind = 'key')}>Command key</button>
-            <button type="button" class="tile c t" class:sel={kind === 'cmd'} onclick={() => (kind = 'cmd')}>Command</button>
-          </div>
-          {#if kind === 'key'}
-            <div class="small dim">{target ? `Presses ${LONG[target] ?? target}` : 'Pick a key on the right'}</div>
-          {:else}
-            <input class="m" bind:value={cmd} placeholder="Go+ Executor 1.1" autocomplete="off" spellcheck="false" aria-label="Command" />
-            <div class="g2">
-              <button type="button" class="tile c t" class:sel={run} onclick={() => (run = true)}>Run at once<span class="n">like Please</span></button>
-              <button type="button" class="tile c t" class:sel={!run} onclick={() => (run = false)}>Put on line<span class="n">you finish it</span></button>
-            </div>
-          {/if}
-        </div>
+<div class="cp sc">
+  <div class="mid">
+    <div class="top">
+      <p class:err={!!error}>{error || 'Tap a key or press it, then pick what it does.'}</p>
+      <div><SetCell name="Shortcuts (F10)" on={shortcuts.on} toggle={() => shortcuts.toggle()} hint="Same as ShCuts in the header" /></div>
+      <div><SetCell name="Load defaults" value={sure ? 'Tap again' : DEFAULTS.map((s) => keyText(s.key)).join(' ')} run={defaults} hint="Only S Store, C Clear, D Delete and L Label" /></div>
+    </div>
+    <div class="kb" bind:clientWidth={width} role="group" aria-label="Keyboard">
+      {#each rows(layout) as r, i (i)}<div class="r">{#each r as c (c.code)}{@render cap(c)}{/each}{#if i === 0}<span style:flex-grow="1.5"></span>{/if}</div>{/each}
+      <div class="r">
+        <span class="xs" style:flex-grow="5">{#each extra as n (n)}{@const d = does.get(n)}<button type="button" class="key" class:bound={!!d} class:cur={key === n} onclick={() => pick(n)}><span class="c">{keyText(n)}</span><span class="d">{d ? brief(d) : ''}</span></button>{/each}</span>
+        {#each LAST as c (c.code)}{@render cap(c)}{/each}
       </div>
-      <div class="keys" use:scrollbar bind:clientWidth={keysW}>
-        {#if kind === 'key'}
-          {#each SECTIONS as sec}
-            <div class="sec dim">{sec.name}</div>
-            <div class={sec.name === 'Controller keys' ? 'g3' : 'g5'}>
-              {#each sec.keys as k}<button type="button" class="tile c k" class:sel={target === k} onclick={() => (target = k)} title={LONG[k] ?? k}>{long ? (LONG[k] ?? k) : k}</button>{/each}
-            </div>
-          {/each}
-        {:else}
-          <div class="sec dim">Examples, tap to use</div>
-          <div class="ex">
-            {#each EXAMPLES as x}<button type="button" class="tile t exb" onclick={() => { cmd = x.cmd; run = x.run; }}><span class="m">{x.cmd}</span><span class="n">{x.run ? 'runs' : 'on the line'}</span></button>{/each}
+    </div>
+    <section class="what" class:none={!key}>
+      <header>
+        <span class="kn">{key ? keyText(key) : 'No key'}</span>
+        <div class="tabs" role="tablist">
+          {#each [...PAGES, { id: 'own', name: 'Own command' }] as p (p.id)}<button type="button" role="tab" aria-selected={page === p.id} disabled={!key} onclick={() => (page = p.id)}>{p.name}</button>{/each}
+        </div>
+        <button type="button" class="no" disabled={!now} onclick={clear}>Does nothing</button>
+      </header>
+      <div class="body" use:scrollbar>
+        {#if page === 'own'}
+          <div class="own">
+            <label class="f"><span class="n">Command</span><input bind:value={cmd} disabled={!key} placeholder="Go+ Executor 1.101" autocomplete="off" spellcheck="false" onchange={own} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+            <div><SetCell name="Run at once" on={run} dead={!key} toggle={() => { run = !run; own(); }} hint="On: like typing it and pressing Please. Off: it goes on the command line and you finish it." /></div>
           </div>
-          <p class="small dim">Any command line text. Run at once is like typing it and pressing Please. Put on line leaves it for you to finish with a number or a tap.</p>
+          <h5>Examples</h5>
+          <div class="g ex">{#each EXAMPLES as x (x.cmd)}<button type="button" disabled={!key} onclick={() => { cmd = x.cmd; run = x.run; own(); }}>{x.cmd}{x.run ? '' : ' …'}</button>{/each}</div>
+        {:else}
+          {#each PAGES.find((p) => p.id === page)!.sections as s (s.name)}
+            {#if page !== 'pad'}<h5>{s.name}</h5>{/if}
+            <div class="g">{#each s.keys as k (k)}<button type="button" class:cur={!!now && 'key' in now && now.key === k} disabled={!key} onclick={() => set({ key: k })}>{LONG[k] ?? k}</button>{/each}</div>
+          {/each}
         {/if}
       </div>
-      <div class="foot">
-        {#if msg}<div class="small dim">{msg}</div>{/if}
-        <div class="g2">
-          <button type="button" class="tile c t" class:warn={armed === 'delete'} disabled={editing == null} onclick={() => arm('delete', remove)}>{armed === 'delete' ? 'Tap again' : 'Delete'}</button>
-          <button type="button" class="tile c t go" class:sel={ready && changed} disabled={!ready || !changed} onclick={save}>Save</button>
-        </div>
-      </div>
-    </div>
-  </Window>
+    </section>
+  </div>
 </div>
 
 <style>
-  .page { flex: 1; min-height: 0; display: flex; gap: 2px; --list-w: 460px; }
-  @media (max-width: 1250px) { .page { --list-w: 300px; } .kd { display: none; } .ed { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); } }
-  /* Editor: key and what it does on the left with Save under them, the key grid on the right; only the grid scrolls, so Save never leaves the screen. */
-  .ed { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "side keys" "foot keys";
-    gap: 12px 14px; padding: 10px; height: 100%; box-sizing: border-box; }
-  .side { grid-area: side; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
-  .keys { grid-area: keys; min-height: 0; overflow: auto; padding-right: 4px; }
-  .keys .sec:first-child { margin-top: 0; }
-  .foot { grid-area: foot; display: flex; flex-direction: column; gap: 6px; }
-  .ex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; }
-  .exb { height: 52px; text-align: left; padding: 6px 10px; }
-  .exb .m { font-size: 13px; color: var(--bright); }
+  .sc { padding: 16px; } .sc .mid { max-width: 1280px; gap: 14px; }
+  .top { flex: none; display: flex; gap: 8px; height: 56px; }
+  .top p { flex: 1; margin: 0; align-self: center; font-size: 15px; color: #b8b8b8; } .top > div { width: 180px; }
+  .kb { flex: none; display: flex; flex-direction: column; gap: 4px; }
+  .r { display: flex; gap: 4px; height: 52px; }
+  .r > * { flex: 1 1 0; min-width: 0; }
+  .xs { display: flex; gap: 4px; } .xs .key { flex: 0 1 25%; }
+  .key { min-width: 0; padding: 6px 7px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; border: 0; border-radius: 4px; background: #1c1c1c; color: #8f8f8f; font: inherit; text-align: left; }
+  .c { font-size: 12px; line-height: 1.1; white-space: nowrap; } .d { max-width: 100%; max-height: 28px; font-size: 13px; line-height: 14px; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .key.bound { background: #333; color: #c4c4c4; } .key.bound .d { color: #fff; }
+  .key.cur { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); } .key.cur .d { color: var(--sel); }
+  .key:disabled { background: #131313; color: #5c5c5c; }
+  .what { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #161616; }
+  .what header { gap: 0; height: 48px; align-items: stretch; background: #202020; }
+  .kn { flex: none; min-width: 96px; padding: 0 16px; align-self: center; font-size: 18px; font-weight: 700; color: var(--sel); } .none .kn { color: #6f6f6f; }
+  .tabs { flex: 1; min-width: 0; display: flex; }
+  .what header button { min-width: 48px; padding: 0 16px; border: 0; border-radius: 0; background: none; color: #b8b8b8; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .what header [aria-selected='true'] { color: var(--sel); box-shadow: inset 0 -2px var(--sel); }
+  .what header .no { background: #2a2a2a; color: #fff; }
+  .what header button:disabled { color: #5c5c5c; box-shadow: none; }
+  .body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; }
+  h5 { margin: 10px 0 6px; font-size: 13px; font-weight: 600; color: #a8a8a8; }
+  .g { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; } .body > .g:first-child { margin-top: 10px; }
+  .g button { height: 48px; min-width: 0; padding: 0 4px; border: 0; border-radius: 0; background: #262626; color: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g .cur { background: var(--sel-bg); color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); }
+  .g button:disabled { background: #1a1a1a; color: #5c5c5c; }
+  .g.ex { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .own { display: flex; gap: 8px; height: 60px; margin-top: 10px; } .own .f { flex: 1; } .own > div { width: 180px; }
   @media (max-width: 900px) {
-    .page { flex-direction: column; overflow: auto; } .page > :global(.win) { width: auto !important; flex: none !important; }
-    /* The page scrolls as one, so Save can stick to the bottom of the screen. */
-    .page > :global(.win > .wb) { overflow: visible; }
-    .ed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "side" "keys" "foot"; height: auto; }
-    .side, .keys { overflow: visible; }
-    .foot { position: sticky; bottom: 0; background: var(--win); padding: 6px 0; }
+    .sc { padding: 12px 8px; } .key { padding: 6px 4px; } .d { font-size: 11px; letter-spacing: -.2px; } .r { gap: 3px; }
+    .g { grid-template-columns: repeat(5, minmax(0, 1fr)); } .g.ex { grid-template-columns: 1fr 1fr; }
+    .kn { min-width: 72px; padding: 0 10px; } .what header button { padding: 0 10px; font-size: 13px; } .top > div { width: 150px; }
   }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; font-weight: 400; color: #a8a8a8; font-size: 11px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  td { padding: 0 10px; height: 36px; border-bottom: 1px solid #1d1d1d; }
-  tbody tr { cursor: pointer; }
-  tr.cur td { background: var(--sel-bg); color: var(--sel); }
-  .kc { display: inline-block; min-width: 28px; padding: 2px 8px; text-align: center; border: 1px solid #3a3a3a; border-radius: 3px; background: #1b1b1b; font-family: var(--mono); font-size: 12px; color: var(--bright); }
-  .hint { padding: 10px; font-size: 11px; line-height: 1.5; margin: 0; }
-  .hb { height: 30px; padding: 0 12px; font-size: 11px; }
-  .step { display: flex; flex-direction: column; gap: 4px; }
-  .sl { font-size: 11px; color: #a8a8a8; margin-bottom: 2px; }
-  .g2, .g3, .g5 { display: grid; gap: 2px; }
-  .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .sec { font-size: 10px; margin: 6px 0 1px; }
-  .lf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 8px 10px 0; max-width: 480px; }
-  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .t { height: 44px; font-size: 12px; }
-  .t .n { display: block; font-size: 9px; }
-  .k { height: 34px; font-size: 11px; padding: 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hwbox { border: 1px solid var(--sel-line); background: var(--sel-bg); padding: 10px 12px; border-radius: 2px; text-align: left; color: inherit; min-height: 64px; }
-  .hwbox.wait { animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse { 50% { border-color: #6b5a24; } }
-  .big { font-size: 18px; }
-  .hwbox .kc { font-size: 18px; padding: 4px 14px; }
-  .small { font-size: 11px; line-height: 1.5; margin-top: 2px; }
-  input { height: 40px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 8px; font-size: 14px; }
-  .foot .t { height: 48px; }
-  .warn { border-color: #e5484d; color: #e5484d; }
-  button:disabled { opacity: .4; cursor: default; }
 </style>
