@@ -6,7 +6,7 @@
   // the tabs beside the pad, medium under it, small behind More.
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { untrack } from 'svelte';
-  import { formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
+  import { flipSign, formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
   import { stepper } from '../lib/focus.svelte';
   import GoboDisc from './GoboDisc.svelte';
   import Icon from './Icon.svelte';
@@ -88,9 +88,9 @@
   }
   function move(d: number) { const [a] = sel(); caret(Math.max(0, Math.min(text.length, a + d))); }
   function sign() {
-    const [a] = sel();
-    if (text.startsWith('-')) { text = text.slice(1); caret(Math.max(0, a - 1)); }
-    else { text = '-' + text.replace(/^\+/, ''); caret(a + 1); }
+    const f = flipSign(text, sel()[1]);
+    text = f.text; caret(f.at);
+    calc.error = '';
   }
   const thru = () => put(' Thru ');
   function please() { calc.submit(text, ro); }
@@ -118,6 +118,8 @@
     else if (e.key === 'Escape') { e.preventDefault(); calc.close(); }
     // MA3: keyboard shortcuts are off in the calculator, except T = Thru.
     else if ((e.key === 't' || e.key === 'T') && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (r?.thru) thru(); }
+    // - after a number flips it like the +/- key; over a selected value it starts a new one.
+    else if (e.key === '-' && !e.metaKey && !e.ctrlKey && !r?.typed && sel()[0] === sel()[1]) { e.preventDefault(); sign(); }
     else if (r?.kind === 'time' && /^[dhmsf]$/i.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); put(e.key.toUpperCase()); }
   }
   function special(k: CalcKey) { calc.close(); k.run(); }

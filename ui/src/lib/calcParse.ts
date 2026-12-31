@@ -73,6 +73,19 @@ export function parseCalc(text: string, o: CalcOpts = {}): CalcResult {
   return { ok: true, value: fit(a, o), thru: fit(b, o) };
 }
 
+/** The +/- key: flips the sign of the number the cursor is in, so each side of
+ *  "40 Thru -40" (or of a split "/") has its own. Returns the new text and cursor. */
+export function flipSign(text: string, at: number): { text: string; at: number } {
+  let from = 0;
+  for (const m of text.matchAll(/thru|\//gi)) if (m.index + m[0].length <= at) from = m.index + m[0].length;
+  // The sign goes on the number itself: after spaces and a leading = or %.
+  from += text.slice(from).match(/^[\s=%]*/)![0].length;
+  const old = /^[+-]/.exec(text.slice(from))?.[0] ?? '';
+  const sign = old === '-' ? '' : '-';
+  const by = sign.length - old.length;
+  return { text: text.slice(0, from) + sign + text.slice(from + old.length), at: at < from ? from + sign.length : Math.max(from, at + by) };
+}
+
 /** Time readouts of the time calculator (MA3: tap the readout to cycle). */
 export type TimeReadout = 's' | 'm:s' | 'f';
 export const TIME_READOUTS: TimeReadout[] = ['s', 'm:s', 'f'];

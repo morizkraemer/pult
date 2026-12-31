@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, parseCalc } from './calcParse';
+import { flipSign, formatTime, parseCalc } from './calcParse';
 
 describe('parseCalc', () => {
   it('reads numbers and clamps', () => {
@@ -57,5 +57,23 @@ describe('split time in/out (MA3 0/5)', () => {
     expect(parseSplitTime('7')).toEqual({ in: 7, out: null });
     expect(parseSplitTime('/3')).toEqual({ out: 3 });
     expect(parseSplitTime('x/3')).toBeNull();
+  });
+});
+
+describe('flipSign (+/- key)', () => {
+  const end = (t: string) => flipSign(t, t.length);
+  it('flips the number at the cursor', () => {
+    expect(end('40')).toEqual({ text: '-40', at: 3 });
+    expect(end('-40')).toEqual({ text: '40', at: 2 });
+    expect(end('+40')).toEqual({ text: '-40', at: 3 });
+    expect(end('')).toEqual({ text: '-', at: 1 });
+    expect(end('% 50')).toEqual({ text: '% -50', at: 5 });
+  });
+  it('gives each side of Thru its own sign', () => {
+    expect(end('40 Thru ')).toEqual({ text: '40 Thru -', at: 9 });
+    expect(end('40 Thru 40')).toEqual({ text: '40 Thru -40', at: 11 });
+    expect(end('-40 Thru -40')).toEqual({ text: '-40 Thru 40', at: 11 });
+    expect(flipSign('40 Thru -40', 2)).toEqual({ text: '-40 Thru -40', at: 3 });
+    expect(parseCalc('40 Thru -40')).toEqual({ ok: true, value: 40, thru: -40 });
   });
 });

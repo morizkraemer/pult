@@ -412,6 +412,10 @@ Half, Zero and ready values for the attribute (specials, presets that hold it,
 channel sets such as gobo names). Cue fade fields have a `/` key for split
 times like `0/5`.
 
+`+/-` (or `-` on a keyboard) flips the number at the cursor, so it can come
+before or after the digits: `40` then `-` gives `-40`. After Thru it only
+changes the second number: `40 Thru -40`.
+
 ## On-screen keyboard
 
 Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It
