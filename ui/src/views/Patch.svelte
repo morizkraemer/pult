@@ -327,7 +327,7 @@
     } catch (e) { fail((e as Error).message); }
   }
 
-  // ── universe map (draft) ──
+  // ── universe diagram (draft) ──
   // The Diagram tab: 32 channels a row (16 in a narrow window), over the full height.
   let shown = $state<'list' | 'diagram'>('list');
   let mapW = $state(0), mapH = $state(0);

@@ -486,7 +486,7 @@ than to a fixed device.
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).
-- **Patch**: the left third is the fixture type list (library included), which turns into the form for new fixtures when a type is tapped, or the details of the selected fixtures; Parameter list and DMX curves are tabs there. On the right the patch list with the universe map and the function row (Repatch, Unpatch, Change type, Delete, Discard, Apply). Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Blocks can be dragged in the map; see docs/manual/03-patch.md.
+- **Patch**: the left third is the fixture type list (library included), which turns into the form for new fixtures when a type is tapped, or the details of the selected fixtures; Parameter list and DMX curves are tabs there. On the right the tabs List (every fixture) and Diagram (one universe, full height) over the function row (Repatch, Unpatch, Change type, Delete, Discard, Apply). Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Blocks can be dragged in the diagram; see docs/manual/03-patch.md.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
   `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Edit Phaser 2`, `Store Cue 5 /merge "Chorus"`,
   `Store Preset 4.12 "Lime"`, `Update`, `Update Preset 4.3`, `Store Executor 4`,

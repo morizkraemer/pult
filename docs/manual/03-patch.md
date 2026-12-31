@@ -2,8 +2,8 @@
 
 **Menu > Patch.** The left third is where you work: the list of fixture types,
 which turns into the form for new fixtures when you tap a type, or the details
-of the fixtures you selected. The right two thirds are the patch list with the
-universe map above it.
+of the fixtures you selected. The right two thirds show the patch
+in two tabs: **List** (every fixture) and **Diagram** (one universe as a picture).
 
 Patch changes are **staged**: nothing goes out until you press **Apply**, so a
 typo never blacks out the rig. Apply sends everything at once (all or
@@ -48,11 +48,11 @@ stays in the library folder, so you can add it again.
    **Dimmer curve**. Only what the mode has is shown.
 4. **Add**, then **Apply**. **Cancel** goes back to the types.
 
-Select fixtures in the list or the map to see and change their details on the
+Select fixtures in the list or the diagram to see and change their details on the
 left: name, FID, patch, type, mode, **Invert** (Pan, Tilt), dimmer curve and
 parameter list. A lit key means on; with several fixtures selected, "mixed"
 means they differ. **Repatch**, **Unpatch**, **Change type** and **Delete**
-under the list act on the selected fixtures. **New fixtures…** goes back to the
+under the list and the diagram act on the selected fixtures. **New fixtures…** goes back to the
 types.
 
 ### Changing a Fixture ID
@@ -72,9 +72,12 @@ With several fixtures, `-4 Thru 4` spreads them. **Off the stage** in the
 calculator takes them out of the 3D window. Apply as usual; moving fixtures in
 the 3D window changes the same numbers at once.
 
-### Universe map
+### Diagram
 
-Each bar is one fixture with its FID, 64 channels to a row. Bright yellow is
+The **Diagram** tab shows one universe over the full height, 32 channels to a row
+(16 in a narrow window); the arrows at the top change the universe. Each bar is
+one fixture with its FID and name and, where there is room, what each channel
+does (Dim, Pan, R …; "fine" is the second channel of a 16 bit pair). Bright yellow is
 what you have in hand (the new fixtures or the selection), dark yellow is
 staged and not applied yet, red is an overlap.
 
@@ -82,8 +85,7 @@ staged and not applied yet, red is an overlap.
 - **Tap a free channel** to set where the new fixtures start, or to patch the
   selected fixtures there.
 - **Tap a fixture** to add it to the selection or take it out, **double tap**
-  for the whole block it sits in. With a mouse, its row in the list lights up
-  while you point at it.
+  for the whole block it sits in. The selection is the same in both tabs.
 
 **Reverse: Cells** (fixtures with cells only, a Pult addition) patches the cells
 the other way round, for a bar hung the other way: cell 1 goes out on the last
