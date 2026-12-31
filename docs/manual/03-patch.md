@@ -3,7 +3,7 @@
 **Menu > Patch.** The left third is where you work: the list of fixture types,
 which turns into the form for new fixtures when you tap a type, or the details
 of the fixtures you selected. The right two thirds are the patch list with the
-universe map under it.
+universe map above it.
 
 Patch changes are **staged**: nothing goes out until you press **Apply**, so a
 typo never blacks out the rig. Apply sends everything at once (all or

@@ -755,6 +755,7 @@
   <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
+      {@render universeMap()}
       <div class="scroll" use:scrollbar bind:this={listEl}>
         <table>
           <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th>Pos X / Y / Z</th><th>Rot X / Y / Z</th><th></th></tr></thead>
@@ -781,7 +782,6 @@
           </tbody>
         </table>
       </div>
-      {@render universeMap()}
       {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
@@ -845,7 +845,7 @@
   .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
   .cap { flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; color: var(--bright); }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
-  .uni { flex: none; border-top: 1px solid var(--line); }
+  .uni { flex: none; border-bottom: 1px solid var(--line); }
   /* Details as a list: name left, value right, the whole row is the target. */
   .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
   .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
