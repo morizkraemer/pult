@@ -53,6 +53,8 @@ export type Popup =
   | { kind: 'pages' }
   /** The Color picker from the encoder bar Picker key (Color feature group). */
   | { kind: 'color' }
+  /** Where the engine is and how fast it answers (the header's engine dot). */
+  | { kind: 'engine' }
   /** The manual (MA3 Help pop-up: Help Please, Help Store). */
   | { kind: 'help' }
   /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
@@ -76,7 +78,7 @@ export type Routed = {
 };
 /** A preset (by id) or shape whose own settings are open. */
 export type PoolSettings = { pool: 'preset' | 'shape'; id: number };
-export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
+export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'controllers' | 'shortcuts' | 'devices' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

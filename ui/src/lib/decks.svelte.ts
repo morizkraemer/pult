@@ -1,6 +1,6 @@
 // DJ decks: linkscope's Pro DJ Link players, relayed by pultd (decks.rs).
-// pultd reads linkscope only while a screen watches (a DJ decks window or
-// Menu > Network is open); `use()` counts those here.
+// pultd reads linkscope only while a screen watches (a DJ decks window or its
+// settings are open); `use()` counts those here.
 
 import { engine } from './engine.svelte';
 

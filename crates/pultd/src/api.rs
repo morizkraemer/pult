@@ -5,7 +5,7 @@
 //! `{"type": "show", "show": …}` whenever the show changes.
 
 use crate::engine::Shared;
-use crate::rights::{screen_rights, ClientInfo, Rights};
+use crate::rights::{device_list, rights_of, ClientInfo};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::response::{Html, IntoResponse};
@@ -994,11 +994,15 @@ static NEXT_CLIENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 struct ClientGuard(crate::rights::Clients, u64, Shared);
 impl Drop for ClientGuard {
     fn drop(&mut self) {
-        self.0.lock().unwrap().remove(&self.1);
+        let left = self.0.lock().unwrap().remove(&self.1);
         // Keys and encoders go back to the screen that claimed them before.
         let mut e = crate::engine::lock(&self.2);
         e.claim_input(self.1, false, false);
         e.set_cmdline(self.1, false);
+        if let Some(d) = left.and_then(|c| e.station.devices.get_mut(&c.key?)) {
+            d.seen = unix_now();
+            e.save_station();
+        }
         drop(e);
         // Controllers this screen read in its browser go back to this machine.
         crate::input::set_remote(self.1, &[], &[], None);
@@ -1016,7 +1020,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
             local: ip.is_loopback(),
             screen: None,
             device: String::new(),
-            rights: Rights::Full,
+            key: None,
         },
     );
     let _guard = ClientGuard(state.clients.clone(), id, state.engine.clone());
@@ -1184,7 +1188,13 @@ fn decks_watch(text: &str) -> Option<bool> {
         .then(|| raw.get("on").and_then(Value::as_bool).unwrap_or(false))
 }
 
-/// `identify`, `popup_to` and `list_clients`, and the rights check for everything else:
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// `identify`, `popup_to` and the devices, and the rights check for everything else:
 /// Some(reply) when the request is answered here.
 fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let raw: Value = serde_json::from_str(text).ok()?;
@@ -1223,8 +1233,18 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
                 .chars()
                 .take(40)
                 .collect();
-            c.rights = screen_rights(&engine.show, c.screen, c.local);
-            ok(json!({ "local": c.local, "rights": c.rights, "client": c.id }))
+            c.key = raw
+                .get("key")
+                .and_then(Value::as_str)
+                .filter(|k| !k.is_empty() && k.len() <= 64)
+                .map(Into::into);
+            if let Some(key) = &c.key {
+                let d = engine.station.devices.entry(key.clone()).or_default();
+                d.kind = c.device.clone();
+                d.seen = unix_now();
+                engine.save_station();
+            }
+            ok(json!({ "local": c.local, "client": c.id }))
         }
         // `popup_to {screen, what}`: a pop-up this screen opened goes to
         // another screen (Configure display > Pop-ups). Every browser on
@@ -1245,20 +1265,32 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
             }
             ok(json!({ "delivered": delivered }))
         }
-        "list_clients" => {
-            let list: Vec<ClientInfo> = clients
-                .values()
-                .map(|c| ClientInfo {
-                    rights: screen_rights(&engine.show, c.screen, c.local),
-                    ..c.clone()
-                })
-                .collect();
-            ok(json!(list))
-        }
+        "list_devices" => ok(device_list(&engine.station, &clients)),
         _ => {
             let c = clients.get(&client)?;
-            let rights = screen_rights(&engine.show, c.screen, c.local);
+            let rights = rights_of(&engine.station, c);
             match crate::rights::check(rights, &raw, c.screen) {
+                // `set_device {device, name, rights}`, `forget_device {device}`: Menu > Devices.
+                Ok(()) if cmd == "set_device" || cmd == "forget_device" => {
+                    let key = raw.get("device").and_then(Value::as_str).unwrap_or("");
+                    if cmd == "forget_device" {
+                        if clients.values().any(|c| c.key.as_deref() == Some(key)) {
+                            return Some(
+                                json!({ "type": "reply", "id": id, "ok": false, "error": "It is connected" }),
+                            );
+                        }
+                        engine.station.devices.remove(key);
+                    } else if let Some(d) = engine.station.devices.get_mut(key) {
+                        if let Some(n) = raw.get("name").and_then(Value::as_str) {
+                            d.name = n.trim().chars().take(40).collect();
+                        }
+                        if let Some(r) = raw.get("rights") {
+                            d.rights = serde_json::from_value(r.clone()).unwrap_or(d.rights);
+                        }
+                    }
+                    engine.save_station();
+                    ok(device_list(&engine.station, &clients))
+                }
                 Ok(()) => None,
                 Err(err) => Some(json!({ "type": "reply", "id": id, "ok": false, "error": err })),
             }
@@ -1667,7 +1699,7 @@ mod tests {
         .await
         .unwrap();
         ws.send(Msg::text(
-            json!({ "id": 1, "cmd": "list_clients" }).to_string(),
+            json!({ "id": 1, "cmd": "list_devices" }).to_string(),
         ))
         .await
         .unwrap();

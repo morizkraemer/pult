@@ -22,6 +22,7 @@ import TrackSheet from './TrackSheet.svelte';
 import Playbacks from './Playbacks.svelte';
 import AlignBarWindow from './AlignBarWindow.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
+import DecksSettings from './DecksSettings.svelte';
 import SmallKeysPicker from './SmallKeysPicker.svelte';
 import { KEYPAD_MIN } from '../lib/smallKeys';
 import History from './History.svelte';
@@ -294,7 +295,7 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] }] },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
-  { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,
+  { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks, panel: DecksSettings,
     props: (w) => ({ mode: w.settings?.mode ?? 'all', wave: w.settings?.wave ?? 'both' }),
     settings: [{ key: 'mode', label: 'Show', default: 'all',
       choices: () => [{ value: 'all', label: 'All decks' }, { value: 'single', label: 'Single deck' }] },

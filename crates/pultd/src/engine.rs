@@ -1592,17 +1592,15 @@ impl Engine {
     }
 
     /// Everything a UI needs to draw the current state.
-    /// Listening to Ableton Link is on (show setting `ui.link`, Menu >
-    /// Network).
+    /// Pult listens to Ableton Link while a speed master follows it.
     pub fn link_enabled(&self) -> bool {
-        self.show
-            .ui
-            .get("link")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
+        self.state
+            .bpm_source
+            .values()
+            .any(|s| *s == pult_core::model::BpmSource::Link)
     }
 
-    /// Where linkscope is (show setting `ui.linkscope`, Menu > Network);
+    /// Where linkscope is (show setting `ui.linkscope`, DJ decks window settings);
     /// empty = find it on the network.
     pub fn linkscope_address(&self) -> String {
         self.show
@@ -1712,6 +1710,9 @@ impl Engine {
             "dmx": dmx,
             "output": OutputView { stats: &self.stats, switch: &self.station.output },
             "link": self.link,
+            // Devices that may not do everything (Menu > Devices).
+            "limited": self.station.devices.iter().filter(|(_, d)| d.rights != Default::default())
+                .map(|(k, d)| (k.clone(), json!(d.rights))).collect::<serde_json::Map<_, _>>(),
             "input": self.input_snapshot(),
             "display_config": self.display_config,
             "lock": { "screens": self.lock_screens, "controls": self.input.locked, "password": self.station.lock_password.is_some() },
@@ -2851,14 +2852,13 @@ mod tests {
             error: None,
         };
         assert!(!e.link_enabled());
-        cmd(&mut e, r#"{"cmd":"set_ui","key":"link","value":true}"#).unwrap();
-        assert!(e.link_enabled());
         cmd(&mut e, r#"{"cmd":"speed_bpm","master":1,"bpm":90}"#).unwrap();
         // Manual masters ignore Link.
         e.set_link(link(Some(127.5)));
         assert_eq!(e.state.speed_bpm[&1], 90.0);
         // On Link: takes the tempo at once, then follows it.
         cmd(&mut e, r#"{"cmd":"bpm_source","master":1,"source":"link"}"#).unwrap();
+        assert!(e.link_enabled());
         assert_eq!(e.state.speed_bpm[&1], 127.5);
         e.set_link(link(Some(140.0)));
         assert_eq!(e.state.speed_bpm[&1], 140.0);

@@ -440,7 +440,9 @@ export interface Snapshot {
   input_owner?: number | null;
   /** Screen that gets the command keys (a screen with a command line when the owner has none). */
   input_keys?: number | null;
-  /** The Ableton Link session pultd listens to (Menu > Network). */
+  /** Devices that may not do everything, by id (Menu > Devices). */
+  limited?: Record<string, Rights>;
+  /** The Ableton Link session pultd listens to while a speed master follows it. */
   link?: { enabled: boolean; peers: number; tempo: number | null; error: string | null };
 }
 
@@ -475,7 +477,8 @@ export interface LibrarySettings { gdtf_share: { user: string; password_set: boo
 
 // Connected screens and their rights (pultd identify / list_clients).
 export type Rights = 'full' | 'program' | 'playback';
-export interface ClientInfo { id: number; addr: string; local: boolean; screen: number | null; device: string; rights: Rights }
+/** A computer or tablet that opened Pult here once (Menu > Devices). */
+export interface KnownDevice { id: string; name: string; kind: string; rights: Rights; /** Last connected, Unix seconds. */ seen: number; online: boolean; local: boolean; addr: string | null; screens: number[] }
 
 /** MA3 DMX curve (pult-core dmx_curve.rs). */
 export type CurveShape =

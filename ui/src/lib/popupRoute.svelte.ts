@@ -13,7 +13,7 @@ import { ui } from './ui.svelte';
 import { phaserEdit, type PhaserRef } from './phaserEdit.svelte';
 import { help } from './help.svelte';
 
-const STAY: NonNullable<Popup>['kind'][] = ['add', 'settings', 'store', 'pages'];
+const STAY: NonNullable<Popup>['kind'][] = ['add', 'settings', 'store', 'pages', 'engine'];
 
 /** Fills in what the pop-up needs from this screen. */
 function withContext(w: Routed): Routed {

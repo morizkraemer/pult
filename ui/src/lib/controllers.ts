@@ -109,8 +109,6 @@ export function readControllers(show: Show | null | undefined): Controller[] {
     .sort((a, b) => a.number! - b.number!);
 }
 export const readSurfaces = readControllers;
-/** The device Menu > Input devices was tapped on: Surfaces opens with its surface. */
-export const openDevice: { name: string | null } = { name: null };
 
 let n = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;

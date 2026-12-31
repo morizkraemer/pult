@@ -54,7 +54,7 @@ impl Engine {
     }
 
     /// The switch works even when the file cannot be written.
-    fn save_station(&self) {
+    pub fn save_station(&self) {
         if let Err(err) = self.station.save(self.store.root()) {
             tracing::error!("cannot save station.json: {err}");
         }

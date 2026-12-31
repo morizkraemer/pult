@@ -3,8 +3,10 @@
 //! changes them. Keys this version does not know are kept as they are.
 
 use crate::output_switch::OutputSetting;
+use crate::rights::Rights;
 use ring::{digest, rand::SecureRandom};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -15,8 +17,26 @@ pub struct Station {
     /// Lock password (Lock pop-up): salted SHA-256, never the password.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock_password: Option<Hashed>,
+    /// Every computer and tablet that ever opened Pult here, by the id its
+    /// browser keeps: its name and what it may do.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub devices: BTreeMap<String, Device>,
     #[serde(flatten)]
     pub other: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Device {
+    /// Given by the user; empty = `kind`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// What it says it is ("iPad · Safari").
+    pub kind: String,
+    #[serde(default)]
+    pub rights: Rights,
+    /// When it was last connected (Unix seconds).
+    #[serde(default)]
+    pub seen: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -20,6 +20,7 @@
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PagesPool from '../windows/PagesPool.svelte';
   import ColorPicker from './ColorPicker.svelte';
+  import EngineInfo from './EngineInfo.svelte';
   import Help from './Help.svelte';
   import SequenceEditor from './SequenceEditor.svelte';
   import SettingTiles from './SettingTiles.svelte';
@@ -122,6 +123,8 @@
   <BigPop no="Phaser editor" name={phaserEdit.phaser?.name || 'Programmer'} color={POOL_COLOR.presets} onClose={close}><PhaserEditor settings={{ pool: false }} /></BigPop>
 {:else if p?.kind === 'matricks'}
   <BigPop no="On the selection" name="MAtricks" color={POOL_COLOR.matricks} onClose={close}><div class="mxe"><MatricksWindow title="MAtricks" /></div></BigPop>
+{:else if p?.kind === 'engine'}
+  <EngineInfo onClose={close} />
 {:else if p?.kind === 'help'}
   <BigPop no="Pult manual" name="Help" onClose={close}><Help autofocus /></BigPop>
 {:else if p?.kind === 'sequence'}

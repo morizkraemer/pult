@@ -259,7 +259,7 @@
     {#if e.release === 'double_tap'}
       <div class="r">{@render row('', '')}<span class="ro">Stays where you leave it. Tap it twice quickly without moving it and it goes back to 50 %. Works on screen and on motor faders that report touch (X-Touch).</span></div>
     {:else if (e.release ?? 'stay') !== 'stay'}
-      <div class="r">{@render row('', '')}<span class="ro">Faders and knobs on screen, and motor faders that report touch (X-Touch, or a touch learned in Input mapping). Other hardware faders and knobs stay.</span></div>
+      <div class="r">{@render row('', '')}<span class="ro">Faders and knobs on screen, and motor faders that report touch (X-Touch, or a touch learned in Surfaces). Other hardware faders and knobs stay.</span></div>
     {/if}
   {/if}
 {/snippet}
@@ -282,7 +282,7 @@
         </div>
       </div>
       {#if bpmSources.of(sm) === 'link'}
-        <div class="r">{@render row('', '')}<span class="ro link" class:warn={!bpmSources.linkOn || !bpmSources.peers}>{bpmSources.status()}</span></div>
+        <div class="r">{@render row('', '')}<span class="ro link" class:warn={!bpmSources.peers}>{bpmSources.status()}</span></div>
       {/if}
       <div class="r">{@render row('Tempo', 'tap Learn on the beat, or type it')}
         <div class="seg">

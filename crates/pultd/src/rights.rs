@@ -1,16 +1,18 @@
-//! Connected screens and what each may do (MA3-style user rights, kept per
-//! screen number). Rights live in the show as `ui.rights = {"3": "playback"}`;
-//! a missing entry is Full. Connections from this machine (loopback) always
-//! have Full, so the console itself can never be locked out.
+//! Connected screens and what each device may do (MA3-style user rights).
+//! A device is a computer or tablet: its browser keeps an id, `station.json`
+//! keeps its name and rights, so they hold for every screen it opens, in
+//! every show, also after it was away. A new device has Full. Connections
+//! from this machine (loopback) always have Full, so the console itself can
+//! never be locked out.
 //!
 //! This is a guard against mistakes on a phone or tablet, not security: a
-//! device picks its own screen number, and a connection that never sends
+//! browser that clears its data is a new device, and a connection that never sends
 //! `identify` (the debug page, scripts) has Full. Program screens may Oops,
 //! which also undoes a Full screen's last edit.
 
-use pult_core::Show;
+use crate::station::Station;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -33,23 +35,45 @@ pub struct ClientInfo {
     /// Connected from this machine.
     pub local: bool,
     pub screen: Option<u16>,
+    /// What it says it is, and the id its browser keeps.
     pub device: String,
-    pub rights: Rights,
+    pub key: Option<String>,
 }
 
 pub type Clients = Arc<Mutex<BTreeMap<u64, ClientInfo>>>;
 
-/// Rights of a screen number by the show's settings.
-pub fn screen_rights(show: &Show, screen: Option<u16>, local: bool) -> Rights {
-    if local {
-        return Rights::Full;
+/// What the device of a connection may do.
+pub fn rights_of(station: &Station, c: &ClientInfo) -> Rights {
+    let device = c.key.as_ref().and_then(|k| station.devices.get(k));
+    match device {
+        Some(d) if !c.local => d.rights,
+        _ => Rights::Full,
     }
-    let Some(n) = screen else { return Rights::Full };
-    show.ui
-        .get("rights")
-        .and_then(|m| m.get(n.to_string()))
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default()
+}
+
+/// The devices for Menu > Devices: connected ones first, then by last seen.
+pub fn device_list(station: &Station, clients: &BTreeMap<u64, ClientInfo>) -> Value {
+    let mut list: Vec<_> = station
+        .devices
+        .iter()
+        .map(|(id, d)| {
+            let on: Vec<_> = clients
+                .values()
+                .filter(|c| c.key.as_ref() == Some(id))
+                .collect();
+            let mut screens: Vec<u16> = on.iter().filter_map(|c| c.screen).collect();
+            screens.sort_unstable();
+            screens.dedup();
+            (
+                std::cmp::Reverse((!on.is_empty(), d.seen)),
+                json!({ "id": id, "name": d.name, "kind": d.kind, "rights": d.rights, "seen": d.seen,
+                    "online": !on.is_empty(), "local": on.iter().any(|c| c.local),
+                    "addr": on.first().map(|c| &c.addr), "screens": screens }),
+            )
+        })
+        .collect();
+    list.sort_by_key(|(order, _)| *order);
+    Value::Array(list.into_iter().map(|(_, d)| d).collect())
 }
 
 /// Edit ops that change the patch or output (Setup rights).
@@ -73,7 +97,7 @@ const PATCH_OPS: &[&str] = &[
 const PLAYBACK_CMDS: &[&str] = &[
     "ping",
     "identify",
-    "list_clients",
+    "list_devices",
     "get_show",
     "get_state",
     "list_shows",
@@ -121,9 +145,11 @@ const PLAYBACK_CMDS: &[&str] = &[
     "remote_devices",
 ];
 
-/// Commands only Full may send (besides patch edits and `set_ui rights`).
+/// Commands only Full may send (besides patch edits).
 /// Controller mapping is part of Setup.
 const FULL_CMDS: &[&str] = &[
+    "set_device",
+    "forget_device",
     "put_show",
     "load_show",
     "new_show",
@@ -165,9 +191,6 @@ pub fn check(rights: Rights, raw: &Value, screen: Option<u16>) -> Result<(), Str
             if FULL_CMDS.contains(&cmd) || cmd.starts_with("library_") {
                 return denied();
             }
-            if cmd == "set_ui" && ui_key() == "rights" {
-                return denied();
-            }
             let ops: Vec<&Value> = match cmd {
                 "edit" => vec![raw],
                 "edit_batch" => raw
@@ -199,7 +222,6 @@ fn name(r: Rights) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn playback_only_plays() {
@@ -219,12 +241,7 @@ mod tests {
             Some(3)
         )
         .is_err());
-        assert!(check(
-            r,
-            &json!({"cmd":"set_ui","key":"rights","value":{}}),
-            Some(3)
-        )
-        .is_err());
+        assert!(check(r, &json!({"cmd":"set_device","device":"a"}), Some(3)).is_err());
     }
 
     #[test]
@@ -238,25 +255,51 @@ mod tests {
         )
         .is_ok());
         assert!(check(r, &json!({"cmd":"edit_batch","edits":[{"op":"put_group"},{"op":"delete_fixtures","ids":[1]}]}), Some(2)).is_err());
-        assert!(check(
-            r,
-            &json!({"cmd":"set_ui","key":"rights","value":{}}),
-            Some(2)
-        )
-        .is_err());
+        assert!(check(r, &json!({"cmd":"set_device","device":"a"}), Some(2)).is_err());
         assert!(check(r, &json!({"cmd":"load_show"}), Some(2)).is_err());
         assert!(check(r, &json!({"cmd":"library_download"}), Some(2)).is_err());
     }
 
     #[test]
-    fn rights_from_the_show() {
-        let mut show = Show::empty("t");
-        show.ui
-            .insert("rights".into(), json!({"3": "playback", "2": "program"}));
-        assert_eq!(screen_rights(&show, Some(3), false), Rights::Playback);
-        assert_eq!(screen_rights(&show, Some(2), false), Rights::Program);
-        assert_eq!(screen_rights(&show, Some(1), false), Rights::Full);
-        assert_eq!(screen_rights(&show, Some(3), true), Rights::Full);
-        assert_eq!(screen_rights(&show, None, false), Rights::Full);
+    fn rights_belong_to_the_device() {
+        let mut station = Station::default();
+        station.devices.insert(
+            "ipad".into(),
+            crate::station::Device {
+                kind: "iPad".into(),
+                rights: Rights::Playback,
+                ..Default::default()
+            },
+        );
+        let on = |key: Option<&str>, screen, local| ClientInfo {
+            id: 1,
+            addr: "10.0.0.2".into(),
+            local,
+            screen: Some(screen),
+            device: "iPad".into(),
+            key: key.map(Into::into),
+        };
+        // On every screen it opens; other devices on the same screen are free.
+        assert_eq!(
+            rights_of(&station, &on(Some("ipad"), 3, false)),
+            Rights::Playback
+        );
+        assert_eq!(
+            rights_of(&station, &on(Some("ipad"), 1, false)),
+            Rights::Playback
+        );
+        assert_eq!(
+            rights_of(&station, &on(Some("mac"), 3, false)),
+            Rights::Full
+        );
+        assert_eq!(rights_of(&station, &on(None, 3, false)), Rights::Full);
+        assert_eq!(
+            rights_of(&station, &on(Some("ipad"), 3, true)),
+            Rights::Full
+        );
+        // Away: still listed, with its rights.
+        let list = device_list(&station, &BTreeMap::new());
+        assert_eq!(list[0]["rights"], "playback");
+        assert_eq!(list[0]["online"], false);
     }
 }

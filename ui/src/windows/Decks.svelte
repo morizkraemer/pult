@@ -207,7 +207,7 @@
   {#if !live}
     <div class="none">
       {#if st.state === 'searching'}
-        <b>linkscope not found</b><span class="dim">Searching the network… Start linkscope on the DJ network (it announces itself), or type its address in Menu › Network. Speed masters on Link keep their tempo.</span>
+        <b>linkscope not found</b><span class="dim">Searching the network… Start linkscope on the DJ network (it announces itself), or type its address in this window's settings. Speed masters on Link keep their tempo.</span>
       {:else if st.state === 'connecting'}
         <b>Connecting to linkscope</b><span class="dim">{st.host ?? st.address}</span>
       {:else}

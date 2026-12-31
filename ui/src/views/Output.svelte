@@ -11,7 +11,7 @@
   import { engine } from '../lib/engine.svelte';
   import { outputSwitch } from '../lib/outputSwitch.svelte';
   import { scrollbar } from '../lib/scrollbar';
-  import type { Show } from '../lib/types';
+  import type { InputConfig, Show } from '../lib/types';
 
   type Output = Show['output'];
   type Kind = 'artnet' | 'sacn';
@@ -61,6 +61,19 @@
     catch (e) { error = (e as Error).message; return false; }
   }
   const flip = (n: Node) => change((o) => n.at.forEach((i) => { const x = o[n.kind]![i]; if (n.on) x.enabled = false; else delete x.enabled; }));
+
+  // ---- In: another desk plays Pult's controls (drawn in Menu > Surfaces)
+  const input = $derived<InputConfig>(engine.show?.input ?? { bindings: [] });
+  async function setIn(p: Partial<InputConfig>) {
+    try { await engine.send({ cmd: 'set_input', input: { ...input, bindings: input.bindings ?? [], ...p } }); error = ''; }
+    catch (e) { error = (e as Error).message; }
+  }
+  /** Typing universes turns sACN in on, clearing them turns it off. */
+  function universesIn(text: string) {
+    const u = text.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 63999);
+    setIn({ sacn_in_universes: u, sacn_in: u.length > 0 });
+  }
+  const noneIn = $derived(!!input.sacn_in && !input.sacn_in_universes?.length);
 
   let ifaces = $state<Iface[]>([]);
   $effect(() => { if (engine.connected) engine.send({ cmd: 'list_interfaces' }).then((x) => (ifaces = x)).catch(() => (ifaces = [])); });
@@ -161,6 +174,12 @@
         {/each}
       </div>
       <div class="keys"><button type="button" class="k" onclick={() => edit(null)}><Icon n="plus" /><span>Add a node</span></button></div>
+      <h4>In, from another desk</h4>
+      <div class="cells">
+        <SetCell name="Art-Net in" on={!!input.artnet_in} hint="UDP 6454. What its channels do is set in Surfaces" toggle={() => setIn({ artnet_in: !input.artnet_in })} />
+        <SetCell name="sACN in" on={!!input.sacn_in} hint="What its channels do is set in Surfaces" toggle={() => setIn({ sacn_in: !input.sacn_in })} />
+        <label class="f half"><span class="n" class:need={noneIn}>{noneIn ? 'sACN in needs a universe' : 'sACN universes in'}</span><input value={(input.sacn_in_universes ?? []).join(' ')} placeholder="None" inputmode="numeric" autocomplete="off" data-calc="off" onchange={(e) => universesIn(e.currentTarget.value)} /></label>
+      </div>
     {/if}
   </div>
 </div>
@@ -169,6 +188,7 @@
   .top { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 0 16px; align-items: center; } .has { grid-column: 1 / -1; } .bad, .bad b { color: #f0a49a; }
   .state .fine { margin: 0; } .warn { color: var(--sel); font-weight: 600; line-height: 1.35; }
   .k.stop { color: #f0a49a; background: #2b2b2b; } .k.go { color: #8fd69a; background: #1d3322; } .k.yes:not(:disabled), .k.pick { background: #4a3e14; color: var(--sel); }
+  .need { color: var(--sel); }
   .rt { display: flex; border-bottom: 1px solid #232323; }
   .on { width: 64px; flex: none; border: 0; border-radius: 0; background: #1e1e1e; color: #8a8a8a; font: inherit; font-size: 14px; font-weight: 700; padding: 0; } .on.lit { background: #1d3322; color: #8fd69a; }
   .r { flex: 1; min-width: 0; min-height: 52px; display: grid; grid-template-columns: 160px 70px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; font: inherit; font-size: 15px; color: #c4c4c4; font-variant-numeric: tabular-nums; }

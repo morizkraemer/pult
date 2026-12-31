@@ -22,3 +22,4 @@
 .cp .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp .f input { width: 100%; height: 21.6px; padding: 0; border: 0; background: none; outline: none; font: inherit; font-size: 18px; line-height: 1.2; font-weight: 700; color: #fff; appearance: textfield; -moz-appearance: textfield; }
 .cp .f input::-webkit-inner-spin-button { appearance: none; } .cp .f input::placeholder { color: #6f6f6f; } .cp .f:focus-within { box-shadow: inset 0 0 0 1px var(--sel); }
+.cp h4 { flex: none; margin: 12px 0 0; padding-left: 16px; font-size: 14px; font-weight: 600; color: #a8a8a8; }

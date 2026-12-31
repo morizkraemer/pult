@@ -10,10 +10,10 @@
 
   let { onclose, ondone }: { onclose: () => void; ondone: (text: string) => void } = $props();
 
-  type Part = 'show_data' | 'patch' | 'views' | 'local_settings' | 'controllers' | 'dmx_protocols';
+  type Part = 'show_data' | 'patch' | 'views' | 'controllers' | 'dmx_protocols';
   const KEY = 'pult.newShow.keep';
   // MA3 default: Clear Show Data ticked, everything else carried over.
-  const DEFAULT: Part[] = ['views', 'local_settings', 'controllers', 'dmx_protocols'];
+  const DEFAULT: Part[] = ['views', 'controllers', 'dmx_protocols'];
   function initialKeep(): Part[] {
     try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return v; } catch { /* default */ }
     return DEFAULT;
@@ -42,7 +42,6 @@
   const ui = $derived(show?.ui ?? {});
   const screens = $derived(Object.keys(ui).filter((k) => k.startsWith('screen.')).length);
   const views = $derived(Array.isArray(ui.views) ? (ui.views as unknown[]).length : 0);
-  const rights = $derived(Object.keys((ui.rights as Record<string, unknown>) ?? {}).length);
   const bindings = $derived(show?.input?.bindings.length ?? 0);
   const art = $derived(show?.output.artnet.length ?? 0);
   const sacn = $derived(show?.output.sacn?.length ?? 0);
@@ -55,8 +54,6 @@
       what: show ? `${plural(show.fixtures.length, 'fixture')}, ${plural(show.fixture_types.length, 'fixture type')}` : '' },
     { part: 'views', label: 'Views', ma3: 'part of Show Data',
       what: Array.isArray(ui.views) ? `${plural(views, 'view')} in the pool, ${plural(screens, 'screen')} set up` : `standard views, ${plural(screens, 'screen')} set up` },
-    { part: 'local_settings', label: 'Screen rights', ma3: 'Local Settings',
-      what: rights ? `rights set for ${plural(rights, 'screen')}` : 'all screens full rights' },
     { part: 'controllers', label: 'Controllers', ma3: 'Output Stations (MIDI)',
       what: `${plural(bindings, 'mapping')}${show?.input?.artnet_in || show?.input?.sacn_in ? ', DMX in' : ''}` },
     { part: 'dmx_protocols', label: 'DMX protocols', ma3: 'DMX Protocols',

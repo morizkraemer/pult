@@ -22,23 +22,29 @@
   import {
     bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
-    learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT, openDevice,
+    learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
   import Icon from '../components/Icon.svelte';
+  import { controller } from '../lib/controller.svelte';
+  import { webControllers } from '../lib/webControllers.svelte';
 
   const show = $derived(engine.show);
   const inp = $derived(engine.snap?.input);
   const list = $derived(readControllers(show));
-  // Opened from Input devices: the surface of that device, or a new one.
-  const asked = openDevice.name;
-  openDevice.name = null;
-  const askedId = untrack(() => list.find((x) => asked && x.device === asked)?.id ?? null);
-  let selId = $state<string | null>(askedId);
+  let selId = $state<string | null>(null);
   const c = $derived(list.find((x) => x.id === selId) ?? list[0] ?? null);
   let err = $state('');
   const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
-  let picking = $state(!!asked && !askedId);
+  let picking = $state(false);
+
+  // Controllers: plugged in or not, those without a surface, and why this screen can't read any.
+  const plugged = $derived([...(inp?.devices ?? []).filter((d) => d.online), ...controller.gamepads.filter((g) => !inp?.devices.some((d) => d.name === g)).map((name) => ({ name }))]);
+  const online = (name: string) => plugged.some((d) => d.name === name);
+  const loose = $derived(plugged.filter((d) => !list.some((k) => k.device === d.name)));
+  const httpsUrl = `https://${location.hostname}:7443${location.pathname}`;
+  const notRead = $derived(inp?.error || webControllers.error || (!controller.wantsInput ? '' : webControllers.midi === 'insecure' ? 'To read controllers plugged in here, open'
+    : webControllers.midi === 'denied' ? 'The browser was not allowed to use MIDI.' : webControllers.midi === 'unsupported' && webControllers.hid === 'unsupported' ? 'This browser can\'t read controllers: use Chrome, Edge or the Pult app.' : ''));
 
   async function saveList(next: Controller[]) {
     try { await engine.send({ cmd: 'set_ui', key: 'controllers', value: next.length ? next : null }); err = ''; }
@@ -452,9 +458,17 @@
         <button type="button" class="tile dev" class:sel={c?.id === k.id && !picking} onclick={() => { selId = k.id; picking = false; sel = []; }}>
           <span class="nm"><span class="m sn2">{k.number}</span> {k.name}</span>
           <span class="l dim">{k.touch ? 'touch only' : k.device || 'no device'} · {range(k)}</span>
+          {#if !k.touch && k.device}<span class="l" class:pb={online(k.device)} class:dim={!online(k.device)}>{online(k.device) ? 'Connected' : 'Not connected'}</span>{/if}
+        </button>
+      {/each}
+      {#each loose as d (d.name)}
+        <button type="button" class="tile dev" onclick={() => (picking = true)}>
+          <span class="nm">{d.name}</span><span class="l pb">Connected</span><span class="l yl">No surface yet: tap to make one</span>
         </button>
       {/each}
       <button type="button" class="tile c sm" class:sel={picking} onclick={() => (picking = !picking)}>+ New surface</button>
+      <button type="button" class="tile c sm" disabled={!controller.wantsInput || webControllers.hid !== 'on'} title="MIDI controllers are found by themselves. The browser asks once which USB one this screen may use" onclick={() => webControllers.addHid()}>+ USB controller (F1)</button>
+      {#if notRead}<div class="hint err">{notRead}{#if webControllers.midi === 'insecure'} <a href={httpsUrl}>{httpsUrl}</a>{/if}</div>{/if}
       <div class="hint dim">Executors exist only on surfaces: surface 2 has executors 201-299, in reading order. A fader or knob with the key under it is one executor; every other key is one too. Playbacks windows and each screen's playback bar show a surface.</div>
     </div>
   </Window>

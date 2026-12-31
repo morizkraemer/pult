@@ -9,6 +9,8 @@
   import { rights } from '../lib/rights.svelte';
   import { engine } from '../lib/engine.svelte';
   import { pickSurface, readControllers } from '../lib/controllers';
+  import { controller } from '../lib/controller.svelte';
+  import { device } from '../lib/device.svelte';
   import SetCell from './SetCell.svelte';
 
   const st = $derived(screens.stored);
@@ -62,6 +64,8 @@
 {#snippet kind()}<SetCell name="Screen type" value={TYPES[type].label} opts={TYPES.map((t, i) => ({ label: t.label, on: i === type, run: () => set(t.bars) }))} />{/snippet}
 {#snippet scale()}<SetCell name="Scale" step off={!canScale()} dead={!canScale()} hint="Works in the Pult app and on an iPad. In a browser on a computer, zoom with Cmd + and Cmd − (Ctrl on Windows and Linux)." value={canScale() ? `${b.scale ?? 100} %` : 'Pult app'} opts={SCALES.map((n) => ({ label: `${n} %`, on: (b.scale ?? 100) === n, run: () => set({ scale: n === 100 ? undefined : n }) }))} />{/snippet}
 {#snippet popups()}<SetCell name="Pop-ups open on" value={b.popups ? `Screen ${b.popups}` : 'This screen'} opts={[{ label: 'This screen', on: !b.popups, run: () => set({ popups: undefined }) }, ...[1, 2, 3, 4].filter((n) => n !== screens.number).map((n) => ({ label: `Screen ${n}`, on: b.popups === n, run: () => set({ popups: n }) }))]} />{/snippet}
+{#snippet keysTo()}<SetCell name="Controller keys go to" value={controller.takesInput ? 'This screen' : controller.otherTakes ? 'Another screen' : 'Not this screen'} on={controller.takesInput} toggle={() => (controller.takesInput = !controller.takesInput)} hint="Which screen the command keys and encoders of your controllers work on" />{/snippet}
+{#snippet full()}<SetCell name="Full screen" on={device.fullscreen} off={!device.canFullscreen} dead={!device.canFullscreen} toggle={() => device.toggleFullscreen()} />{/snippet}
 {#snippet lock()}<SetCell key name="Lock" off={!win} on={st.locked} toggle={() => screens.setLocked(!st.locked)} />{/snippet}
 {#snippet clear()}<SetCell key name="All windows" off={!win} value="Clear" run={() => screens.clearScreen()} />{/snippet}
 {#snippet gm()}<SetCell key name="Grand master" off={!b.encoderBar && !b.playbackBar} on={b.grandMaster !== false} toggle={() => set({ grandMaster: b.grandMaster === false })} />{/snippet}
@@ -81,10 +85,10 @@
 {/snippet}
 
 {#if !rights.canProgram}
-  <div class="only">{@render screen()}<p class="dim">Playback only. A screen with Full rights changes the rest in Menu, Network, Connected screens.</p></div>
+  <div class="only">{@render screen()}<p class="dim">Playback only. A device with Full rights changes that in Menu, Devices.</p></div>
 {:else}
   <div class="page">
-    <div class="top">{@render screen()}{@render kind()}{@render scale()}{@render popups()}</div>
+    <div class="top">{@render screen()}{@render kind()}{@render scale()}{@render popups()}{@render keysTo()}{@render full()}</div>
     <!-- The screen: each panel at its place and size, with its own settings in it. The keys share one grid, so they line up from panel to panel. -->
     <div class="dev">
       <div class="p thin" class:on={b.header !== false}>{@render name('Header', b.header !== false, () => set({ header: b.header === false }))}</div>
@@ -120,7 +124,8 @@
 <style>
   .only { width: 320px; padding: 12px; }
   .page { height: 100%; min-height: 600px; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
-  .top { height: 68px; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .top { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 68px; gap: 8px; }
+  @media (max-width: 1100px) { .top { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 60px; } }
   .dev { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; background: #000; box-shadow: inset 0 0 0 1px #3a3a3a; border-radius: 8px; --side: clamp(92px, 11%, 170px); }
   .row { display: flex; gap: 4px; min-height: 0; }
   .grow { flex: 1; min-height: 130px; }
