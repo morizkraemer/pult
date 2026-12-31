@@ -204,9 +204,9 @@
   // + Add cue / + Add line take two taps (Moriz 19 Dec: too easy to hit): the
   // first selects the row ("Tap again to add"), the second adds. No pop-up.
   // MA3 has no one-tap add row. Anything else, or 4 s, takes the arm away.
-  let armed = $state<'cue' | 'line' | 'prog' | null>(null);
+  let armed = $state<'cue' | 'line' | null>(null);
   let armTimer: ReturnType<typeof setTimeout> | undefined;
-  function armed2(k: 'cue' | 'line' | 'prog', run: () => void) {
+  function armed2(k: 'cue' | 'line', run: () => void) {
     clearTimeout(armTimer);
     if (armed === k) { armed = null; run(); return; }
     armed = k;
@@ -251,25 +251,23 @@
 
   // ---- lines
   const isEmptyProgrammer = () => { const p = engine.snap?.state.programmer; return !p || (Object.keys(p.values ?? {}).length === 0 && !(p.lines ?? []).length); };
-  // The add row under the lines has two halves (Moriz 31 Dec): Empty line adds an
-  // empty recipe line and opens its Selection list (MA3 Edit Cue > Recipes: add a
-  // line, then pick Selection / Values / MAtricks); From programmer puts the
-  // programmer in as new lines at the end (append: a merge changes or replaces
-  // lines and may add none).
-  async function addEmptyLine() {
+  // Add line always adds a line: the programmer goes in as new lines at the end
+  // (append, not merge: a merge changes or replaces lines and may add none).
+  // With an empty programmer, or while this cue is being edited (the programmer
+  // then holds the cue itself), an empty recipe line whose Selection list opens
+  // (MA3 Edit Cue > Recipes: add a line, then pick Selection / Values / MAtricks).
+  async function addLine() {
     if (!cue || !seq) return;
-    const at = cue.lines.length;
-    try {
-      await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
-      openNew = at;
-    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
-  }
-  async function addProgrammer() {
-    if (!cue || !seq || noProg) return;
+    if (editing || isEmptyProgrammer()) {
+      const at = cue.lines.length;
+      try {
+        await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
+        openNew = at;
+      } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+      return;
+    }
     try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode: 'append', ...sourceOf() }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
-  /** Why From programmer has nothing to add ('' = it has). While the cue is edited the programmer holds the cue itself. */
-  const noProg = $derived(editing ? 'The programmer holds this cue while you edit it: use Store' : isEmptyProgrammer() ? 'The programmer is empty' : '');
   // The line editor pop-up (boards 17A/17B).
   let lineEdit = $state(false);
   /** A line Add line just made: select it and open the editor once the show has it. */
@@ -626,15 +624,6 @@
   // The cue list shows every column and scrolls sideways (Moriz 20 Dec);
   // the cue number stays pinned on the left.
   const cueCols = $derived(CUE_ORDER);
-  // The add row's halves stay in view while the lines scroll sideways: they are
-  // as wide as the visible part of the table (without the scrollbar rail).
-  let addW = $state(0);
-  function innerWidth(node: HTMLElement) {
-    const set = () => { addW = Math.floor(node.clientWidth - (parseFloat(getComputedStyle(node).paddingRight) || 0)); };
-    const ro = new ResizeObserver(set);
-    ro.observe(node); set();
-    return { destroy: () => ro.disconnect() };
-  }
   // Lines show every column too and scroll sideways (no +N button).
   const lineCols = LINE_ORDER;
 </script>
@@ -679,7 +668,7 @@
 {/snippet}
 
 {#snippet linesTable(s: Show)}
-  <div class="scroll" use:scrollbar use:innerWidth><table>
+  <div class="scroll" use:scrollbar><table>
     <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}</tr></thead>
     <tbody use:listSelect={lineSel}>
       {#if cue}
@@ -695,10 +684,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr two"><td colspan={lineCols.length}><div class="halves" style="width:{addW}px">
-          <div class="half" role="button" tabindex="-1" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', addEmptyLine)} title="Adds an empty line: pick a group, preset, MAtricks"><span class="plus">+</span> {armed === 'line' ? 'Tap again' : 'Empty line'}</div>
-          <div class="half" role="button" tabindex="-1" class:arm={armed === 'prog' && !noProg} class:off={!!noProg} aria-disabled={!!noProg} data-cur="add-prog" onclick={() => { if (noProg) ui.echo = { text: noProg, error: false }; else armed2('prog', addProgrammer); }} title={noProg || 'Adds the programmer as new lines at the end'}><span class="plus">+</span> {armed === 'prog' && !noProg ? 'Tap again' : 'From programmer'}</div>
-        </div></td></tr>
+        <tr class="addr" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', addLine)} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : 'Add line'}</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -852,13 +838,6 @@
   tr.addr td { color: #e6e6e6; cursor: pointer; height: 34px; border-top: 1px solid #2a2a2a; border-bottom: 0; }
   tr.addr:hover td { color: var(--sel); }
   tr.addr.arm td { color: var(--run); background: #16301c; }
-  tr.addr.two td, tr.addr.two:hover td { padding: 0; color: #e6e6e6; }
-  .halves { position: sticky; left: 0; display: flex; height: 100%; min-height: 34px; }
-  .half { flex: 1 1 0; min-width: 0; padding: 0 8px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
-  .half + .half { border-left: 1px solid #2a2a2a; }
-  .half:hover { color: var(--sel); }
-  .half.off { color: #6a6a6a; }
-  .half.arm { color: var(--run); background: #16301c; }
   .plus { font-size: 16px; line-height: 1; margin-right: 4px; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   .scroll { flex: 1; min-height: 0; min-width: 0; max-width: 100%; overflow: auto; touch-action: pan-x pan-y; }
