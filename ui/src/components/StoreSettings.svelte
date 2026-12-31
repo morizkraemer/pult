@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   import { movable } from '../lib/movable';
   // MA3's Store Settings pop-up (hold Store ~1 s):
   // the defaults every Store starts from. Board A on the thread canvas
@@ -21,6 +22,7 @@
     return { value: list.find((o) => o.v === now)?.l, opts: list.map((o) => ({ label: o.l, on: o.v === now, run: () => storePrefs.set(k, o.v) })) };
   }
   function onKey(e: KeyboardEvent) { if (storePrefs.open && e.key === 'Escape') close(); }
+  clearCloses(() => storePrefs.open, close, true);
 </script>
 
 <svelte:window onkeydown={onKey} />

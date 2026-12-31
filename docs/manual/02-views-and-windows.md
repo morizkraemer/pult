@@ -352,7 +352,7 @@ The defaults:
 | Key | Does |
 |-----|------|
 | **S** | Store (hold about a second: Store settings) |
-| **C** | Clear (empties a typed line first, then the three Clear steps) |
+| **C** | Clear (closes a pop-up or empties a typed line first, then the three Clear steps) |
 | **D** | Delete |
 | **L** | Label (then tap an object to name it) |
 | Numbers, `.` `+` `-` Space | Type on the command line as before: **S** **5** Enter = `Store 5` |
@@ -412,12 +412,18 @@ Half, Zero and ready values for the attribute (specials, presets that hold it,
 channel sets such as gobo names). Cue fade fields have a `/` key for split
 times like `0/5`.
 
+`+/-` (or `-` on a keyboard) flips the number at the cursor, so it can come
+before or after the digits: `40` then `-` gives `-40`. After Thru it only
+changes the second number: `40 Thru -40`.
+
 ## On-screen keyboard
 
 Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It
 floats over the desk and never moves it: drag it by its title bar, which also
 shows what you are typing, and it stays where you put it. If it would cover the
-field you tapped, it moves out of the way. **✕** puts it away. It comes in Full
+field you tapped, it moves out of the way. **OK** (or Enter) takes what you typed
+and puts it away; a command that fails keeps it open to correct the line. **✕**
+puts it away without that. It comes in Full
 and Compact sizes (the size key), sits inside the Label pop-up when compact, and
 can be hidden when a real keyboard is attached. ÄÖÜ and symbols are on layer
 keys. Number fields open the calculator instead.

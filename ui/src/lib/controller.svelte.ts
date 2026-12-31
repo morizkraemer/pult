@@ -22,6 +22,7 @@ import { openCueList } from './cueList.svelte';
 import { ui } from './ui.svelte';
 import { commandKey, HOLD_MS } from './commandKeys';
 import { gamepadChanges } from './input';
+import { popups } from './popups.svelte';
 import { focus } from './focus.svelte';
 import { calc } from './calc.svelte';
 import { rights } from './rights.svelte';
@@ -186,6 +187,7 @@ class Controller {
       values: !!p && (Object.keys(p.values).length > 0 || p.lines.length > 0),
       inactive: !!p && (Object.keys(p.inactive_values ?? {}).length > 0 || !!p.inactive_lines?.length),
       selection: !!p?.selection.length,
+      popup: popups.any,
       blind: st?.blind, preview: !!st?.preview, highlight: st?.highlight, freeze: st?.freeze,
     };
   }

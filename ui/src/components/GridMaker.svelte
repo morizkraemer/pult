@@ -3,6 +3,7 @@
   // Label + What (one pool's objects, picked in two steps, pool tiles add while
   // the field is armed) + Tap (element action), a ⋮ menu per row, Look, Place
   // and a live preview. Nothing is pre-built: Start from only fills in rows.
+  import { clearCloses } from '../lib/popups.svelte';
   import { onDestroy } from 'svelte';
   import { ui } from '../lib/ui.svelte';
   import { PRESET_POOLS } from '../lib/types';
@@ -193,6 +194,9 @@
     closeWhat();
     onmake({ ...$state.snapshot(r) as GridRecipe, rows: (structuredClone($state.snapshot(r.rows)) as GridRow[]).filter((row) => hasWhat(row) && rowIds(row.what, lists).length) }, place);
   }
+  // The maker itself stays: only ✕ / Cancel may lose its rows.
+  clearCloses(() => !!what, closeWhat);
+  clearCloses(() => !!menu, () => (menu = null), true);
 </script>
 
 {#snippet chip(label: string, on: boolean, fn: () => void)}

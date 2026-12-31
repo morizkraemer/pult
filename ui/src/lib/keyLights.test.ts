@@ -15,6 +15,7 @@ describe('keyLight', () => {
     expect(keyLight('Clear', { ...idle, selection: true })).toBe('on');
     expect(keyLight('Clear', { ...idle, inactive: true })).toBe('on');
     expect(keyLight('Clear', { ...idle, values: true })).toBe('on');
+    expect(keyLight('Clear', { ...idle, popup: true })).toBe('on');
   });
 
   it('lights the command being typed and blinks Please', () => {

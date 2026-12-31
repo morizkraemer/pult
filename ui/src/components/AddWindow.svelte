@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   import { movable } from '../lib/movable';
   // Add window dialog: tabs as on MA3 (see PICKER), an icon and a big name per window, sections side by side.
   import { scrollbar } from '../lib/scrollbar';
@@ -42,6 +43,7 @@
   // The tab's longest column; the Filter doesn't change it, so tiles stay put in size.
   const rows = $derived(tab === 'All' ? Math.ceil(pickAll().length / cols) : Math.max(...secs.map((s, i) => Math.ceil(s.items.length / spans[i]))));
   const named = $derived(secs.some((s) => s.name));
+  clearCloses(() => true, close);
 </script>
 
 <svelte:window bind:innerWidth={VW} bind:innerHeight={VH} />

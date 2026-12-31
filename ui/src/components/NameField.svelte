@@ -14,18 +14,26 @@
 
   const mode = $derived(keyboard.mode);
   const phone = $derived(vw < 600);
-  const inline = $derived(mode === 'compact' && !phone);
-  $effect(() => { dock = mode === 'full' || (mode === 'compact' && phone); });
+  // Enter puts the keyboard away; tapping the field brings it back.
+  let done = $state(false);
+  const inline = $derived(mode === 'compact' && !phone && !done);
+  const up = $derived(mode !== 'hidden' && !done);
+  $effect(() => { dock = !done && (mode === 'full' || (mode === 'compact' && phone)); });
   $effect(() => {
     const el = input;
-    if (!el) return;
-    keyboard.attach(el, { dock, onEnter: () => onenter(), onClose: () => {} });
+    if (!el || done) return;
+    keyboard.attach(el, { dock, onEnter: enter, onClose: () => (done = true) });
   });
   tick().then(() => { input?.focus(); input?.select(); });
   onDestroy(() => keyboard.detach(input));
-  function kb() { keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden'; input?.focus(); }
+  function enter() { done = true; keyboard.detach(input); onenter(); }
+  function kb() {
+    if (done && mode !== 'hidden') done = false;
+    else { done = false; keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden'; }
+    input?.focus();
+  }
   function onkeydown(e: KeyboardEvent) {
-    const f = e.key === 'Escape' ? onescape : e.key === 'Enter' ? onenter : null;
+    const f = e.key === 'Escape' ? onescape : e.key === 'Enter' ? enter : null;
     if (f) { e.preventDefault(); f(); }
   }
 </script>
@@ -34,9 +42,9 @@
 
 <div class="name">
   <input bind:this={input} type="text" bind:value aria-label={label} data-osk="off" autocomplete="off" spellcheck="false"
-    inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'} {onkeydown} />
-  <button type="button" class="kbt" class:on={mode !== 'hidden'} onpointerdown={(e) => e.preventDefault()} onclick={kb}
-    aria-label={mode === 'hidden' ? 'Show the screen keyboard' : 'Hide the screen keyboard'} aria-pressed={mode !== 'hidden'}>
+    onpointerdown={() => (done = false)} inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'} {onkeydown} />
+  <button type="button" class="kbt" class:on={up} onpointerdown={(e) => e.preventDefault()} onclick={kb}
+    aria-label={up ? 'Hide the screen keyboard' : 'Show the screen keyboard'} aria-pressed={up}>
     <Icon n="keyboard" size={20} /></button>
 </div>
 {#if inline}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}

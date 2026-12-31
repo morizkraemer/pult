@@ -5,6 +5,7 @@
   // controllers (screens keep working). Unlock: slide (Moriz, 22 Dec: no
   // four corners), then the password if one is set. F9 / Pause lock, and
   // unlock when there is no password (with one, F9 asks for it).
+  import { clearCloses } from '../lib/popups.svelte';
   import { lock, type LockKind } from '../lib/lock.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
   import LockOverlay from './LockOverlay.svelte';
@@ -102,6 +103,7 @@
     newErr = e ? (e === 'wrong password' ? 'Wrong password' : e) : '';
   }
   $effect(() => { if (!lock.open) { editPw = false; newPw = ''; newErr = ''; popPw = ''; } });
+  clearCloses(() => lock.open && !lock.screens, () => (lock.open = false), true);
 </script>
 
 {#if lock.screens}

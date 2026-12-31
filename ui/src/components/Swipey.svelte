@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   import Icon from './Icon.svelte';
   // The Swipey keys (boards 16A/16B): a 3 × 3 block of keyword keys around
   // the held pool tile, plus the Label and Delete pop-ups they open.
@@ -7,6 +8,7 @@
 
   const o = $derived(swipey.open);
   const W = CELL.w * 3 + CELL.gap * 2 + 8, H = CELL.h * 3 + CELL.gap * 2 + 8;
+  clearCloses(() => !!swipey.confirm, () => (swipey.confirm = null), true);
 </script>
 
 {#if o}

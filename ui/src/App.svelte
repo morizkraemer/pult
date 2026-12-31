@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clearCloses } from './lib/popups.svelte';
   import { applyPageScale } from './lib/pageScale';
   import { engine } from './lib/engine.svelte';
   import { screens, type Menu as MenuPage } from './lib/screen.svelte';
@@ -152,6 +153,7 @@
   const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
+  clearCloses(() => !!ui.execSetup, () => (ui.execSetup = false));
 </script>
 
 

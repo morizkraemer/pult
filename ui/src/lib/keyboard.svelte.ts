@@ -3,6 +3,7 @@
 // docked small) or Hidden (a hardware keyboard, or the OS keyboard on touch).
 // One keyboard types into whatever text field it was opened for.
 
+import { untrack } from 'svelte';
 import { device } from './device.svelte';
 import type { KeyLayer } from './keyLayout';
 
@@ -51,19 +52,34 @@ class Keyboard {
 
   /** Starts typing into `el`. `dock` puts the keyboard along the bottom. */
   attach(el: Field, opts: { dock?: boolean; onEnter?: () => void; onClose?: () => void } = {}) {
-    this.target = el;
-    this.docked = !!opts.dock;
-    this.onEnter = opts.onEnter ?? null;
-    this.onClose = opts.onClose ?? null;
-    this.layer = 'abc';
-    this.autoShift();
+    // Untracked: an effect that attaches must not run again (and attach
+    // again) because the keyboard was put away.
+    untrack(() => {
+      if (this.target !== el) this.commit();
+      this.target = el;
+      this.docked = !!opts.dock;
+      this.onEnter = opts.onEnter ?? null;
+      this.onClose = opts.onClose ?? null;
+      this.layer = 'abc';
+      this.autoShift();
+    });
   }
   detach(el?: Field) {
     if (el && this.target !== el) return;
+    this.commit();
     this.target = null;
     this.docked = false;
     this.onEnter = null;
     this.onClose = null;
+  }
+  /** The field the keys changed since its last `change` event. */
+  private changed: Field | null = null;
+  /** Browsers send no `change` for text a script put in, so a field that saves
+   * on `change` lost what was typed here: send it when the field is let go. */
+  private commit() {
+    const t = this.changed;
+    this.changed = null;
+    if (t?.isConnected) t.dispatchEvent(new Event('change', { bubbles: true }));
   }
   /** Capital first letter, as a phone does: empty field or all of it selected. */
   autoShift() {
@@ -79,6 +95,7 @@ class Keyboard {
     const [v, at] = fn(t.value, a, b);
     if (v !== t.value) {
       t.value = v;
+      this.changed = t;
       t.dispatchEvent(new Event('input', { bubbles: true }));
     }
     t.setSelectionRange(at, at);
@@ -86,7 +103,12 @@ class Keyboard {
 
   type(text: string) {
     const ch = this.shift && (this.layer === 'abc' || this.layer === 'accents') && text !== 'ß' ? text.toUpperCase() : text;
-    this.edit((v, a, b) => [v.slice(0, a) + ch + v.slice(b), a + ch.length]);
+    this.edit((v, a, b) => {
+      // The field's maxlength counts here too (the browser only checks real typing).
+      const max = this.target?.maxLength ?? -1;
+      if (max >= 0 && v.length - (b - a) + ch.length > max) return [v, b];
+      return [v.slice(0, a) + ch + v.slice(b), a + ch.length];
+    });
     if (this.shift) this.shift = false;
   }
   back() { this.edit((v, a, b) => (a !== b ? [v.slice(0, a) + v.slice(b), a] : a > 0 ? [v.slice(0, a - 1) + v.slice(a), a - 1] : [v, 0])); }
@@ -101,20 +123,17 @@ class Keyboard {
   home() { this.edit((v) => [v, 0]); }
   end() { this.edit((v) => [v, v.length]); }
   clear() { this.edit(() => ['', 0]); this.autoShift(); }
+  /** OK: as Enter in the field, then the keyboard goes away. A field with an
+   * owner (onEnter) closes it itself: a wrong password or command keeps it. */
   enter() {
     if (this.onEnter) { this.onEnter(); return; }
     const t = this.target;
-    if (t instanceof HTMLInputElement && t.form) { t.form.requestSubmit(); return; }
+    if (!t) return;
     // Let go first: Enter may open the next field, which must keep the focus.
-    if (t) this.detach(t);
-    t?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    t?.blur();
-  }
-  /** The keyboard's own hide key. */
-  hide() {
-    this.mode = 'hidden';
-    const close = this.onClose;
-    if (this.docked && close) close();
+    this.detach(t);
+    const go = t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    if (go && t instanceof HTMLInputElement) t.form?.requestSubmit();
+    t.blur();
   }
 }
 
@@ -125,7 +144,7 @@ function isTextField(t: EventTarget | null): t is Field {
   if (t instanceof HTMLTextAreaElement) return t.dataset.osk !== 'off' && !t.readOnly;
   if (!(t instanceof HTMLInputElement)) return false;
   if (t.dataset.osk === 'off' || t.readOnly || t.disabled) return false;
-  if (!['text', 'search', ''].includes(t.type)) return false;
+  if (!['text', 'search', 'password'].includes(t.type)) return false;
   // Number fields open the calculator; one opted out of it types here.
   return !['decimal', 'numeric'].includes(t.inputMode) || t.dataset.calc === 'off';
 }
@@ -142,6 +161,11 @@ let installed = false;
 export function installKeyboardInputs() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
+  // A press anywhere else ends "just pressed": a quick tap away from the
+  // field right after a key puts the keyboard away too.
+  document.addEventListener('pointerdown', (e) => {
+    if (!(e.target instanceof Element && e.target.closest('[data-osk-root]'))) pressedKeyboard = 0;
+  }, true);
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (!device.touch || !isTextField(t) || keyboard.mode === 'hidden') return;
@@ -149,6 +173,17 @@ export function installKeyboardInputs() {
     // No OS keyboard over the desk: Pult's keys type.
     t.inputMode = 'none';
     keyboard.attach(t, { dock: true });
+  });
+  // Enter on a hardware keyboard finishes the field like OK does.
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (e.key !== 'Enter' || !e.isTrusted || !(t instanceof HTMLInputElement) || keyboard.target !== t || keyboard.onEnter) return;
+    // After the field's own handling (and the form's submit).
+    setTimeout(() => {
+      if (keyboard.target !== t) return;
+      keyboard.detach(t);
+      t.blur();
+    }, 0);
   });
   document.addEventListener('focusout', (e) => {
     const t = e.target;

@@ -5,6 +5,7 @@
   // screen. The title bar echoes the field's text and cursor, so typing
   // stays readable wherever the keyboard sits. When it opens over the field
   // it types into, it moves out of the way (for that field only).
+  import { clearCloses } from '../lib/popups.svelte';
   import { keyboard, keyboardPressed } from '../lib/keyboard.svelte';
   import { calc } from '../lib/calc.svelte';
   import ScreenKeyboard from './ScreenKeyboard.svelte';
@@ -97,6 +98,7 @@
     keyboard.detach();
     if (t && t.dataset.osk !== 'off') t.blur();
   }
+  clearCloses(() => show, close);
 </script>
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />

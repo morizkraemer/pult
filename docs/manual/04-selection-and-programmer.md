@@ -93,6 +93,12 @@ Values in the programmer are **active** (red, will be stored) or **inactive**
 The command line echoes which step happened. Clear stays lit while something
 is left. A Clear also sends the encoder bar back to the Absolute layer.
 
+An open pop-up goes first: each press closes the one opened last, as its **✕**
+or Cancel does, before Clear touches the programmer. That covers editors,
+settings, lists, the calculator, the questions Store, Copy and Delete ask, the
+on-screen keyboard and Setup mode. A typed command line is emptied before an
+editor closes. The Command keys pop-up, the Menu and Grid of elements stay open.
+
 ## Encoder bar
 
 The bar's top row picks the **feature group** (Dimmer, Position, Gobo,

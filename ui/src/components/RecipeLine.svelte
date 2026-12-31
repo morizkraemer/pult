@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { clearCloses } from '../lib/popups.svelte';
   // The line editor pop-up for one cue line (boards 17A/17B): MA3's recipe
   // line cells. Selection and Values take a pool tile tap (Groups, Presets
   // incl. phaser presets, a fixture in the Layout view) or a typed number; MAtricks and
@@ -17,6 +18,7 @@
   import { withCell } from '../lib/lineCells';
   import LineCellDropdown from './LineCellDropdown.svelte';
   import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
+  import { calc } from '../lib/calc.svelte';
   import Icon from './Icon.svelte';
 
   let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav, onput }: {
@@ -138,30 +140,18 @@
     if (r[0] === 0 && r[1] === 0) delete m[k];
     put(withMx(m));
   }
-  let editing = $state<string | null>(null);
-  const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
-  function typedFan(k: 'fade' | 'delay', end: 0 | 1, raw: string) {
-    editing = null;
-    const v = parseFloat(raw);
-    if (v >= 0) fan(k, end, null, v);
-  }
 
   const rows = $derived(lineFan(show, line));
   const showing = $derived(mx.delay ? 'delay' : mx.fade ? 'fade' : null);
   const count8 = $derived(compact ? 8 : 12);
   const fixtures = $derived(targetFixtures(show, line).length);
+  clearCloses(() => true, () => onclose());
 </script>
 
-{#snippet stepper(name: string, value: string, on: boolean, down: () => void, up: () => void, key?: string, raw?: number, set?: (v: string) => void)}
+{#snippet stepper(name: string, value: string, on: boolean, down: () => void, up: () => void, raw?: number, set?: (v: number) => void)}
   <div class="stp" class:on>
     <button type="button" aria-label="{name} down" onclick={down}>−</button>
-    {#if key && editing === key && set}
-      <label class="v">{name}<input use:focus class="m" inputmode="decimal" value={raw ?? 0}
-        onkeydown={(e) => { if (e.key === 'Enter') set(e.currentTarget.value); if (e.key === 'Escape') editing = null; }}
-        onblur={(e) => { if (editing !== key) return; if (e.currentTarget.value === String(raw ?? 0)) editing = null; else set(e.currentTarget.value); }} /></label>
-    {:else}
-      <button type="button" class="v" disabled={!key} onclick={() => key && (editing = key)}>{name}<b>{value}</b></button>
-    {/if}
+    <button type="button" class="v" disabled={!set} onclick={(e) => set && calc.open({ title: name, kind: 'time', value: raw ?? 0, min: 0, max: 600, unit: 's', anchor: e.currentTarget.getBoundingClientRect(), apply: set })}>{name}<b>{value}</b></button>
     <button type="button" aria-label="{name} up" onclick={up}>+</button>
   </div>
 {/snippet}
@@ -189,7 +179,7 @@
   <div class="sec">Fade / delay fan across the selection (seconds)</div>
   <div class="g" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
     {#each [['fade', 0, 'Fade from'], ['fade', 1, 'Fade to'], ['delay', 0, 'Delay from'], ['delay', 1, 'Delay to']] as const as [k, end, name] (name)}
-      {@render stepper(name, mx[k] ? String(mx[k]![end]) : '–', !!mx[k] && mx[k]![end] > 0, () => fan(k, end, -0.5), () => fan(k, end, 0.5), `${k}${end}`, mx[k]?.[end], (v) => typedFan(k, end, v))}
+      {@render stepper(name, mx[k] ? String(mx[k]![end]) : '–', !!mx[k] && mx[k]![end] > 0, () => fan(k, end, -0.5), () => fan(k, end, 0.5), mx[k]?.[end], (v) => fan(k, end, null, v))}
     {/each}
   </div>
 {/snippet}
@@ -242,7 +232,7 @@
   </div>
 </div>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !editing) { if (armed) disarm(); else onclose(); } }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { if (armed) disarm(); else onclose(); } }} />
 
 {#if armed && ddAt}
   {#key armed}<LineCellDropdown at={ddAt} title={{ sel: 'Selection', val: 'Values', mx: 'MAtricks' }[armed]} {show} {line} cell={armed}
@@ -283,7 +273,6 @@
   .stp .v { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; color: var(--dim);
     border: 0; background: transparent; white-space: nowrap; overflow: hidden; }
   .stp .v b { font-family: var(--mono); font-size: 14px; color: var(--bright); font-weight: 500; }
-  .stp .v input { width: 60px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); text-align: center; font: inherit; }
   .stp.on { border-color: var(--sel-line); background: var(--sel-bg); }
   .stp.on .v b { color: var(--sel); }
   .res { display: flex; gap: 3px; }

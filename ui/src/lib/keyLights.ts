@@ -14,6 +14,8 @@ export interface LightState {
   inactive?: boolean;
   /** Fixtures are selected. */
   selection: boolean;
+  /** A pop-up is open (Clear closes it). */
+  popup?: boolean;
   blind?: boolean;
   preview?: boolean;
   highlight?: boolean;
@@ -35,7 +37,7 @@ export function keyLight(label: string, s: LightState): Light {
   const typed = s.line.trim();
   const command = typed.split(/\s+/)[0]?.toLowerCase() ?? '';
   if (label === 'Please') return typed ? 'blink' : 'dim';
-  if (label === 'Clear') return typed || s.values || s.selection || s.inactive ? 'on' : 'dim';
+  if (label === 'Clear') return typed || s.values || s.selection || s.inactive || s.popup ? 'on' : 'dim';
   if (label in COMMANDS) {
     if (command === COMMANDS[label]) return 'on';
     // Something to store: MA3 users press Store next.

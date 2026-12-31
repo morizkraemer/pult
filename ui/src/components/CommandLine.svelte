@@ -28,7 +28,7 @@
   function abc() {
     if (pult) { keyboard.detach(input); return; }
     if (keyboard.mode !== 'hidden') {
-      keyboard.attach(input, { dock: true, onEnter: () => { hist = -1; ui.run(); }, onClose: () => keyboard.detach(input) });
+      keyboard.attach(input, { dock: true, onEnter: () => void enter(), onClose: () => keyboard.detach(input) });
       return;
     }
     osKeyboard = !osKeyboard;
@@ -36,11 +36,20 @@
     else input.blur();
   }
 
+  // Enter runs the line and puts the screen keyboard away; a line that fails
+  // stays, with its keyboard, to be corrected.
+  async function enter() {
+    hist = -1;
+    if (ui.line.trim() && !(await ui.run())) return;
+    keyboard.detach(input);
+    if (osKeyboard) input.blur();
+  }
+
   $effect(() => { cmdKeys.abc = abc; return () => { cmdKeys.abc = null; }; });
   $effect(() => { cmdKeys.abcOn = osKeyboard || pult; });
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Enter') { hist = -1; ui.run(); }
+    if (e.key === 'Enter') void enter();
     else if (e.key === 'Escape') { ui.line = ''; hist = -1; }
     else if (e.key === 'ArrowUp' && ui.history.length) { hist = Math.min(hist + 1, ui.history.length - 1); ui.line = ui.history[hist]; }
     else if (e.key === 'ArrowDown') { hist = Math.max(hist - 1, -1); ui.line = hist < 0 ? '' : ui.history[hist]; }

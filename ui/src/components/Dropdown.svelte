@@ -2,6 +2,7 @@
   // Pult's one dropdown: a list under the thing that opened it (a sheet cell, a
   // button, a Select field). Typing filters; the mouse wheel / an encoder moves
   // the list cursor. Opens above when there is no room below.
+  import { clearCloses } from '../lib/popups.svelte';
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
   import Look from './Look.svelte';
@@ -48,6 +49,7 @@
     document.body.appendChild(node);
     return { destroy() { node.remove(); } };
   }
+  clearCloses(() => true, () => onclose(), true);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
