@@ -11,11 +11,12 @@
   let { onclose, ondone }: { onclose: () => void; ondone: (text: string) => void } = $props();
 
   type Part = 'show_data' | 'patch' | 'views' | 'controllers' | 'dmx_protocols';
+  const PARTS: Part[] = ['show_data', 'patch', 'views', 'controllers', 'dmx_protocols'];
   const KEY = 'pult.newShow.keep';
   // MA3 default: Clear Show Data ticked, everything else carried over.
   const DEFAULT: Part[] = ['views', 'controllers', 'dmx_protocols'];
   function initialKeep(): Part[] {
-    try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return v; } catch { /* default */ }
+    try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return PARTS.filter((p) => v.includes(p)); /* drops parts that no longer exist */ } catch { /* default */ }
     return DEFAULT;
   }
 
