@@ -746,7 +746,10 @@ impl Show {
                 .into_iter()
                 .filter(|e| !was.contains(e))
                 .map(|(l, a, _)| (l, a))
-                .filter(|(l, a)| old.embedded(l, a).is_some_and(|o| p.embedded(l, a) == Some(o)))
+                .filter(|(l, a)| {
+                    old.embedded(l, a)
+                        .is_some_and(|o| p.embedded(l, a) == Some(o))
+                })
                 .collect();
             for (l, a) in own {
                 self.presets[i].unembed(&l, &a);

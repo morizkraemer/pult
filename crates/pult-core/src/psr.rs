@@ -527,7 +527,8 @@ pub fn read(
             if let Some(p) = show.presets.iter_mut().find(|p| p.id == *to) {
                 let held = p.fixed_entries();
                 for (_, a, v) in vals {
-                    if e.attributes.contains(&a) && held.contains(&(e.level.clone(), a.clone(), v)) {
+                    if e.attributes.contains(&a) && held.contains(&(e.level.clone(), a.clone(), v))
+                    {
                         p.embed(&e.level, &a, id, e.fixture);
                     }
                 }

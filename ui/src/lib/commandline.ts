@@ -626,9 +626,14 @@ export interface StoreDefaults {
   skipTracked: boolean;
   /** MA3 MAtricks: a preset keeps the MAtricks it was made with. Missing = on. */
   matricks?: boolean;
+  /** MA3 Embedded: values from called presets stay linked to them. Missing = on. */
+  embedded?: boolean;
   /** MA3 Preset Mode: the mode a preset Store uses without /selective, /global or /universal. */
   presetMode?: PresetScope;
 }
+
+/** What a preset Store leaves out, for store_preset. */
+export const presetKeep = (d?: StoreDefaults) => ({ ...(d?.matricks === false ? { matricks: false } : {}), ...(d?.embedded === false ? { embedded: false } : {}) });
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
 export type StoreAsk =
@@ -1305,7 +1310,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const scope = typedScope ?? dm;
           const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
           if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(typedScope ? { scope: typedScope } : {}) } };
-          return { commands: [{ cmd: 'store_preset', preset, ...output, ...(d?.matricks === false ? { matricks: false } : {}), ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          return { commands: [{ cmd: 'store_preset', preset, ...output, ...presetKeep(d), ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }

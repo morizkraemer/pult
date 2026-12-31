@@ -5111,11 +5111,38 @@ pub fn store_preset(
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
 ) -> Result<PresetId, StateError> {
-    store_preset_with(show, state, preset, name, kind, scope, mode, true)
+    store_preset_with(
+        show,
+        state,
+        preset,
+        name,
+        kind,
+        scope,
+        mode,
+        PresetKeep::default(),
+    )
 }
 
-/// [`store_preset`] with the MAtricks store setting (MA3): off leaves the
-/// MAtricks out of the preset; the values they gave are stored either way.
+/// The MA3 store settings on what a preset keeps besides its values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresetKeep {
+    /// MAtricks: off leaves them out; the values they gave are stored anyway.
+    pub matricks: bool,
+    /// Embedded: off stores the values of called presets as the preset's
+    /// own, without a link to where they came from.
+    pub embedded: bool,
+}
+
+impl Default for PresetKeep {
+    fn default() -> Self {
+        Self {
+            matricks: true,
+            embedded: true,
+        }
+    }
+}
+
+/// [`store_preset`] with the store settings on what the preset keeps.
 #[allow(clippy::too_many_arguments)]
 pub fn store_preset_with(
     show: &mut Show,
@@ -5125,9 +5152,9 @@ pub fn store_preset_with(
     kind: Option<crate::attribute::PresetKind>,
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
-    matricks: bool,
+    keep: PresetKeep,
 ) -> Result<PresetId, StateError> {
-    let id = write_preset(show, state, preset, name, kind, scope, mode, matricks)?;
+    let id = write_preset(show, state, preset, name, kind, scope, mode, keep)?;
     show.sync_followers();
     Ok(id)
 }
@@ -5187,7 +5214,7 @@ fn write_preset(
     kind: Option<crate::attribute::PresetKind>,
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
-    with_matricks: bool,
+    keep: PresetKeep,
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
     use crate::edit::{PresetScope, StoreMode};
@@ -5231,6 +5258,7 @@ fn write_preset(
                 .iter()
                 .any(|a| a.fade.is_some() || a.delay.is_some())
     };
+    let only = only_preset(show, &state.programmer).and_then(|id| show.preset(id));
     let mut now = state.programmer.matricks;
     // Where Next / Prev stands and how an encoder turns are the
     // programmer's own.
@@ -5241,11 +5269,11 @@ fn write_preset(
     let matricks = Some(now)
         .filter(|m| timed(m) || (prog_phaser.is_none() && !m.is_off()))
         .or_else(|| prog_line.and_then(|l| l.preset_matricks(show)))
-        .filter(|_| with_matricks);
+        // Not embedded, a copy of a called preset still fans like it.
+        .or_else(|| only.filter(|_| !keep.embedded)?.matricks)
+        .filter(|_| keep.matricks);
     // Only a preset called: the new one follows it instead of being empty.
-    let follow = only_preset(show, &state.programmer)
-        .and_then(|id| show.preset(id))
-        .map(|p| (p.id, p.kind));
+    let follow = only.filter(|_| keep.embedded).map(|p| (p.id, p.kind));
     let overwrite = mode == Some(StoreMode::Overwrite);
     if empty && existing.is_some() {
         return Err(StateError::EmptyProgrammer);
@@ -5431,7 +5459,7 @@ fn write_preset(
     for (level, vals) in writes {
         for (a, (v, from, fid)) in vals {
             if p.put_fixed(&level, &a, v) {
-                match from.filter(|id| *id != p.id) {
+                match from.filter(|id| keep.embedded && *id != p.id) {
                     Some(id) => p.embed(&level, &a, id, fid),
                     None => p.unembed(&level, &a),
                 }

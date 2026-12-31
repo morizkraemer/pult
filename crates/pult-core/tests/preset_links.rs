@@ -125,7 +125,7 @@ fn storing_only_a_called_preset_makes_one_that_follows_it() {
 
 #[test]
 fn a_preset_keeps_the_matricks_it_was_made_with_unless_told_not_to() {
-    use pult_core::state::store_preset_with;
+    use pult_core::state::{store_preset_with, PresetKeep};
     let mut show = show();
     let mut st = EngineState::default();
     st.select(fids([11, 12]));
@@ -134,7 +134,11 @@ fn a_preset_keeps_the_matricks_it_was_made_with_unless_told_not_to() {
     st.programmer.matricks.y.step = Some(1);
     for on in [true, false] {
         let to = PresetRef::Address(if on { "4.78" } else { "4.79" }.into());
-        let id = store_preset_with(&mut show, &st, &to, None, None, None, None, on).unwrap();
+        let keep = PresetKeep {
+            matricks: on,
+            ..Default::default()
+        };
+        let id = store_preset_with(&mut show, &st, &to, None, None, None, None, keep).unwrap();
         let m = show.preset(id).unwrap().matricks;
         assert_eq!(m.map(|m| (m.x.group, m.y.step)), on.then_some((4, None)));
     }
@@ -307,7 +311,11 @@ fn has(show: &Show, id: PresetId, a: Attribute) -> Option<f32> {
 
 #[test]
 fn a_store_from_two_presets_and_a_typed_value_links_each_part() {
-    for scope in [PresetScope::Selective, PresetScope::Global, PresetScope::Universal] {
+    for scope in [
+        PresetScope::Selective,
+        PresetScope::Global,
+        PresetScope::Universal,
+    ] {
         let (mut show, mut st) = mix();
         st.programmer
             .values
@@ -349,4 +357,27 @@ fn deleting_an_embedded_preset_keeps_the_value() {
     show.sync_followers();
     assert_eq!(has(&show, id, Attribute::ColorR), Some(1.0));
     assert_eq!(show.preset(id).unwrap().embeds.len(), 1);
+}
+
+#[test]
+fn with_embedded_off_called_presets_are_stored_without_a_link() {
+    use pult_core::state::{store_preset_with, PresetKeep};
+    let keep = PresetKeep {
+        embedded: false,
+        ..Default::default()
+    };
+    let single = show();
+    let single_st = programmer(&single, &[11], RED);
+    // A mix, and one preset called on its own.
+    for (mut show, st) in [mix(), (single, single_st)] {
+        let to = PresetRef::Address("21.77".into());
+        let scope = Some(PresetScope::Selective);
+        let id = store_preset_with(&mut show, &st, &to, None, None, scope, None, keep).unwrap();
+        let p = show.preset(id).unwrap();
+        assert!(p.embeds.is_empty() && p.follows.is_none());
+        assert_eq!(has(&show, id, Attribute::ColorR), Some(1.0));
+        put(&mut show, red(0.4));
+        show.sync_followers();
+        assert_eq!(has(&show, id, Attribute::ColorR), Some(1.0), "its own");
+    }
 }

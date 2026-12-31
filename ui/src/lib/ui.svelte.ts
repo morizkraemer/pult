@@ -5,7 +5,7 @@ import { layoutHistory } from './layoutHistory.svelte';
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens, type PoolSettings } from './screen.svelte';
-import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, presetKeep, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
 import { PRESET_POOLS, type Executor, type PresetKind } from './types';
@@ -552,7 +552,7 @@ class Ui {
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
         this.echo = { text: `${mode === 'second' ? `Store Sequence ${ask.sequence} /CreateSecondCue` : `Store Cue ${ask.number} /${mode}`}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
-        await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...sourceOf(), ...(storePrefs.get().matricks === false ? { matricks: false } : {}), ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
+        await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...sourceOf(), ...presetKeep(storePrefs.get()), ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };
       }
       this.storeAsk = null;

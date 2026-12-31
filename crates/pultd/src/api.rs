@@ -394,6 +394,10 @@ pub enum Command {
         /// MA3 MAtricks store setting: false leaves the MAtricks out.
         #[serde(default = "yes")]
         matricks: bool,
+        /// MA3 Embedded store setting: false stores the values of called
+        /// presets without a link to them.
+        #[serde(default = "yes")]
+        embedded: bool,
         /// MA3 Data Source Output: what the stage shows now instead of the
         /// programmer, for the selection, or every fixture without one.
         /// Remove and Release still go by the programmer.

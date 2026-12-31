@@ -407,8 +407,7 @@ impl Engine {
     fn store_source(&self, output: bool) -> Option<EngineState> {
         let frame = self.last_frame.as_ref().filter(|_| output)?;
         let sel = self.state.programmer.active_selection();
-        let wanted =
-            |f: &FixtureId| sel.is_empty() || sel.contains(f) || sel.contains(&f.main());
+        let wanted = |f: &FixtureId| sel.is_empty() || sel.contains(f) || sel.contains(&f.main());
         let mut st = self.state.clone();
         st.programmer = pult_core::state::Programmer {
             selection: sel.clone(),
@@ -1246,6 +1245,7 @@ impl Engine {
                 scope,
                 mode,
                 matricks,
+                embedded,
                 output,
             } => {
                 let from = self.store_source(output && mode != Some(StoreMode::Remove));
@@ -1257,7 +1257,7 @@ impl Engine {
                     kind,
                     scope,
                     mode,
-                    matricks,
+                    state::PresetKeep { matricks, embedded },
                 )
                 .map_err(e)?;
                 self.show_changed();

@@ -62,17 +62,19 @@ and the feature **Filter** chips.
 ### Store settings
 
 Hold **Store** for a second to set what every Store does
-without options, per screen:
+without options, per screen. The pop-up has a section for every store, one for
+cues and one for presets:
 
 | Setting | Choices |
 |---------|---------|
 | Source | Programmer, or Output: what the lamps show now, masters included, as fixed values, for the selected fixtures or for all when none are selected. Remove and Release still go by the programmer |
-| MAtricks | On (a preset keeps the MAtricks it was made with), Off |
 | If not empty | Ask (the pop-up), Merge, Overwrite, Remove, Release |
 | Cue Only | Off (tracking), On |
 | Shield tracked values | Off, ↑0, >0 (MA3 Tracking Shield: storing into an earlier cue doesn't change later cues' intensity from or above zero) |
 | Skip tracked values | Off, On (Pult, from dot2: values that already track in unchanged are not stored again) |
 | Preset Mode | Selective, Global, Universal ([chapter 5](05-presets.md)) |
+| Embedded | On (values from called presets [stay linked](05-presets.md#presets-that-take-values-from-others)), Off (they become the preset's own) |
+| MAtricks | On (a preset keeps the MAtricks it was made with), Off |
 
 **Save prefs / Load prefs** keep them.
 
