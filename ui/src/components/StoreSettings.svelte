@@ -45,7 +45,7 @@
       </section>
       <section class=""><h4>Presets</h4>
         <SetCell name="Preset Mode" {...pick('presetMode', MODE)} hint="Selective: per fixture. Global: per fixture type. Universal: every fixture with the attribute." />
-        <SetCell name="Embedded" on={d.embedded !== false} toggle={() => storePrefs.set('embedded', d.embedded === false)} hint="Values from called presets stay linked to them" />
+        <SetCell name="Link presets" on={d.embedded !== false} toggle={() => storePrefs.set('embedded', d.embedded === false)} hint="Values from called presets stay linked to them (MA3: Embedded)" />
         <SetCell name="MAtricks" on={d.matricks !== false} toggle={() => storePrefs.set('matricks', d.matricks === false)} hint="A preset keeps the MAtricks it was made with" />
       </section>
     </div>

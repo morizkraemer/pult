@@ -73,7 +73,7 @@ cues and one for presets:
 | Shield tracked values | Off, ↑0, >0 (MA3 Tracking Shield: storing into an earlier cue doesn't change later cues' intensity from or above zero) |
 | Skip tracked values | Off, On (Pult, from dot2: values that already track in unchanged are not stored again) |
 | Preset Mode | Selective, Global, Universal ([chapter 5](05-presets.md)) |
-| Embedded | On (values from called presets [stay linked](05-presets.md#presets-that-take-values-from-others)), Off (they become the preset's own) |
+| Link presets | On (MA3 calls it Embedded: values from called presets [stay linked](05-presets.md#presets-that-take-values-from-others)), Off (they become the preset's own) |
 | MAtricks | On (a preset keeps the MAtricks it was made with), Off |
 
 **Save prefs / Load prefs** keep them.

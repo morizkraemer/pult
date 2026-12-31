@@ -55,7 +55,7 @@ With only a preset called in the programmer, Store makes a preset that
 
 **A mix** works too: call Red and Wash Stage, type the dimmer at 80 and store.
 The values from Red and Wash Stage [stay linked](#presets-that-take-values-from-others)
-to them, the 80 is the new preset's own. Turn **Store settings > Embedded** off to
+to them, the 80 is the new preset's own. Turn **Store settings > Link presets** off to
 store all of them as own values, without a link.
 
 With **Store settings > Source** on Output, Store takes what the lamps show now
