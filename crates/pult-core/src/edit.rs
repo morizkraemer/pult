@@ -2453,6 +2453,10 @@ pub enum StoreMode {
     Overwrite,
     /// Add the programmer to the cue's lines.
     Merge,
+    /// Cues: the programmer goes in as new lines at the end (Add line in the
+    /// Sequence sheet). Unlike Merge, no existing line is changed or replaced;
+    /// later lines win, so the new ones play.
+    Append,
     /// Take what the programmer holds out of the cue (or preset).
     Remove,
     /// Cues: store the programmer's attributes as Release (MA3 Store

@@ -204,9 +204,11 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
 - **Lines** of the selected cue (recipes): target, content, own timing. Tap a
   line to open it in the line editor; drag a line onto another to move it;
   **+ Add line** adds an empty line and opens its **Selection** list, then
-  **Values**, whatever is in the programmer. To put programmer values into the
-  cue, use **Store** and tap the cue. Recipe cells pick from a dropdown in
-  place, as in MA3's recipe sheet.
+  **Values**, whatever is in the programmer. **Store**, then a tap on
+  **+ Add line**, adds the programmer as new lines at the end; the lines
+  already there stay as they are. (**Store** and a tap on the cue asks Merge,
+  Overwrite or Remove instead.) Recipe cells pick from a dropdown in place, as
+  in MA3's recipe sheet.
   A line's **Fade** and **Delay** cells show per-fixture times too. Typing a
   time replaces them; clearing the cell (Please on nothing, or the **Cue
   time** key in the calculator) makes the line follow the cue's time again.

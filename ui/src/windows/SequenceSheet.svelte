@@ -252,13 +252,28 @@
   // ---- lines
   // Add line always adds an empty recipe line and opens its Selection list,
   // whatever is in the programmer (Moriz 31 Dec; MA3 Edit Cue > Recipes: add a line,
-  // then pick Selection / Values / MAtricks). Programmer values go in with Store.
+  // then pick Selection / Values / MAtricks). Store, then a tap on it, puts the
+  // programmer in instead (storeLines).
   async function addLine() {
     if (!cue || !seq) return;
     const at = cue.lines.length;
     try {
       await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
       openNew = at;
+    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  }
+  // Store waiting on the command line, then + Add line: the programmer goes in as
+  // new lines at the end (append: a merge changes or replaces lines and may add none).
+  const storing = $derived(/^\s*sto\w*\s*$/i.test(ui.line));
+  async function storeLines() {
+    if (!cue || !seq) return;
+    ui.line = ''; armed = null;
+    // While the cue is edited the programmer holds the cue itself: this would double its lines.
+    if (editing) { ui.echo = { text: `Cue ${cueNum(cue.number)} is open in the programmer: store it on the cue instead`, error: true }; return; }
+    const n = cueNum(cue.number);
+    try {
+      await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode: 'append', ...sourceOf() });
+      ui.echo = { text: `Store: programmer added to Cue ${n} as new lines`, error: false };
     } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   // The line editor pop-up (boards 17A/17B).
@@ -677,7 +692,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', addLine)} title="Adds an empty line: pick a group, preset, MAtricks"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : 'Add line'}</td></tr>
+        <tr class="addr" class:arm={armed === 'line' || storing} data-cur="add" onclick={() => (storing ? void storeLines() : armed2('line', addLine))} title="Adds an empty line: pick a group, preset, MAtricks. Store, then tap here: the programmer goes in as new lines"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : storing ? 'Store as new line' : 'Add line'}</td></tr>
       {/if}
     </tbody>
   </table></div>
