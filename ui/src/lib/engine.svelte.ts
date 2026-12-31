@@ -1,6 +1,7 @@
 // The one connection to pultd. Holds the latest show and state snapshot as
 // reactive values; everything on screen reads from here.
 
+import { keepParts } from './keepParts';
 import type { Command, Show, Snapshot } from './types';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
@@ -171,6 +172,9 @@ class Engine {
     const prev = this.snap;
     const prog = JSON.stringify(msg.state?.programmer);
     if (prev && prog === this.lastProg) msg.state.programmer = prev.state.programmer;
+    // While a value moves, its selection and lines don't: what hangs on
+    // those alone (preset pools) has nothing to work out again.
+    else if (prev && msg.state?.programmer) keepParts(prev.state.programmer, msg.state.programmer);
     this.lastProg = prog;
     const sel = JSON.stringify(msg.selection);
     if (prev && sel === this.lastSel) msg.selection = prev.selection;
