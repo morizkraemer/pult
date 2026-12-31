@@ -250,23 +250,16 @@
   }
 
   // ---- lines
-  const isEmptyProgrammer = () => { const p = engine.snap?.state.programmer; return !p || (Object.keys(p.values ?? {}).length === 0 && !(p.lines ?? []).length); };
-  // Add line always adds a line: the programmer goes in as new lines at the end
-  // (append, not merge: a merge changes or replaces lines and may add none).
-  // With an empty programmer, or while this cue is being edited (the programmer
-  // then holds the cue itself), an empty recipe line whose Selection list opens
-  // (MA3 Edit Cue > Recipes: add a line, then pick Selection / Values / MAtricks).
+  // Add line always adds an empty recipe line and opens its Selection list,
+  // whatever is in the programmer (Moriz 31 Dec; MA3 Edit Cue > Recipes: add a line,
+  // then pick Selection / Values / MAtricks). Programmer values go in with Store.
   async function addLine() {
     if (!cue || !seq) return;
-    if (editing || isEmptyProgrammer()) {
-      const at = cue.lines.length;
-      try {
-        await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
-        openNew = at;
-      } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
-      return;
-    }
-    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode: 'append', ...sourceOf() }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+    const at = cue.lines.length;
+    try {
+      await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
+      openNew = at;
+    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   // The line editor pop-up (boards 17A/17B).
   let lineEdit = $state(false);
@@ -684,7 +677,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', addLine)} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : 'Add line'}</td></tr>
+        <tr class="addr" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', addLine)} title="Adds an empty line: pick a group, preset, MAtricks"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : 'Add line'}</td></tr>
       {/if}
     </tbody>
   </table></div>

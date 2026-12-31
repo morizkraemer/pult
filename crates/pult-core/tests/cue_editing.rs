@@ -940,34 +940,3 @@ fn a_static_line_after_a_phaser_takes_its_keys_over() {
         assert_eq!(dmx(&show, &st, 10.0 + i as f64 * 0.05, 2), 0);
     }
 }
-
-/// Add line in the Sequence sheet: the programmer always becomes new lines,
-/// also where a merge would change or replace a line on the same target.
-#[test]
-fn store_append_always_adds_lines_and_keeps_the_old_ones() {
-    let mut show = sample_show();
-    let mut st = EngineState::default();
-    st.select_group(&show, 1).unwrap();
-    st.apply_preset(&show, 4).unwrap(); // a colour: cue 2 has one on Group 1
-    let lines = |show: &Show| show.sequence(1).unwrap().cues[1].lines.clone();
-    let before = lines(&show);
-    for n in 1..=2 {
-        store_cue(
-            &mut show,
-            &st,
-            1,
-            Some(2.0),
-            None,
-            None,
-            StoreMode::Append,
-            false,
-            &[],
-            Default::default(),
-        )
-        .unwrap();
-        let after = lines(&show);
-        assert_eq!(after.len(), before.len() + n);
-        assert_eq!(after[..before.len()], before[..]);
-        assert_eq!(after.last().unwrap().content, LineContent::Preset(4));
-    }
-}
