@@ -28,8 +28,11 @@ export function fixedLevels(p: Preset): FixedLevels {
 function readLevels(p: Preset): FixedLevels {
   const c = p.content;
   const out: FixedLevels = { shared: {}, types: {}, fixtures: {} };
+  // Once per attribute: asking goes through every unit the preset has values for.
+  const moved = new Map<string, boolean>();
+  const moves = (a: string) => { let m = moved.get(a); if (m === undefined) moved.set(a, (m = movesAbsolute(c, a))); return m; };
   const take = (from: AttributeValues | undefined, into: AttributeValues) => {
-    for (const [a, v] of Object.entries(from ?? {})) if (!movesAbsolute(c, a) && into[a] === undefined) into[a] = v;
+    for (const [a, v] of Object.entries(from ?? {})) if (!moves(a) && into[a] === undefined) into[a] = v;
   };
   if (c.mode === 'relative') return out;
   for (const s of c.steps) {

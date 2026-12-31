@@ -132,7 +132,13 @@ export function speedText(p: Phaser, speed = 1): { bpm: string; hz: string; sec:
 }
 
 /** A preset's phaser: its content, when anything in it moves (model.rs Preset::phaser). */
-export const presetPhaser = (p: Preset): Phaser | null => (isMoving(p.content) ? p.content : null);
+export function presetPhaser(p: Preset): Phaser | null {
+  let m = movingPresets.get(p);
+  if (m === undefined) movingPresets.set(p, (m = isMoving(p.content)));
+  return m ? p.content : null;
+}
+// Kept per preset (never changed in place): pools ask several times per tile.
+const movingPresets = new WeakMap<Preset, boolean>();
 
 /** The phaser a line runs: held inline, or in the preset it calls (engine CueLine::phaser). */
 export function linePhaser(show: Show, line: CueLine): Phaser | null {

@@ -579,7 +579,7 @@
     <button type="button" class="lay grp" class:on={g === lgroup} style="border-top:3px solid {LAYER_COLOR[g.kind]}" title={g.label} onclick={() => pickLayerGroup(g)}>{W >= 1500 ? g.label : g.short}{#each ks as k, i (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (ks.length - 1 - i) * 8}px"></i>{/each}</button>
   {/each}
 {/snippet}
-{#snippet layerButtons(list: Layer[] = lgroup.layers)}
+{#snippet layerButtons(list: Layer[])}
   {#each LAYERS.filter((l) => list.includes(l.id)) as l (l.id)}
     <button type="button" class="lay" class:on={l.id === layer} style={layerStyle(l.id)} title={l.label} onclick={() => pickLayer(l.id)}>{size === 'L' && W < 1500 ? l.short : l.label}{#if layerMark(l.id)}<i class="ld" style="background:{MARK_COLOR[layerMark(l.id)!]}"></i>{/if}</button>
   {/each}
@@ -689,7 +689,7 @@
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
         <div class="grps">{@render groupButtons()}</div>
         <span class="arw" aria-hidden="true"><Icon n="right" /></span>
-        <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons()}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
+        <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons(lgroup.layers)}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
         {@render stepBlock(true)}
       </div>
       <div class="r3">

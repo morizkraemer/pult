@@ -10,5 +10,5 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: { '/ws': { target: 'ws://127.0.0.1:7400', ws: true }, '/frames': { target: 'ws://127.0.0.1:7400', ws: true }, '/decks': 'http://127.0.0.1:7400', '/fixture-body': 'http://127.0.0.1:7400' },
   },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts'], setupFiles: ['src/lib/testSetup.ts'] },
 });
