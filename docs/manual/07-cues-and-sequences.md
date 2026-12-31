@@ -203,8 +203,9 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
     second adds. A tap anywhere else, or 4 s, cancels.
 - **Lines** of the selected cue (recipes): target, content, own timing. Tap a
   line to open it in the line editor; drag a line onto another to move it;
-  **+ Add line** merges the programmer as a new line. With an empty
-  programmer it adds an empty line and opens the line editor with
+  **+ Add line** always adds: the programmer goes in as new lines at the end,
+  and the lines already there stay as they are. With an empty programmer, or
+  while the cue is open with **Edit**, it adds an empty line and opens the line editor with
   **Selection** armed, then **Values**; tapping groups, presets or the
   *MAtricks* pool fills the armed box. Recipe cells pick from a dropdown in
   place, as in MA3's recipe sheet.

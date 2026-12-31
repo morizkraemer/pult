@@ -4833,6 +4833,7 @@ pub fn store_cue_with(
         Some(c) => {
             match mode {
                 StoreMode::Overwrite => c.lines = lines,
+                StoreMode::Append => c.lines.extend(lines),
                 StoreMode::Release => {
                     crate::edit::remove_from_lines(
                         &snapshot,
@@ -5218,6 +5219,11 @@ fn write_preset(
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
     use crate::edit::{PresetScope, StoreMode};
+    if mode == Some(StoreMode::Append) {
+        return Err(StateError::Invalid(
+            "append is a cue store option, not a preset one".into(),
+        ));
+    }
     if mode == Some(StoreMode::Release) {
         return Err(StateError::Invalid(
             "release is a cue store option, not a preset one".into(),

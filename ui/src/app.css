@@ -108,14 +108,14 @@ tr[data-cursor] > td:last-child { box-shadow: inset -2px 2px #d8d8d8, inset 0 -2
 @media (any-pointer: fine) {
   .sb-v .sb-thumb:hover { left: 3px; right: 1px; }
 }
-/* Finger: the whole rail grabs, and the grab zone reaches 24 px into the list. */
+/* Finger: the whole rail grabs, and the side rail's grab zone reaches 24 px into the list.
+   Not the bottom rail's: it would cover the list's last row (+ Add line, + Add cue). */
 .touch .sb-v .sb-thumb { left: 6px; right: 3px; }
 .touch .sb-v .sb-thumb.on { left: 5px; right: 2px; }
 .touch .sb-v .sb-thumb::after { width: 8px; }
 .touch .sb-tick { width: 3px; }
 .touch .sb-h .sb-thumb { top: 4px; bottom: 4px; }
 .touch .sb-v::before { content: ''; position: absolute; top: var(--sb-corner, 0px); bottom: 0; left: -25px; width: 25px; }
-.touch .sb-h::before { content: ''; position: absolute; left: 0; right: 0; top: -25px; height: 25px; }
 .sb-cur { position: absolute; z-index: 2; transform: translateX(-50%); height: 26px; display: flex; align-items: center; padding: 0 12px;
   background: #16201a; border: 1px solid var(--run-line); color: var(--run); font-size: 11px; border-radius: 13px; white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .6); max-width: 90%; text-overflow: ellipsis; }
