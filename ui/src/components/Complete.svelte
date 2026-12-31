@@ -59,7 +59,7 @@
       <span class="ty" aria-hidden="true">{value}</span>
       <button type="button" tabindex="-1" aria-label="Complete: {cur.word}{cur.name ? ` ${cur.name}` : ''}"
         onpointerdown={(e) => { e.preventDefault(); e.stopPropagation(); }} onclick={() => take(cur)}>
-        {#if g.swap}<span class="to">=</span>{/if}<span>{g.rest}</span>{#if cur.name}<span class="nm">{cur.name}</span>{/if}{#if list.length > 1}<span class="ct">{at + 1}/{list.length}</span>{/if}
+        <span class:swap={g.swap}>{g.rest}</span>{#if cur.name}<span class="nm">{cur.name}</span>{/if}
       </button>
     </span>
   {/if}
@@ -70,7 +70,7 @@
   .gh { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; }
   .ty { visibility: hidden; flex: none; }
   button { pointer-events: auto; align-self: stretch; min-width: 44px; display: flex; align-items: center; padding: 0 12px 0 0; border: 0; background: none; color: #7d7d7d; font: inherit; white-space: pre; }
-  .to { margin: 0 8px; }
-  .nm { margin-left: 10px; }
-  .ct { margin-left: 14px; font-size: 11px; }
+  .swap { margin-left: 20px; }
+  /* A name is not part of the command: in the UI font, not the line's. */
+  .nm { margin-left: 10px; font-family: Inter, system-ui, sans-serif; font-size: 13px; }
 </style>

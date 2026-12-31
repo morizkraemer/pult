@@ -16,10 +16,10 @@ Names go in quotes, or without quotes at the end of a Label command.
 
 While you type, the rest of the word stands faintly in the line itself: `St`
 shows `ore` after it, for Store. Stored objects show their name: `Group ba`
-shows `= 2 Back spots`, and Tab puts the number in.
+shows `2 Back spots` after it, and Tab puts the number in.
 
 - **Tab** or a tap on the faint text takes it.
-- **Up** and **Down** step through the other matches; `1/2` says how many there are.
+- **Up** and **Down** step through the other matches.
 - **Enter** always runs exactly what is typed.
 - **Escape** clears the line.
 
