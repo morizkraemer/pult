@@ -9,7 +9,6 @@
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
   import { thru } from '../lib/stage3d/geo';
@@ -774,12 +773,14 @@
     {/if}
   </section>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
-    {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
+  <section class="win" aria-label="Patch" style="flex:2 1 0;min-width:0">
     <div class="pt">
+      <!-- One row, level with the editor's tabs: the tabs, then what belongs to the open one (Moriz, 31 Dec). -->
       <div class="tabs">
         <button type="button" class="tab" class:on={shown === 'list'} onclick={() => showTab('list')}>List</button>
         <button type="button" class="tab" class:on={shown === 'diagram'} onclick={() => showTab('diagram')}>Diagram</button>
+        {#if shown === 'list'}<span class="who">{pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}</span>
+        {:else}{@render universeBar()}{/if}
       </div>
       {#if shown === 'diagram'}{@render universeMap()}{:else}
       <div class="scroll" use:scrollbar bind:this={listEl}>
@@ -819,11 +820,10 @@
         <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
       </div>
     </div>
-  </Window>
+  </section>
 </div>
 
-{#snippet universeMap()}
-  <div class="uni">
+{#snippet universeBar()}
     <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
       <div class="legend">
         <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
@@ -832,7 +832,11 @@
       </div>
       <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe"><Icon n="left" /></button>
       <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe"><Icon n="right" /></button>
-      <span>{artnetLabel}</span></div>
+      {#if COLS === 32}<span>{artnetLabel}</span>{/if}</div>
+{/snippet}
+
+{#snippet universeMap()}
+  <div class="uni">
     <div class="mscroll" use:scrollbar bind:clientWidth={mapW} bind:clientHeight={mapH}>
       <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
       <div class="rows" style="--rh:{rowH}px" aria-hidden="true">{#each { length: ROWS } as _, r}<span>{r * COLS + 1}</span>{/each}</div>
@@ -875,7 +879,7 @@
   .cap { flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; color: var(--bright); }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
   .uni { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .uni .uh { flex: none; min-height: 44px; padding: 0 8px; }
+  .tabs .uh { flex: 1; min-width: 0; padding: 0 2px 0 16px; } .tabs .uh .kind { width: 44px; height: 34px; flex: none; }
   .mscroll { flex: 1; min-height: 0; overflow: auto; display: flex; }
   /* Details as a list: name left, value right, the whole row is the target. */
   .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
