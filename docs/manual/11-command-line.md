@@ -19,10 +19,13 @@ shows `ore` after it, for Store. Stored objects show their name: `Group ba`
 shows `2 Back spots` after it, and Tab puts the number in. Nothing is suggested
 before a word is started.
 
+A word is grey while you type it and turns white once Pult knows it: a keyword or
+its short form, a number, a name in quotes. A word that stays grey is not valid there.
+
 - **Tab** or a tap on the faint text takes it.
 - **Space** writes a short form out in full: `del` becomes `Delete`, `g` becomes `Group`.
 - **Up** and **Down** step through the other matches.
-- **Enter** always runs exactly what is typed.
+- **Enter** runs the line; a suggestion you did not take is not part of it.
 - **Escape** clears the line.
 
 Up and Down go through the history while nothing is suggested. The macro editor

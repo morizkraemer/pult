@@ -12,6 +12,7 @@
   import ShortcutKeys from './ShortcutKeys.svelte';
   import Icon from './Icon.svelte';
   let input = $state<HTMLInputElement>()!;
+  let complete = $state<Complete>()!;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
   // line must not bring up the OS keyboard over half the desk. A hardware
@@ -40,6 +41,7 @@
   // stays, with its keyboard, to be corrected.
   async function enter() {
     hist = -1;
+    complete.finish();
     if (ui.line.trim() && !(await ui.run())) return;
     keyboard.detach(input);
     if (osKeyboard) input.blur();
@@ -73,7 +75,7 @@
 
 <div class="cl" data-cmdline-bar>
   <label for="cmdline" class="m dim">Pult&gt;</label>
-  <Complete el={input} bind:value={ui.line}>
+  <Complete bind:this={complete} el={input} bind:value={ui.line}>
     <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
       placeholder={shortcuts.on ? `Shortcuts: ${hint} · numbers, Enter, Backspace type · Shift+letter types` : 'Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …'} />
   </Complete>

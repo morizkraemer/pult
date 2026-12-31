@@ -2,7 +2,7 @@
 // the text typed so far. Only suggestions; Enter always runs the line as typed.
 import { presetAddress } from './types';
 import type { Show } from './types';
-import { WORDS } from './commandline';
+import { WORDS, parse } from './commandline';
 
 export interface Suggestion { /** Put in place of the last word. */ word: string; /** The object's name. */ name?: string }
 export interface Pools { show: Show | null | undefined; macros: { id: number; name: string }[]; views: { id: number; name: string }[]; sequence: number | null }
@@ -86,4 +86,22 @@ export function writeOut(line: string, p: Pools, macro = false): string {
   const val = last === 'at' ? VALUES.find((v) => v.toLowerCase().startsWith(m[2].toLowerCase())) : undefined;
   const word = val ?? (means ? FULL.get(means) : list.length === 1 && !list[0].name && /^[a-z]/i.test(list[0].word) ? list[0].word : undefined);
   return word ? `${m[1]}${word} ` : line;
+}
+
+/** The line cut into words and gaps, each word with whether Pult knows it there:
+ * it reads as part of a command, or Space would write it out as a keyword. */
+export function check(line: string, p: Pools, macro = false): { text: string; ok: boolean }[] {
+  const parts = [...line.matchAll(/\s+|"[^"]*"?|\S+/g)];
+  return parts.map((m, i) => {
+    const text = m[0], t = text.toLowerCase(), upTo = line.slice(0, m.index + text.length);
+    if (/^\s/.test(text)) return { text, ok: true };
+    // These start a line of their own kind, which parse() knows only as a whole.
+    if (i === 0 && (t === 'output' || t === 'grid' || (macro && t === 'wait'))) return { text, ok: true };
+    let error = '';
+    try { parse(upTo); return { text, ok: true }; } catch (e) { error = (e as Error).message; }
+    if (error === `"${text}" must come first` || (what(t) === 'at' && error === 'At given twice')) return { text, ok: false };
+    // The line isn't whole yet ("Fixture 1 Thru") or an earlier word is wrong: judge the word itself.
+    const known = what(t) !== undefined || /^["/]|^[\d.+-]+$/.test(text);
+    return { text, ok: known || (i === parts.length - 1 && writeOut(`${upTo} `, p, macro) !== `${upTo} `) };
+  });
 }

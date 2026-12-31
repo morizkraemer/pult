@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { complete, ghost, inline, writeOut, type Pools } from './complete';
+import { check, complete, ghost, inline, writeOut, type Pools } from './complete';
 const p = { show: { groups: [{ id: 1, name: 'Spots' }, { id: 2, name: 'Back spots' }, { id: 12, name: 'Movers' }], sequences: [{ id: 1, name: 'Main', cues: [{ number: 1.5, name: 'Intro' }] }], fixtures: [], presets: [], executors: [] }, macros: [{ id: 3, name: 'Blackout' }], views: [], sequence: 1 } as unknown as Pools;
 const w = (l: string, m = false) => complete(l, p, m).list.map((x) => x.word);
 describe('complete', () => {
@@ -28,5 +28,12 @@ describe('complete', () => {
   });
   it('shows the word that Space writes', () => {
     for (const s of ['pa', 'st', 'del', 'c', 'g', 'e', 'co', 'mo', 'la', 'ma', 'up']) expect(`${w(s)[0]} `).toBe(writeOut(`${s} `, p));
+  });
+  it('knows which words are valid', () => {
+    const bad = (l: string, m = false) => check(l, p, m).filter((x) => !x.ok).map((x) => x.text);
+    for (const l of ['del', 'dele', 'Delete Group 1', '1 Thru', 'Group 1+3 At 50', 'Label Group 1 Front wash', 'Store Group 4 "Front', 'Go Cue 5 Fade 2', 'Attribute Pan At 10', 'Output on', 'Store Cue 1 /merge', 'Phase 0 Thru 270', 'Set Cue 1 Property "Assert" "Assert"']) expect([l, bad(l)]).toEqual([l, []]);
+    expect(bad('s')).toEqual(['s']); expect(bad('Group ba')).toEqual(['ba']); expect(bad('Grup 1 At 50')).toEqual(['Grup']); expect(bad('Fixture 1 Thru x')).toEqual(['x']); expect(bad('Delete Store')).toEqual(['Store']);
+    expect(bad('dele Group 1')).toEqual(['dele']); expect(bad('Wait 1')).toEqual(['Wait']); expect(bad('Wait 1', true)).toEqual([]);
+    expect(check('Group  1 ', p).map((x) => x.text).join('')).toBe('Group  1 ');
   });
 });
