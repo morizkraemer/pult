@@ -193,6 +193,7 @@
         <div class="fk med">
           <button type="button" class="k f" onclick={back}>Back</button>
           <button type="button" class="k f" onclick={() => { text = ''; caret(0); }}>Clear</button>
+          <button type="button" class="k f" onclick={sign}>+/−</button>
           <button type="button" class="k f" onclick={() => put('%')}>%</button>
           <button type="button" class="k pl" onclick={please}>Please</button>
         </div>
@@ -206,6 +207,7 @@
     </div>
     {#if size === 'small'}
       <div class="sm">
+        {#if !more}<button type="button" class="k f" onclick={sign}>+/−</button>{/if}
         {#if tabs.length || r.thru}<button type="button" class="k f" onclick={() => (more = !more)}>{more ? 'Pad' : 'More'}</button>{/if}
         {#if more && r.thru}<button type="button" class="k th" onclick={thru}>Thru</button>{/if}
         <button type="button" class="k pl" onclick={please}>Please</button>
@@ -247,8 +249,8 @@
      to be a 46 px key in a 36 px row and stuck out of the pop-up). */
   .fk { width: 150px; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(32px, 1fr)) minmax(42px, 1.3fr); gap: 3px; }
   .fk .pl { grid-column: span 2; }
-  .fk.med { width: 100px; grid-template-columns: 1fr; grid-auto-rows: 50px; }
-  .fk.med .pl { grid-column: auto; height: auto; }
+  .fk.med { width: 110px; grid-template-rows: repeat(4, 50px); }
+  .fk.med .pl { grid-row: span 2; }
   .k { background: #222; border: 1px solid #3a3a3a; color: #ececec; font-size: 16px; border-radius: 2px; padding: 0; min-width: 0; }
   .k:active { filter: brightness(1.5); }
   .k.f { font-size: 12px; color: #cfcfcf; background: #1d1d1d; }
