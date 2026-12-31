@@ -3,19 +3,24 @@
   // on/off = the whole cell, a choice = tap opens Pult's Dropdown, a size =
   // minus and plus beside the value (tap the value for the list), an action = red.
   // `off` greys it but keeps its place: nothing on a settings page comes or goes.
-  import PickDropdown from './PickDropdown.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
+  import PickDropdown, { canPick, tapPick, type PickSpec } from './PickDropdown.svelte';
   import Icon from './Icon.svelte';
 
   type Opt = { label: string; on: boolean; run: () => void };
-  let { name, value = '', on, toggle, opts, step, run, plain = false, key = false, off = false, dead = false, hint, pos, min = 0 }: {
+  let { name, value = '', on, toggle, opts, step, run, plain = false, key = false, off = false, dead = false, hint, objects = false, pos, min = 0 }: {
     name: string; value?: string; on?: boolean; toggle?: () => void; opts?: Opt[];
     /** Step size settings through `opts`. */ step?: boolean; run?: () => void; /** An action that takes nothing away: not red. */ plain?: boolean;
     /** Inside a panel: a small key instead of a cell. */ key?: boolean;
     /** Its part is off: grey, still settable. */ off?: boolean; /** Nothing to set right now. */ dead?: boolean; hint?: string;
+    /** The choices are things from the show or the hardware: two of them open the list (lib/pickRule). */ objects?: boolean;
     /** Stepping: where the value is in `opts` when the marked one is Auto, and the first real step. */ pos?: number; min?: number } = $props();
   let at = $state<DOMRect | null>(null);
   const i = $derived(pos ?? opts?.findIndex((o) => o.on) ?? -1);
   const open = (e: MouseEvent) => (at = (e.currentTarget as HTMLElement).getBoundingClientRect());
+  const spec = $derived<PickSpec>({ title: name, numbers: false, fixed: !objects, choices: (opts ?? []).map((o, n) => ({ words: String(n), no: '', name: o.label, on: o.on })), onpick: (w) => w != null && opts?.[Number(w)].run() });
+  const two = $derived(!objects && opts?.length === 2), set = $derived(!canPick(spec));
+  let holdAt: DOMRect | null = null;
 </script>
 
 {#if toggle}
@@ -29,9 +34,10 @@
 {:else if run}
   <button type="button" class="st" class:red={!plain} class:key class:off disabled={dead} title={hint} onclick={run}><span class="nm">{name}</span><span class="v">{value}</span></button>
 {:else}
-  <button type="button" class="st" class:key class:off disabled={dead} title={hint} aria-haspopup="listbox" onclick={open}><span class="nm">{name}</span><span class="v">{value}</span><span class="ch"><Icon n="right" /></span></button>
+  <button type="button" class="st" class:key class:off disabled={dead || set} title={hint} aria-haspopup={two ? undefined : 'listbox'} onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}
+    use:holdAction={two && !dead ? () => (at = holdAt) : null} onclick={(e) => tapPick(spec, () => open(e))}><span class="nm">{name}</span><span class="v">{value}</span><span class="ch">{#if !set}<Icon n={two ? 'swap' : 'right'} />{/if}</span></button>
 {/if}
-{#if at && opts}<PickDropdown {at} spec={{ title: name, numbers: false, choices: opts.map((o, n) => ({ words: String(n), no: '', name: o.label, on: o.on })), onpick: (w) => w != null && opts[Number(w)].run() }} onclose={() => (at = null)} />{/if}
+{#if at && opts}<PickDropdown {at} {spec} onclose={() => (at = null)} />{/if}
 
 <style>
   .st { position: relative; min-width: 0; min-height: 56px;  height: 100%; width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 0 14px; border: 0; border-radius: 0; background: #232323; color: #b8b8b8; font: inherit; font-size: 12.5px; text-align: left; }

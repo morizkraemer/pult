@@ -20,4 +20,4 @@ export function references(show: Show, o: { group: number } | { preset: number }
   return out;
 }
 export const refText = (n: number) => (n ? `${n} place${n > 1 ? 's' : ''}` : 'Not used');
-export const refSpec = (list: Ref[]): PickSpec => ({ title: 'References', numbers: false, choices: list.map((r, i) => ({ words: String(i), no: '', name: r.name, note: r.note, on: false })), onpick: (w) => w != null && list[Number(w)].open?.() });
+export const refSpec = (list: Ref[]): PickSpec => ({ title: 'References', numbers: false, list: !list[0]?.open, choices: list.map((r, i) => ({ words: String(i), no: '', name: r.name, note: r.note, on: false })), onpick: (w) => w != null && list[Number(w)].open?.() });

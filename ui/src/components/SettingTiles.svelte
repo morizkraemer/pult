@@ -5,7 +5,8 @@
   import type { SettingDef } from '../windows/registry';
   import { engine } from '../lib/engine.svelte';
   import { calc } from '../lib/calc.svelte';
-  import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
+  import PickDropdown, { canPick, tapPick, type PickSpec } from './PickDropdown.svelte';
   import Icon from './Icon.svelte';
 
   type Value = string | number | boolean;
@@ -19,12 +20,13 @@
     const r = d.number ?? d.slider!;
     calc.open({ title: d.label, unit: d.slider ? '%' : undefined, value: Number(value(d)), min: r.min, max: r.max, integer: true, anchor: at, apply: (v) => set(d.key, Math.min(r.max, Math.max(r.min, Math.round(v)))) });
   }
-  function open(d: SettingDef, el: Element) {
-    const at = el.getBoundingClientRect(), o = opts(d);
-    if (d.number) return type(d, at);
-    list = { at, spec: { title: d.label, hint: d.hint, numbers: false, choices: o.map((c, i) => ({ words: String(i), no: '', name: c.label, on: c.value === value(d) })),
-      onpick: (w) => w != null && set(d.key, o[Number(w)].value) } };
-  }
+  let holdAt: DOMRect | null = null;
+  const spec = (d: SettingDef): PickSpec => {
+    const o = opts(d);
+    return { title: d.label, hint: d.hint, numbers: false, fixed: !d.objects, choices: o.map((c, i) => ({ words: String(i), no: '', name: c.label, on: c.value === value(d) })),
+      onpick: (w) => w != null && set(d.key, o[Number(w)].value) };
+  };
+  const open = (d: SettingDef, at: DOMRect) => (d.number ? type(d, at) : (list = { at, spec: spec(d) }));
 </script>
 
 <div class="sts">
@@ -42,7 +44,11 @@
           {@const on = value(d) === true}
           <button type="button" class="st tg" class:on title={d.hint} aria-pressed={on} onclick={() => set(d.key, !on)}><span class="nm">{d.label}</span><span class="v">{on ? 'On' : 'Off'}</span><span class="ch"></span></button>
         {:else}
-          <button type="button" class="st" title={d.hint} aria-haspopup={d.number ? 'dialog' : 'listbox'} onclick={(e) => open(d, e.currentTarget)}><span class="nm">{d.label}</span><span class="v">{text(d)}</span><span class="ch"><Icon n="right" /></span></button>
+          {@const two = !d.objects && !d.number && opts(d).length === 2}
+          {@const dead = !d.number && !canPick(spec(d))}
+          <button type="button" class="st" title={d.hint} disabled={dead} aria-haspopup={d.number ? 'dialog' : two ? undefined : 'listbox'}
+            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())} use:holdAction={two ? () => holdAt && open(d, holdAt) : null}
+            onclick={(e) => { const at = e.currentTarget.getBoundingClientRect(); if (d.number) type(d, at); else tapPick(spec(d), () => open(d, at)); }}><span class="nm">{d.label}</span><span class="v">{text(d)}</span><span class="ch">{#if !dead}<Icon n={two ? 'swap' : 'right'} />{/if}</span></button>
         {/if}
       {/each}
     </div>

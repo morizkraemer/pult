@@ -59,6 +59,8 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
   section?: string;
   /** One short line under the setting. */
   hint?: string;
+  /** The choices are things from the show or the hardware (lib/pickRule: two of them don't switch on a tap). */
+  objects?: boolean;
   /** A typed number (opens the calculator) instead of a list. */
   number?: { min: number; max: number };
   /** A slider in percent (no choices). The pop-up then opens beside the window, so the change is seen. */
@@ -108,7 +110,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'layout', name: 'Layout view', min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Layout View Settings, grouped by what you do with them.
-    settings: [{ section: 'Layout', key: 'layout', label: 'Shows', default: 'selected', hint: 'Selected follows the Layouts pool and Layout n.',
+    settings: [{ section: 'Layout', key: 'layout', objects: true, label: 'Shows', default: 'selected', hint: 'Selected follows the Layouts pool and Layout n.',
       choices: (show) => [{ value: 'selected', label: 'Selected' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
       { section: 'Live', key: 'lock', label: 'Lock', default: false, hint: 'Play only: no Setup key, nothing moves, no zoom.',
         choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
@@ -153,7 +155,7 @@ export const WINDOWS: WindowDef[] = [
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
   { type: 'sequence-sheet', name: 'Sequence sheet', min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
     props: (w) => ({ settings: w.settings ?? {}, winId: w.id }),
-    settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
+    settings: [{ key: 'sequence', objects: true, label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'panels', label: 'Panels', default: 'all',
         choices: () => [{ value: 'all', label: 'Cue list and Values (Lines, Content, Cue settings)' }, { value: 'lines', label: 'Cue list and Values without Cue settings' }, { value: 'list', label: 'Cue list only (playback)' }] },
@@ -170,7 +172,7 @@ export const WINDOWS: WindowDef[] = [
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
   { type: 'track-sheet', name: 'Tracking sheet', min: { w: 6, h: 3 }, body: TrackSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
+    settings: [{ key: 'sequence', objects: true, label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'attributes', label: 'Attributes', default: 'feature',
         choices: () => [{ value: 'feature', label: 'Current feature group' }, { value: 'all', label: 'All' }] }],
@@ -210,7 +212,7 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // A surface from Menu > Surfaces, drawn in its shape.
     settings: [
-      { key: 'surface', label: 'Surface', default: '', choices: (show) => [
+      { key: 'surface', objects: true, label: 'Surface', default: '', choices: (show) => [
         { value: '', label: 'Ask (pick in the window)' },
         ...readControllers(show).map((c) => ({ value: c.id, label: `${c.number} ${c.name}` }))] },
       { key: 'display', label: 'Display', default: 'auto', choices: () => [{ value: 'auto', label: 'Auto (controls when they fit)' }, { value: 'controls', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }, { value: 'info', label: 'Display only (no keys or knobs)' }] },
@@ -219,7 +221,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'button-executors', name: 'Button executors', min: { w: 2, h: 2 }, body: ButtonExecutors,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [
-      { key: 'page', label: 'Page', default: 'follow',
+      { key: 'page', objects: true, label: 'Page', default: 'follow',
         choices: (show) => {
           const top = Math.max(10, ...(show?.pages ?? []).map((p) => p.number), ...(show?.executors ?? []).map((e) => e.page));
           return [{ value: 'follow', label: 'Follows current page' },
@@ -227,7 +229,7 @@ export const WINDOWS: WindowDef[] = [
         } },
       // The row the window starts at (rows of the button grid, so columns
       // stay fixed); two windows can show different rows of buttons.
-      { key: 'first', label: 'First executor', default: 'auto',
+      { key: 'first', objects: true, label: 'First executor', default: 'auto',
         choices: (show) => {
           const g = gridWidth(show?.input), f = ringFirst(show?.input);
           return [{ value: 'auto', label: `${f} (first of the ring surface)` },
@@ -238,8 +240,8 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [1, 2, 3, 4, 5, 6, 8, 10, 12, 16].map((n) => ({ value: n, label: String(n) })) },
       // Wide enough for a row of the button grid, the window draws every ring;
       // narrower, it shows this ring's buttons (laid out like the pads).
-      { key: 'ring', label: 'Controller ring', default: 'first',
-        choices: (show) => [{ value: 'first', label: 'First ring' }, ...rings(show).map((r) => ({ value: r.device, label: `${r.tag} · ${r.device}` })), { value: 'none', label: 'None' }] },
+      { key: 'ring', objects: true, label: 'Controller ring', default: 'first',
+        choices: (show) => [{ value: 'first', label: 'First ring' }, ...(rings(show).length > 1 ? rings(show) : []).map((r) => ({ value: r.device, label: `${r.tag} · ${r.device}` })), { value: 'none', label: 'None' }] },
       EMPTY,
       { key: 'label', label: 'Label', default: 'full', choices: () => [{ value: 'full', label: 'Number, name and key' }, { value: 'name', label: 'Name only' }] },
     ],

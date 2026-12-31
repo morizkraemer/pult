@@ -20,7 +20,7 @@
   import { onMount } from 'svelte';
   import { recook } from '../lib/recook.svelte';
   import { appearanceSpec } from '../lib/pickSpecs';
-  import PickDropdown from './PickDropdown.svelte';
+  import PickDropdown, { tapPick } from './PickDropdown.svelte';
   import Look from './Look.svelte';
   import Icon from './Icon.svelte';
 
@@ -47,7 +47,7 @@
   function rename(v: string) { if (!naming) return; naming = false; if (!v.trim() || v === name) return; if (onrename) onrename(v.trim()); else void ui.run(`Label ${words} "${v.trim()}"`, true); }
   const cur = $derived(look == null ? undefined : engine.show?.appearances?.find((a) => a.id === look));
   const lookSpec = () => appearanceSpec(engine.show, 'Appearance', look, 'None', (n) => void ui.run(`Assign Appearance ${n ?? 0} At ${words}`, true));
-  const tap = (c: PopCell, el: Element) => (c.dd ? (list = { spec: c.dd(), at: el.getBoundingClientRect() }) : c.run?.(el));
+  const tap = (c: PopCell, el: Element) => { if (!c.dd) return c.run?.(el); const spec = c.dd(); tapPick(spec, () => (list = { spec, at: el.getBoundingClientRect() })); };
   clearCloses(() => true, () => onClose());
   clearCloses(() => naming, () => (naming = false));
 </script>

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { Choice } from '../lib/lineCells';
+  import { pickTap } from '../lib/pickRule';
   /** One pick list for the shared Dropdown: what a tile or ▾ button offers. */
   export type PickSpec = {
     title: string; /** Help line under the title. */ hint?: string; choices: Choice[]; onpick: (words: string | null) => void;
@@ -9,9 +10,22 @@
     tabs?: { id: string; label: string }[]; tabOf?: (c: Choice) => string; tab?: string;
     /** Toggles (e.g. Break feature groups): a pick doesn't close the list. */
     multi?: boolean;
+    /** Pult's own options, not things from the show: with two of them a tap switches (lib/pickRule). */
+    fixed?: boolean;
+    /** Always the list, also for one choice (it shows something its tile doesn't). */
+    list?: boolean;
     /** Show the choices as tiles instead of rows. */
     tiles?: boolean;
   };
+  const tapOf = (s: PickSpec) => pickTap(s.choices.map((c) => !!c.on), { fixed: s.fixed, more: s.list || s.none || s.multi || !!s.actions?.length });
+  /** False: its only choice is set, so there is nothing to tap. */
+  export const canPick = (s: PickSpec) => tapOf(s).does !== 'nothing';
+  /** A tap on what offers this list, by the rule in lib/pickRule: does it at once, or calls `open` for the list. */
+  export function tapPick(s: PickSpec, open: () => void) {
+    const t = tapOf(s);
+    if (t.does === 'list') open();
+    else if ('to' in t) s.onpick(s.choices[t.to].words);
+  }
 </script>
 
 <script lang="ts">

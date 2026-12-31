@@ -69,7 +69,7 @@
 {#snippet lock()}<SetCell key name="Lock" off={!win} on={st.locked} toggle={() => screens.setLocked(!st.locked)} />{/snippet}
 {#snippet clear()}<SetCell key name="All windows" off={!win} value="Clear" run={() => screens.clearScreen()} />{/snippet}
 {#snippet gm()}<SetCell key name="Grand master" off={!b.encoderBar && !b.playbackBar} on={b.grandMaster !== false} toggle={() => set({ grandMaster: b.grandMaster === false })} />{/snippet}
-{#snippet surf()}<SetCell key name="Surface" off={!b.playbackBar} value={surface ? surface.name : 'None'} opts={surfaces.map((c) => ({ label: `${c.number} ${c.name}`, on: surface?.id === c.id, run: () => set({ playbackSurface: c.id }) }))} />{/snippet}
+{#snippet surf()}<SetCell key objects name="Surface" off={!b.playbackBar} value={surface ? surface.name : 'None'} opts={surfaces.map((c) => ({ label: `${c.number} ${c.name}`, on: surface?.id === c.id, run: () => set({ playbackSurface: c.id }) }))} />{/snippet}
 {#snippet shows()}<SetCell key name="Shows" off={!b.playbackBar} value={SHOWS.find(([v]) => v === (b.playbackDisplay ?? 'auto'))![1]} opts={SHOWS.map(([v, l]) => ({ label: l, on: (b.playbackDisplay ?? 'auto') === v, run: () => set({ playbackDisplay: v }) }))} />{/snippet}
 {#snippet page()}<SetCell key name="Page keys" off={!b.playbackBar} value={PAGE.find(([v]) => v === b.pageKeys)![1]} opts={PAGE.map(([v, l]) => ({ label: l, on: b.pageKeys === v, run: () => set({ pageKeys: v }) }))} />{/snippet}
 {#snippet swap()}<SetCell key plain name="Order" value="Swap" off={!both} dead={!both} run={() => set({ playbackFirst: !b.playbackFirst })} />{/snippet}

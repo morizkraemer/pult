@@ -29,7 +29,7 @@
   import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
-  import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import PickDropdown, { tapPick, type PickSpec } from '../components/PickDropdown.svelte';
   import { PRESET_TABS, presetStartTab, presetTabOf, presetTabs } from '../lib/lineCells';
   import { holdAction } from '../lib/swipey.svelte';
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
@@ -428,7 +428,7 @@
   type FnTile = { k: string; v: string; sub?: string; col?: string; wide?: boolean; tap?: () => void; dd: () => PickSpec };
   let fnList = $state<{ key: string; spec: () => PickSpec; at: DOMRect } | null>(null);
   let fnHold: DOMRect | null = null;
-  const openFn = (key: string, el: Element, spec: () => PickSpec) => (fnList = { key, spec, at: el.getBoundingClientRect() });
+  const openFn = (key: string, el: Element, spec: () => PickSpec) => { const at = el.getBoundingClientRect(); tapPick(spec(), () => (fnList = { key, spec, at })); };
   const ACTION_NOTE: Partial<Record<ElemAction, string>> = { into: 'merge into a target', load: 'arm for the next Go', release: 'back to default', add: 'keep the rest', flash: 'while held', toggle: 'on / off' };
   const objSpec = (): PickSpec => {
     const cur = one1?.obj;
@@ -474,11 +474,11 @@
   const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
     choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
-  const menuSortSpec = (): PickSpec => ({ title: 'Menu order', numbers: false, choices: [{ words: 'none', no: '', name: 'Unsorted', note: 'as added', on: pickedItems.every((i) => !i.menuSort) }, { words: 'category', no: '', name: 'By category', note: 'Dimmer, Color ...', on: pickedItems.every((i) => i.menuSort === 'category') }],
+  const menuSortSpec = (): PickSpec => ({ title: 'Menu order', numbers: false, fixed: true, choices: [{ words: 'none', no: '', name: 'Unsorted', note: 'as added', on: pickedItems.every((i) => !i.menuSort) }, { words: 'category', no: '', name: 'By category', note: 'Dimmer, Color ...', on: pickedItems.every((i) => i.menuSort === 'category') }],
     onpick: (w) => w && change((i) => ({ ...i, menuSort: w === 'category' ? 'category' : undefined })) });
-  const menuTouchSpec = (): PickSpec => ({ title: 'Touch', numbers: false, choices: [{ words: 'menu', no: '', name: 'Opens menu', on: pickedItems.every((i) => !i.menuTouch) }, { words: 'next', no: '', name: 'Next entry', note: '2 fingers: menu', on: pickedItems.every((i) => i.menuTouch === 'next') }],
+  const menuTouchSpec = (): PickSpec => ({ title: 'Touch', numbers: false, fixed: true, choices: [{ words: 'menu', no: '', name: 'Opens menu', on: pickedItems.every((i) => !i.menuTouch) }, { words: 'next', no: '', name: 'Next entry', note: '2 fingers: menu', on: pickedItems.every((i) => i.menuTouch === 'next') }],
     onpick: (w) => w && change((i) => ({ ...i, menuTouch: w === 'next' ? 'next' : undefined })) });
-  const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
+  const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, fixed: true, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
     onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
     const out: FnTile[] = [];
@@ -1598,7 +1598,7 @@
                   <button type="button" class="st" class:wide={t.wide} class:w3={!t.wide && t.k === 'Tap'} class:w2={!t.wide && t.k !== 'Tap'} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
                     aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
                     use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
-                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch"><Icon n="right" /></span></button>
+                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch"><Icon n={t.dd().fixed ? 'swap' : 'right'} /></span></button>
                 {/each}
               </div>
             {:else}<div class="sec dim">Pick elements of one kind to set what a tap does.</div>{/if}

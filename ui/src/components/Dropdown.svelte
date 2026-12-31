@@ -2,6 +2,8 @@
   // Pult's one dropdown: a list under the thing that opened it (a sheet cell, a
   // button, a Select field). Typing filters; the mouse wheel / an encoder moves
   // the list cursor. Opens above when there is no room below.
+  import { untrack } from 'svelte';
+  import { FILTER_FROM } from '../lib/pickRule';
   import { clearCloses } from '../lib/popups.svelte';
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
@@ -43,6 +45,8 @@
   const roomAbove = $derived(at.top - 6);
   const below = $derived(roomBelow > 260 || roomBelow >= roomAbove);
   const maxH = $derived(Math.max(120, below ? roomBelow : roomAbove));
+  // A search field only where there is something to search (as counted when it opened).
+  const search = untrack(() => choices.length + (none ? 1 : 0) + actions.length >= FILTER_FROM || tabs.length > 0 || !!ontype || !!filter);
   let input: HTMLInputElement | undefined = $state();
   $effect(() => { if (focus) input?.focus(); });
   // Fixed position only works against the page: a pop-up (transformed) parent
@@ -54,12 +58,13 @@
   clearCloses(() => true, () => onclose(), true);
 </script>
 
+<svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); onclose(); } }} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" use:portal onpointerdown={onclose}></div>
 <div class="cp" use:portal style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px;max-height:{maxH}px" role="dialog" aria-label={title}>
   <div class="hd"><b>{title}</b>
-    <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
-      onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
+    {#if search}<input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
+      onkeydown={(e) => { if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />{/if}
   </div>
   {#if hint}<div class="ht">{hint}</div>{/if}
   {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
@@ -80,7 +85,7 @@
 <style>
   .veil { position: fixed; inset: 0; z-index: 60; }
   .cp { position: fixed; z-index: 61; background: var(--win); border: 1px solid #4a4a4a; box-shadow: 0 10px 30px #000c; display: flex; flex-direction: column; }
-  .hd { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .hd { display: flex; align-items: center; gap: 6px; min-height: 37px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
   .hd b { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bright); font-weight: 600; }
   .hd input { flex: 1 0 96px; width: 96px; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .ht { padding: 5px 8px 6px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }

@@ -660,7 +660,7 @@
                     <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
                       options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
                 {:else}
-                  <button type="button" class="prow" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">Mode</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
+                  <button type="button" class="prow" disabled={!selType || (!!selMode && modesOf(selType).length === 1)} onclick={() => (editing = 'mode')}><span class="n">Mode</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
                 {/if}
                 <div class="prow ro"><span class="n">Groups</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
                 {@render flips((k) => (k === 'reverse_cells' ? selected.every((f) => canFlip(modeOf(f), k)) : selected.some((f) => canFlip(modeOf(f), k))), inv, toggleInvert)}

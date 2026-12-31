@@ -34,7 +34,12 @@ views, recalled from view buttons.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own
   settings (pool kind, columns, which sequence a sheet follows…). Each one is
-  a cell with its value in large letters: tap it to switch or pick. **Delete**
+  a cell with its value in large letters. What a tap does is the same in every
+  settings page and editor: On/Off and two options (⇄) switch at once, more
+  options (▸) open a list, a number opens the number pad, and a cell with
+  nothing to choose is plain. Hold or right-click ⇄ to see both options in a
+  list. Two sequences, surfaces or network cards always open the list, and a
+  list of nine or more entries has a search field. **Delete**
   in the title row takes the window away.
   The settings pop-up, like most pop-ups, moves by its title bar if it covers
   what you want to see; it opens in its usual place again next time.

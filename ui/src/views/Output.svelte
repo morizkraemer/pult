@@ -160,7 +160,7 @@
         <div class="has">{#each [[stats?.fps.toFixed(1), 'Hz'], [stats?.max_late_ms.toFixed(1), 'ms late'], [stats?.packets_sent, 'packets'], [stats?.send_errors, 'errors']] as [v, n] (n)}<span class:bad={n === 'errors' && !!v}><b>{v ?? '–'}</b> {n}</span>{/each}</div>
       </section>
       <div class="cells">
-        <div class="half"><SetCell name="Send from" value={out.interface ? `${out.interface}${from ? '' : ' (not here)'}` : 'Automatic'} opts={cards} /></div>
+        <div class="half"><SetCell objects name="Send from" value={out.interface ? `${out.interface}${from ? '' : ' (not here)'}` : 'Automatic'} opts={cards} /></div>
         {#each ['artnet', 'sacn'] as const as k (k)}<SetCell name={NAME[k]} on={kindOn(k)} toggle={() => change((o) => { if (kindOn(k)) o[`${k}_enabled`] = false; else delete o[`${k}_enabled`]; })} />{/each}
         <div class="half"><SetCell name="Visible to Art-Net tools" on={!!out.artpoll_reply} hint="Answers ArtPoll on UDP 6454. Leave it off when Capture runs on this machine." toggle={() => change((o) => { if (o.artpoll_reply) delete o.artpoll_reply; else o.artpoll_reply = true; })} /></div>
         <label class="f half"><span class="n">Name in sACN tools</span><input value={out.sacn_source_name ?? ''} placeholder="Pult" maxlength="63" autocomplete="off" spellcheck="false" onchange={(e) => { const t = e.currentTarget.value.trim(); change((o) => { if (t) o.sacn_source_name = t; else delete o.sacn_source_name; }); }} /></label>
