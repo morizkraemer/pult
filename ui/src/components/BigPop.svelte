@@ -12,9 +12,11 @@
   //   full: editors, the same place and size every time
   //   fit:  settings, as wide but only as high as they need
   //   card: small ones with a few settings, in the middle
-  //   side: beside the thing it changes (window settings)
+  //   side: by the window it changes (window settings)
   import type { Snippet } from 'svelte';
   import { movable } from '../lib/movable';
+  import { settingsAt, settingsSide, type SettingsSide } from '../lib/dialogPlace';
+  import type { Rect } from '../lib/layout';
   import { ui } from '../lib/ui.svelte';
   import { engine } from '../lib/engine.svelte';
   import { onMount } from 'svelte';
@@ -24,19 +26,34 @@
   import Look from './Look.svelte';
   import Icon from './Icon.svelte';
 
-  let { no, name, color = '#3d4148', words, look, cells = [], size = 'full', side = 'right', onrename, onClose, children }: {
+  let { no, name, color = '#3d4148', words, look, cells = [], size = 'full', by, onrename, onClose, children }: {
     no: string; name: string; color?: string; /** Command words of the object: gives Rename and Appearance. */ words?: string;
     /** Its appearance (pool number); leave out when it can't have one. */ look?: number | null; cells?: PopCell[];
     /** Renames it, for what has no Label command. */ onrename?: (name: string) => void;
-    size?: 'full' | 'fit' | 'card' | 'side'; side?: 'left' | 'right'; onClose: () => void; children: Snippet } = $props();
+    size?: 'full' | 'fit' | 'card' | 'side'; /** For `side`: the window's cells on the grid; `seen` = it must stay visible while it changes. */ by?: { rect: Rect; grid: { cols: number; rows: number }; seen: boolean }; onClose: () => void; children: Snippet } = $props();
 
   // The area the view's windows fill.
   const area = () => document.querySelector('.gw')?.parentElement?.getBoundingClientRect() ?? new DOMRect(0, 36, innerWidth, innerHeight - 36);
   let g = $state.raw(area());
   const small = $derived(g.width < (size === 'full' ? 800 : 700));
   const mx = $derived(small ? 10 : Math.round(g.width * 0.045)), my = $derived(small ? 10 : 24);
+  const gBox = $derived({ x: g.left, y: g.top, w: g.width, h: g.height });
+  // The window it belongs to, in pixels.
+  const byWin = $derived.by(() => {
+    if (size !== 'side' || !by) return null;
+    const cw = g.width / by.grid.cols, ch = g.height / by.grid.rows;
+    return { x: g.left + by.rect.x * cw, y: g.top + by.rect.y * ch, w: by.rect.w * cw, h: by.rect.h * ch, title: ch };
+  });
+  const sideW = $derived(Math.min(560, g.width * 0.45));
+  let H = $state(0);
+  // Chosen once the height is known, then kept: it doesn't jump when its content grows.
+  let side = $state<SettingsSide | null>(null);
+  $effect(() => { if (byWin && H && !side) side = settingsSide(byWin, gBox, { w: sideW, h: H }, by!.seen); });
   const box = $derived.by(() => {
-    if (size === 'side' && !small) return `${side}:${side === 'left' ? g.left + mx : innerWidth - g.right + mx}px;top:${g.top + my}px;width:${Math.min(560, g.width * 0.45)}px;max-height:${g.height - 2 * my}px`;
+    if (byWin && !small) {
+      const at = settingsAt(side ?? 'below', byWin, gBox, { w: sideW, h: H }, byWin.title);
+      return `left:${at.x}px;top:${at.y}px;width:${sideW}px;max-height:${g.height - 2 * my}px${side ? '' : ';visibility:hidden'}`;
+    }
     if (size === 'card' && !small) return `left:${g.left + (g.width - 600) / 2}px;top:${g.top + my}px;width:600px;max-height:${g.height - 2 * my}px`;
     return `left:${g.left + mx}px;top:${g.top + my}px;width:${g.width - 2 * mx}px;${size === 'full' ? 'height' : 'max-height'}:${g.height - 2 * my}px`;
   });
@@ -56,7 +73,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="shade" class:light={size === 'side'} style="left:{g.left}px;top:{g.top}px;width:{g.width}px;height:{g.height}px" onpointerdown={(e) => { if (e.target === e.currentTarget) e.currentTarget.dataset.d = '1'; }} onclick={(e) => { if (e.currentTarget.dataset.d) onClose(); }}></div>
-<div class="bp {size}" class:small style="{box};--pc:{color}" use:movable={':scope > .hd'} role="dialog" aria-label="{no} {name}">
+<div class="bp {size}" class:small bind:offsetHeight={H} style="{box};--pc:{color}" use:movable={':scope > .hd'} role="dialog" aria-label="{no} {name}">
   <div class="hd">
     <div class="ti">
       <span class="no">{no}</span>

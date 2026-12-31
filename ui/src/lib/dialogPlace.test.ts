@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeDialog, type Box } from './dialogPlace';
+import { placeDialog, settingsAt, settingsSide, type Box } from './dialogPlace';
 
 const screen = { w: 1440, h: 900 }, want = { w: 720, h: 560 }, min = { w: 600, h: 480 };
 const place = (x: number, y: number, w: number, h: number, s = screen) => placeDialog({ x, y, w, h }, s, want, min);
@@ -32,5 +32,31 @@ describe('placeDialog', () => {
         const inside = b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.h;
         if (!inside && Math.max(area.x, s.w - area.x - area.w) >= b.w + 16) expect(covers(b, area)).toBe(false);
       }
+  });
+});
+
+describe('window settings', () => {
+  const area = { x: 0, y: 40, w: 1440, h: 700 }, size = { w: 560, h: 300 };
+  const open = (win: Box, seen = false, s = size) => { const side = settingsSide(win, area, s, seen); return { side, ...settingsAt(side, win, area, s, 50) }; };
+  it('a wide low pool on the left: right under its title', () => {
+    expect(open({ x: 0, y: 140, w: 900, h: 50 })).toEqual({ side: 'below', x: 8, y: 198 });
+  });
+  it('low on the screen: above it', () => {
+    expect(open({ x: 0, y: 600, w: 900, h: 50 })).toEqual({ side: 'above', x: 8, y: 292 });
+  });
+  it('a narrow high window: beside it', () => {
+    expect(open({ x: 0, y: 40, w: 300, h: 700 })).toEqual({ side: 'right', x: 308, y: 48 });
+    expect(open({ x: 1140, y: 40, w: 300, h: 700 })).toEqual({ side: 'left', x: 572, y: 48 });
+  });
+  it('a wide high window: under its title, beside it only when it must be seen', () => {
+    const win = { x: 0, y: 40, w: 800, h: 700 };
+    expect(open(win)).toEqual({ side: 'over', x: 8, y: 98 });
+    expect(open(win, true)).toEqual({ side: 'right', x: 808, y: 48 });
+  });
+  it('is always whole inside the area', () => {
+    for (let x = 0; x < 1400; x += 90) for (let y = 40; y < 700; y += 50) for (const h of [120, 300, 650]) {
+      const b = open({ x, y, w: 1440 - x, h: 40 }, false, { w: 560, h });
+      expect(b.x >= area.x && b.y >= area.y && b.x + 560 <= 1440 && b.y + h <= 740).toBe(true);
+    }
   });
 });
