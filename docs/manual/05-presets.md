@@ -145,8 +145,8 @@ first one and the follower changes with it. Use it for two versions of one look,
 such as "Crowd" and "Crowd fan" with a fade over the fixtures.
 
 - In the editor: **From a preset**, tap the preset.
-- By Store: call the preset, then `Store Preset 2.9`. MAtricks with a Fade or
-  Delay that are set go in too.
+- By Store: call the preset, then `Store Preset 2.9`. MAtricks that are
+  set go in too.
 
 Storing, updating or typing other values into the follower gives it its own
 values and ends the link. When the first preset is deleted, the follower keeps
@@ -213,8 +213,8 @@ Wings shape the fan. A phaser preset also takes its places, Phase and Speed
 from them.
 
 - In the editor: the MAtricks on the right.
-- By Store: MAtricks with a Fade or Delay set in the programmer are stored with
-  the preset.
+- By Store: the MAtricks set in the programmer are stored with the preset, unless
+  **Store settings > MAtricks** is off. The values they gave are stored either way.
 
 Tapped in the pool, the preset fades in by them right away. In a cue line they
 show grey in the MAtricks column; MAtricks on the line itself win.

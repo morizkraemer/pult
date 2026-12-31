@@ -5111,7 +5111,23 @@ pub fn store_preset(
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
 ) -> Result<PresetId, StateError> {
-    let id = write_preset(show, state, preset, name, kind, scope, mode)?;
+    store_preset_with(show, state, preset, name, kind, scope, mode, true)
+}
+
+/// [`store_preset`] with the MAtricks store setting (MA3): off leaves the
+/// MAtricks out of the preset; the values they gave are stored either way.
+#[allow(clippy::too_many_arguments)]
+pub fn store_preset_with(
+    show: &mut Show,
+    state: &EngineState,
+    preset: &PresetRef,
+    name: Option<String>,
+    kind: Option<crate::attribute::PresetKind>,
+    scope: Option<crate::edit::PresetScope>,
+    mode: Option<crate::edit::StoreMode>,
+    matricks: bool,
+) -> Result<PresetId, StateError> {
+    let id = write_preset(show, state, preset, name, kind, scope, mode, matricks)?;
     show.sync_followers();
     Ok(id)
 }
@@ -5162,6 +5178,7 @@ fn programmer_held(show: &Show, p: &Programmer) -> Held {
 }
 
 /// [`store_preset`] without passing the change on to its followers.
+#[allow(clippy::too_many_arguments)]
 fn write_preset(
     show: &mut Show,
     state: &EngineState,
@@ -5170,6 +5187,7 @@ fn write_preset(
     kind: Option<crate::attribute::PresetKind>,
     scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
+    with_matricks: bool,
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
     use crate::edit::{PresetScope, StoreMode};
@@ -5204,17 +5222,26 @@ fn write_preset(
     // only other features still stores nothing (see below).
     let held = programmer_held(show, &state.programmer);
     let empty = held.values().all(|v| v.is_empty()) && prog_phaser.is_none();
-    // MAtricks with a Fade or Delay layer are part of what is stored: set
-    // now, else the ones a called phaser preset plays with.
+    // The MAtricks are part of what is stored: set now, else the ones a
+    // called phaser preset plays with. A phaser keeps its places in its
+    // spread, so it only takes the ones with a Fade or Delay layer.
     let timed = |m: &crate::matricks::Matricks| {
         m.active
             && m.axes()
                 .iter()
                 .any(|a| a.fade.is_some() || a.delay.is_some())
     };
-    let matricks = Some(state.programmer.matricks)
-        .filter(timed)
-        .or_else(|| prog_line.and_then(|l| l.preset_matricks(show)));
+    let mut now = state.programmer.matricks;
+    // Where Next / Prev stands and how an encoder turns are the
+    // programmer's own.
+    now.align = Default::default();
+    for a in [&mut now.x, &mut now.y, &mut now.z] {
+        a.step = None;
+    }
+    let matricks = Some(now)
+        .filter(|m| timed(m) || (prog_phaser.is_none() && !m.is_off()))
+        .or_else(|| prog_line.and_then(|l| l.preset_matricks(show)))
+        .filter(|_| with_matricks);
     // Only a preset called: the new one follows it instead of being empty.
     let follow = only_preset(show, &state.programmer)
         .and_then(|id| show.preset(id))

@@ -1245,10 +1245,11 @@ impl Engine {
                 kind,
                 scope,
                 mode,
+                matricks,
                 output,
             } => {
                 let from = self.store_source(output && mode != Some(StoreMode::Remove));
-                let id = state::store_preset(
+                let id = state::store_preset_with(
                     &mut self.show,
                     from.as_ref().unwrap_or(&self.state),
                     &preset,
@@ -1256,6 +1257,7 @@ impl Engine {
                     kind,
                     scope,
                     mode,
+                    matricks,
                 )
                 .map_err(e)?;
                 self.show_changed();

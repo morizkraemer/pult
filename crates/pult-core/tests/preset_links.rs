@@ -124,6 +124,23 @@ fn storing_only_a_called_preset_makes_one_that_follows_it() {
 }
 
 #[test]
+fn a_preset_keeps_the_matricks_it_was_made_with_unless_told_not_to() {
+    use pult_core::state::store_preset_with;
+    let mut show = show();
+    let mut st = EngineState::default();
+    st.select(fids([11, 12]));
+    st.set_attribute(&show, Attribute::ColorR, 0.3).unwrap();
+    st.programmer.matricks.x.group = 4;
+    st.programmer.matricks.y.step = Some(1);
+    for on in [true, false] {
+        let to = PresetRef::Address(if on { "4.78" } else { "4.79" }.into());
+        let id = store_preset_with(&mut show, &st, &to, None, None, None, None, on).unwrap();
+        let m = show.preset(id).unwrap().matricks;
+        assert_eq!(m.map(|m| (m.x.group, m.y.step)), on.then_some((4, None)));
+    }
+}
+
+#[test]
 fn storing_or_updating_values_into_a_follower_ends_the_link() {
     for update in [false, true] {
         let mut show = show();

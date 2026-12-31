@@ -391,6 +391,9 @@ pub enum Command {
         /// On an existing preset: merge (default), overwrite, remove, create.
         #[serde(default)]
         mode: Option<StoreMode>,
+        /// MA3 MAtricks store setting: false leaves the MAtricks out.
+        #[serde(default = "yes")]
+        matricks: bool,
         /// MA3 Data Source Output: what the stage shows now instead of the
         /// programmer, for the selection, or every fixture without one.
         /// Remove and Release still go by the programmer.
@@ -1478,6 +1481,10 @@ pub fn handle(state: &AppState, text: &str) -> Value {
         Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
         Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn one_f32() -> f32 {

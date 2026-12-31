@@ -624,6 +624,8 @@ export interface StoreDefaults {
   cueOnly: boolean;
   shield: Shield;
   skipTracked: boolean;
+  /** MA3 MAtricks: a preset keeps the MAtricks it was made with. Missing = on. */
+  matricks?: boolean;
   /** MA3 Preset Mode: the mode a preset Store uses without /selective, /global or /universal. */
   presetMode?: PresetScope;
 }
@@ -1303,7 +1305,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const scope = typedScope ?? dm;
           const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
           if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(typedScope ? { scope: typedScope } : {}) } };
-          return { commands: [{ cmd: 'store_preset', preset, ...output, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          return { commands: [{ cmd: 'store_preset', preset, ...output, ...(d?.matricks === false ? { matricks: false } : {}), ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }

@@ -37,7 +37,8 @@
   const follow = (x: Preset) => { picking = false; void put({ follows: x.id }); };
   const putMx = (x: Matricks | null) => void put(withMatricks($state.snapshot(p) as Preset, x));
   const plain = () => structuredClone(NO_MATRICKS);
-  const source: MatricksSource = { get m() { return m ?? plain(); }, set: putMx, reset: () => putMx(null) };
+  // Nothing saved shows as Inactive; the first thing set switches them on.
+  const source: MatricksSource = { get m() { return m ?? { ...plain(), active: false }; }, set: (x) => putMx(m ? x : { ...x, active: true }), reset: () => putMx(null) };
   // The points stay for later; what plays then is the first one's values.
   const off = () => (p.range ? { ...$state.snapshot(p.range), on: false } : null) as Preset['range'];
   function toRange() { picking = false; void put({ follows: null, range: startRange($state.snapshot(p) as Preset, src && ($state.snapshot(src) as Preset)) }); }

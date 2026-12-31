@@ -67,6 +67,7 @@ without options, per screen:
 | Setting | Choices |
 |---------|---------|
 | Source | Programmer, or Output: what the lamps show now, masters included, as fixed values, for the selected fixtures or for all when none are selected. Remove and Release still go by the programmer |
+| MAtricks | On (a preset keeps the MAtricks it was made with), Off |
 | If not empty | Ask (the pop-up), Merge, Overwrite, Remove, Release |
 | Cue Only | Off (tracking), On |
 | Shield tracked values | Off, ↑0, >0 (MA3 Tracking Shield: storing into an earlier cue doesn't change later cues' intensity from or above zero) |
